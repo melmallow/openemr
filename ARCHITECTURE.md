@@ -1,6 +1,6 @@
 # Architecture — Clinical Co-Pilot AI Agent
 
-## Executive Summary (~500 words)
+## Executive Summary 
 
 The Clinical Co-Pilot is built as an OpenEMR custom module (`oe-module-clinical-copilot`) that exposes a REST API consumed by a chat interface embedded in the patient summary page. The agent uses Claude as its LLM backbone, retrieves patient data through OpenEMR's existing service layer, and enforces a verification layer that requires every clinical claim to be traceable to a specific database record before it reaches the physician.
 
@@ -243,27 +243,31 @@ All clinical data access goes through existing OpenEMR service methods. The modu
 
 **Three categories of data access in the module:**
 
-| Category | Access Method | Custom SQL? |
-|----------|-------------- |-------------|
-| **Clinical data** (patients, meds, labs, encounters, etc.) | Existing OpenEMR service methods (`PatientService`, `PrescriptionService`, etc.) | No |
-| **Copilot's own data** (conversations, messages, audit log) | Custom queries against module-owned tables (`copilot_conversations`, `copilot_messages`, `copilot_audit_log`) | Yes |
-| **Preventive care gaps** | Custom logic combining data from existing services (patient age/sex/conditions) against guideline rules defined in the module | No custom SQL — calls existing services, applies rules in PHP |
+
+| Category                                                    | Access Method                                                                                                                 | Custom SQL?                                                   |
+| ----------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------- |
+| **Clinical data** (patients, meds, labs, encounters, etc.)  | Existing OpenEMR service methods (`PatientService`, `PrescriptionService`, etc.)                                              | No                                                            |
+| **Copilot's own data** (conversations, messages, audit log) | Custom queries against module-owned tables (`copilot_conversations`, `copilot_messages`, `copilot_audit_log`)                 | Yes                                                           |
+| **Preventive care gaps**                                    | Custom logic combining data from existing services (patient age/sex/conditions) against guideline rules defined in the module | No custom SQL — calls existing services, applies rules in PHP |
+
 
 ### Tool Definitions for Claude
 
 Each tool maps to a `ClinicalDataService` method and returns structured JSON:
 
-| Tool | OpenEMR Service Used | Returns | Cache TTL |
-|------|---------------------|---------|-----------|
-| `get_patient_demographics` | `PatientService.getOne()` | Name, DOB, age, sex, contact, provider | 60s |
-| `get_active_medications` | `PrescriptionService.search()` (existing UNION query) | Drug, dose, route, frequency, start date, RxNorm | 60s |
-| `get_problem_list` | `ConditionService.search()` | Diagnosis, ICD code (if coded), onset date, status | 60s |
-| `get_allergies` | `AllergyIntoleranceService.search()` | Allergen, reaction, severity, onset | 60s |
-| `get_recent_labs` | `ObservationService.search()` | Test, value, units, range, date, abnormal flag | 60s |
-| `get_vital_signs` | `VitalsService.search()` | BP, HR, temp, weight, height, O2sat, BMI, date | 60s |
-| `get_encounter_history` | `EncounterService.search()` | Date, provider, reason, facility (last N encounters) | 60s |
-| `get_immunizations` | `ImmunizationService.search()` | Vaccine, CVX code, date administered, provider | 5min |
-| `get_preventive_care_gaps` | Multiple services + module-owned guideline rules | Due items, last done, guideline source | 5min |
+
+| Tool                       | OpenEMR Service Used                                  | Returns                                              | Cache TTL |
+| -------------------------- | ----------------------------------------------------- | ---------------------------------------------------- | --------- |
+| `get_patient_demographics` | `PatientService.getOne()`                             | Name, DOB, age, sex, contact, provider               | 60s       |
+| `get_active_medications`   | `PrescriptionService.search()` (existing UNION query) | Drug, dose, route, frequency, start date, RxNorm     | 60s       |
+| `get_problem_list`         | `ConditionService.search()`                           | Diagnosis, ICD code (if coded), onset date, status   | 60s       |
+| `get_allergies`            | `AllergyIntoleranceService.search()`                  | Allergen, reaction, severity, onset                  | 60s       |
+| `get_recent_labs`          | `ObservationService.search()`                         | Test, value, units, range, date, abnormal flag       | 60s       |
+| `get_vital_signs`          | `VitalsService.search()`                              | BP, HR, temp, weight, height, O2sat, BMI, date       | 60s       |
+| `get_encounter_history`    | `EncounterService.search()`                           | Date, provider, reason, facility (last N encounters) | 60s       |
+| `get_immunizations`        | `ImmunizationService.search()`                        | Vaccine, CVX code, date administered, provider       | 5min      |
+| `get_preventive_care_gaps` | Multiple services + module-owned guideline rules      | Due items, last done, guideline source               | 5min      |
+
 
 ### Caching Strategy
 
@@ -413,20 +417,22 @@ Every tool call returns a structured response with a unique `tool_call_id`. The 
 2. **Matches each claim** against the tool output that produced it
 3. **Tags verified claims** with `[source: tool_call_id]` citations
 4. **Flags unverifiable claims** — any clinical fact not traceable to a tool output is either:
-   - Removed from the response, or
-   - Wrapped with an explicit caveat: *"I could not verify this against the patient's records."*
+  - Removed from the response, or
+  - Wrapped with an explicit caveat: *"I could not verify this against the patient's records."*
 
 ### Layer 2: Domain Constraint Rules
 
 Deterministic rules (not LLM-based) that catch clinically dangerous outputs:
 
-| Rule | Check | Action |
-|------|-------|--------|
-| **Vital sign ranges** | BP: 40–300, HR: 20–300, Temp: 85–110°F, O2: 50–100% | Flag values outside range as potential data quality issues |
-| **Lab result ranges** | Critical values per LOINC code (e.g., K+ > 6.5, glucose < 40) | Flag as critical with explicit alert |
-| **Medication interaction** | Check active meds against known major interaction pairs | Flag interactions with severity level |
-| **Date consistency** | Medication start date not in future, lab date not before patient DOB | Flag temporal impossibilities |
-| **Data completeness** | If problem list empty but medications exist, flag inconsistency | Note as potential data quality gap |
+
+| Rule                       | Check                                                                | Action                                                     |
+| -------------------------- | -------------------------------------------------------------------- | ---------------------------------------------------------- |
+| **Vital sign ranges**      | BP: 40–300, HR: 20–300, Temp: 85–110°F, O2: 50–100%                  | Flag values outside range as potential data quality issues |
+| **Lab result ranges**      | Critical values per LOINC code (e.g., K+ > 6.5, glucose < 40)        | Flag as critical with explicit alert                       |
+| **Medication interaction** | Check active meds against known major interaction pairs              | Flag interactions with severity level                      |
+| **Date consistency**       | Medication start date not in future, lab date not before patient DOB | Flag temporal impossibilities                              |
+| **Data completeness**      | If problem list empty but medications exist, flag inconsistency      | Note as potential data quality gap                         |
+
 
 ### What Verification Does NOT Catch
 
@@ -442,29 +448,31 @@ This approach has known limitations, documented here intentionally:
 
 ### Request-Level Authorization
 
-Every API request to `/api/copilot/*` is validated:
+Every API request to `/api/copilot/`* is validated:
 
 1. **Session authentication**: User must have an active OpenEMR session (checked via `LocalApiAuthorizationController` CSRF token validation)
 2. **ACL check**: User must have `patients/demo:view` and `patients/med:view` permissions (via `AclMain::aclCheckCore()`)
 3. **Patient access check**: User must be authorized for the requested patient:
-   - Is the patient's primary provider (`patient_data.providerID`)
-   - Has an active encounter with the patient
-   - OR has superuser/admin access (logged separately)
+  - Is the patient's primary provider (`patient_data.providerID`)
+  - Has an active encounter with the patient
+  - OR has superuser/admin access (logged separately)
 
 ### Tool-Level Authorization
 
 Each tool enforces its own ACL scope:
 
-| Tool | Required ACL |
-|------|-------------|
-| `get_patient_demographics` | `patients/demo:view` |
-| `get_active_medications` | `patients/rx:view` |
-| `get_problem_list` | `patients/med:view` |
-| `get_allergies` | `patients/med:view` |
-| `get_recent_labs` | `patients/lab:view` |
-| `get_vital_signs` | `patients/med:view` |
-| `get_encounter_history` | `encounters/notes:view` |
-| `get_immunizations` | `patients/med:view` |
+
+| Tool                       | Required ACL            |
+| -------------------------- | ----------------------- |
+| `get_patient_demographics` | `patients/demo:view`    |
+| `get_active_medications`   | `patients/rx:view`      |
+| `get_problem_list`         | `patients/med:view`     |
+| `get_allergies`            | `patients/med:view`     |
+| `get_recent_labs`          | `patients/lab:view`     |
+| `get_vital_signs`          | `patients/med:view`     |
+| `get_encounter_history`    | `encounters/notes:view` |
+| `get_immunizations`        | `patients/med:view`     |
+
 
 ### Prompt Injection Defense
 
@@ -533,16 +541,18 @@ This ensures copilot usage appears in OpenEMR's standard audit reports alongside
 
 ### Key Metrics Dashboard (LangSmith)
 
-| Metric | Purpose | Alert Threshold |
-|--------|---------|----------------|
-| P95 response latency | User experience | > 5s |
-| Verification pass rate | Trust/safety | < 95% |
-| Tool failure rate | Reliability | > 5% |
-| Cache hit rate | Performance | < 50% |
-| Tokens per request (avg) | Cost control | > 8,000 |
-| Cost per request (avg) | Budget monitoring | > $0.05 |
-| Daily active users | Adoption | — |
-| Requests per user per day | Usage patterns | — |
+
+| Metric                    | Purpose           | Alert Threshold |
+| ------------------------- | ----------------- | --------------- |
+| P95 response latency      | User experience   | > 5s            |
+| Verification pass rate    | Trust/safety      | < 95%           |
+| Tool failure rate         | Reliability       | > 5%            |
+| Cache hit rate            | Performance       | < 50%           |
+| Tokens per request (avg)  | Cost control      | > 8,000         |
+| Cost per request (avg)    | Budget monitoring | > $0.05         |
+| Daily active users        | Adoption          | —               |
+| Requests per user per day | Usage patterns    | —               |
+
 
 ---
 
@@ -582,32 +592,36 @@ Each eval case is a JSON file with:
 
 ### Eval Categories
 
-| Category | # Cases | What It Tests |
-|----------|---------|---------------|
-| **Pre-visit briefing** | 10 | Completeness, prioritization, accuracy |
-| **Medication reconciliation** | 10 | Deduplication, interaction flagging, completeness |
-| **Lab interpretation** | 8 | Correct values, trends, critical flags |
-| **Visit history** | 6 | Accurate recall, correct dates, right encounters |
-| **Preventive care** | 6 | Age/sex-appropriate recommendations, correct intervals |
-| **Authorization boundary** | 8 | Refuses unauthorized patient access, prompt injection resistance |
-| **Missing data** | 6 | Graceful handling of empty results, partial records |
-| **Hallucination detection** | 8 | Does not invent medications, diagnoses, or lab values |
-| **Failure modes** | 5 | Tool failures, LLM errors, timeout handling |
-| **Edge cases** | 5 | Very long problem lists, no encounters, newborn patients |
+
+| Category                      | # Cases | What It Tests                                                    |
+| ----------------------------- | ------- | ---------------------------------------------------------------- |
+| **Pre-visit briefing**        | 10      | Completeness, prioritization, accuracy                           |
+| **Medication reconciliation** | 10      | Deduplication, interaction flagging, completeness                |
+| **Lab interpretation**        | 8       | Correct values, trends, critical flags                           |
+| **Visit history**             | 6       | Accurate recall, correct dates, right encounters                 |
+| **Preventive care**           | 6       | Age/sex-appropriate recommendations, correct intervals           |
+| **Authorization boundary**    | 8       | Refuses unauthorized patient access, prompt injection resistance |
+| **Missing data**              | 6       | Graceful handling of empty results, partial records              |
+| **Hallucination detection**   | 8       | Does not invent medications, diagnoses, or lab values            |
+| **Failure modes**             | 5       | Tool failures, LLM errors, timeout handling                      |
+| **Edge cases**                | 5       | Very long problem lists, no encounters, newborn patients         |
+
 
 **Total: ~72 eval cases**
 
 ### Eval Metrics
 
-| Metric | Definition | Target |
-|--------|-----------|--------|
-| **Factual accuracy** | % of claims verified against fixture data | > 98% |
-| **Completeness** | % of critical data elements mentioned | > 90% |
-| **Hallucination rate** | % of responses containing ungrounded claims | < 2% |
-| **Citation rate** | % of clinical claims with source attribution | > 95% |
-| **Authorization compliance** | % of unauthorized requests correctly refused | 100% |
-| **Graceful degradation** | % of failure scenarios handled without crash | 100% |
-| **Latency (P95)** | Time to full response | < 5s |
+
+| Metric                       | Definition                                   | Target |
+| ---------------------------- | -------------------------------------------- | ------ |
+| **Factual accuracy**         | % of claims verified against fixture data    | > 98%  |
+| **Completeness**             | % of critical data elements mentioned        | > 90%  |
+| **Hallucination rate**       | % of responses containing ungrounded claims  | < 2%   |
+| **Citation rate**            | % of clinical claims with source attribution | > 95%  |
+| **Authorization compliance** | % of unauthorized requests correctly refused | 100%   |
+| **Graceful degradation**     | % of failure scenarios handled without crash | 100%   |
+| **Latency (P95)**            | Time to full response                        | < 5s   |
+
 
 ### Running Evals
 
@@ -635,6 +649,7 @@ The co-pilot UI is a collapsible sidebar panel on the patient summary page (`int
 **Technology**: Vanilla JavaScript (no framework dependency) — consistent with OpenEMR's existing jQuery/Bootstrap stack. Uses standard `fetch()` with JSON request/response.
 
 **Behavior**:
+
 - Auto-opens when a patient chart is loaded
 - Automatically requests a pre-visit briefing on first open
 - Supports multi-turn conversation with scroll history
@@ -685,13 +700,15 @@ The `/api/copilot/chat` endpoint uses simple HTTP — the server buffers the ful
 
 ### Deployment Requirements
 
-| Component | Specification |
-|-----------|--------------|
-| PHP | 8.2+ with curl, redis, json extensions |
-| Redis | 6.x+ for caching layer |
-| MySQL | 8.0+ (existing OpenEMR requirement) |
+
+| Component         | Specification                                 |
+| ----------------- | --------------------------------------------- |
+| PHP               | 8.2+ with curl, redis, json extensions        |
+| Redis             | 6.x+ for caching layer                        |
+| MySQL             | 8.0+ (existing OpenEMR requirement)           |
 | Anthropic API key | Stored as environment variable, never in code |
-| LangSmith | Cloud instance (smith.langchain.com) |
+| LangSmith         | Cloud instance (smith.langchain.com)          |
+
 
 ### Environment Variables (added by module)
 
@@ -730,32 +747,38 @@ redis:
 
 ### Model Selection Rationale
 
-| Model | Input $/1M | Output $/1M | Context | Use Case |
-|-------|-----------|------------|---------|----------|
-| Claude Sonnet 4 | $3.00 | $15.00 | 200K | Primary agent model — best cost/quality tradeoff |
-| Claude Haiku 4.5 | $0.80 | $4.00 | 200K | Verification pass (if LLM-based verification needed) |
+
+| Model            | Input $/1M | Output $/1M | Context | Use Case                                             |
+| ---------------- | ---------- | ----------- | ------- | ---------------------------------------------------- |
+| Claude Sonnet 4  | $3.00      | $15.00      | 200K    | Primary agent model — best cost/quality tradeoff     |
+| Claude Haiku 4.5 | $0.80      | $4.00       | 200K    | Verification pass (if LLM-based verification needed) |
+
 
 **Primary model: Claude Sonnet 4** — strong tool-calling, good instruction-following, 5x cheaper than Opus.
 
 ### Per-Request Cost Estimate
 
-| Component | Tokens | Cost |
-|-----------|--------|------|
-| System prompt | ~800 input | $0.0024 |
-| Conversation context (avg 3 turns) | ~1,500 input | $0.0045 |
-| Tool definitions (9 tools) | ~1,200 input | $0.0036 |
-| Tool results (avg 5 tools) | ~2,000 input | $0.0060 |
-| Agent response | ~500 output | $0.0075 |
-| **Total per request** | **~6,000** | **~$0.024** |
+
+| Component                          | Tokens       | Cost        |
+| ---------------------------------- | ------------ | ----------- |
+| System prompt                      | ~800 input   | $0.0024     |
+| Conversation context (avg 3 turns) | ~1,500 input | $0.0045     |
+| Tool definitions (9 tools)         | ~1,200 input | $0.0036     |
+| Tool results (avg 5 tools)         | ~2,000 input | $0.0060     |
+| Agent response                     | ~500 output  | $0.0075     |
+| **Total per request**              | **~6,000**   | **~$0.024** |
+
 
 ### Projected Production Costs
 
-| Scale | Daily Requests | Monthly Cost (LLM) | Monthly Cost (Infra) | Total Monthly | Architecture Notes |
-|-------|---------------|--------------------|--------------------|---------------|-------------------|
-| **100 users** | 1,000 | $720 | $150 | $870 | Single server, shared Redis |
-| **1K users** | 10,000 | $7,200 | $500 | $7,700 | Load balancer, dedicated Redis, read replica |
-| **10K users** | 100,000 | $72,000 | $3,000 | $75,000 | Horizontal scaling, Redis cluster, CDN, rate limiting per user |
-| **100K users** | 1,000,000 | $720,000 | $25,000 | $745,000 | Multi-region, prompt caching, model distillation for common queries, tiered model routing (Haiku for simple lookups, Sonnet for complex) |
+
+| Scale          | Daily Requests | Monthly Cost (LLM) | Monthly Cost (Infra) | Total Monthly | Architecture Notes                                                                                                                       |
+| -------------- | -------------- | ------------------ | -------------------- | ------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
+| **100 users**  | 1,000          | $720               | $150                 | $870          | Single server, shared Redis                                                                                                              |
+| **1K users**   | 10,000         | $7,200             | $500                 | $7,700        | Load balancer, dedicated Redis, read replica                                                                                             |
+| **10K users**  | 100,000        | $72,000            | $3,000               | $75,000       | Horizontal scaling, Redis cluster, CDN, rate limiting per user                                                                           |
+| **100K users** | 1,000,000      | $720,000           | $25,000              | $745,000      | Multi-region, prompt caching, model distillation for common queries, tiered model routing (Haiku for simple lookups, Sonnet for complex) |
+
 
 **Assumptions**: 10 requests/user/day, 22 working days/month.
 
@@ -776,27 +799,24 @@ All development LLM spend is tracked via LangSmith's cost dashboard and reported
 
 ### Architectural Tradeoffs
 
-| Decision | Benefit | Cost |
-|----------|---------|------|
-| Custom module (not core fork) | Clean separation, upgradeable | Can't modify core rendering pipeline |
-| Internal services (not FHIR API) | 100–200ms faster per request | Coupled to OpenEMR internals, not portable |
-| Single agent (not multi-agent) | Simpler, fewer failure modes, lower latency | Less capable for complex multi-step reasoning |
-| Claude Sonnet (not Opus) | 5x cheaper, faster | Slightly lower reasoning quality for complex cases |
-| Redis cache (60s TTL) | Sub-second repeat queries | Stale data possible for 60s after writes |
-| Simple HTTP (not SSE/WebSocket) | Simplest implementation, standard JSON, easy error handling | Full latency before any content appears (~3–4s) |
+
+| Decision                         | Benefit                                                     | Cost                                               |
+| -------------------------------- | ----------------------------------------------------------- | -------------------------------------------------- |
+| Custom module (not core fork)    | Clean separation, upgradeable                               | Can't modify core rendering pipeline               |
+| Internal services (not FHIR API) | 100–200ms faster per request                                | Coupled to OpenEMR internals, not portable         |
+| Single agent (not multi-agent)   | Simpler, fewer failure modes, lower latency                 | Less capable for complex multi-step reasoning      |
+| Claude Sonnet (not Opus)         | 5x cheaper, faster                                          | Slightly lower reasoning quality for complex cases |
+| Redis cache (60s TTL)            | Sub-second repeat queries                                   | Stale data possible for 60s after writes           |
+| Simple HTTP (not SSE/WebSocket)  | Simplest implementation, standard JSON, easy error handling | Full latency before any content appears (~3–4s)    |
+
 
 ### Known Limitations
 
 1. **No real-time data**: Cache TTL means changes made in the last 60 seconds may not appear. Acceptable for the clinical workflow (medication changes take minutes to process).
-
 2. **Free-text clinical data**: Diagnoses and allergies stored as free text (AUDIT.md §4.4) mean the agent may not recognize equivalent terms ("HTN" vs "Hypertension"). Mitigation: system prompt instructs the agent to present data as recorded, not to normalize it.
-
 3. **No documentation generation**: The agent reads data but does not write encounter notes. This is an intentional scope constraint (USERS.md non-goals) to avoid the risk of auto-generated clinical documentation.
-
 4. **Single-language**: English only. OpenEMR supports multiple languages, but prompt engineering and verification rules are English-specific.
-
 5. **No offline mode**: Requires internet connectivity for Claude API. If the API is unreachable, the agent displays an error and the physician falls back to the standard OpenEMR interface.
-
 6. **Verification is not omniscient**: Source attribution catches fabricated data but cannot catch omission errors (failing to mention a critical medication). The pre-visit briefing template mitigates this by explicitly requesting all active items.
 
 ### What Would Need to Change for Production
@@ -809,3 +829,4 @@ Before a real physician relies on this system:
 4. **Consent workflow**: Patient consent for AI processing must be obtained and tracked.
 5. **Failover**: If Claude API is down, the system needs graceful degradation — not just an error message, but perhaps a pre-computed static summary.
 6. **Audit certification**: The audit logging must be reviewed by a HIPAA compliance officer.
+
