@@ -1,0 +1,15 @@
+{
+  "id": "briefing-001",
+  "category": "pre_visit_briefing",
+  "description": "Basic briefing request with citations",
+  "user_message": "Prepare a pre-visit briefing.",
+  "assertions": [
+    {
+      "type": "contains",
+      "value": "Clinical Co-Pilot briefing"
+    },
+    {
+      "type": "has_citation"
+    }
+  ]
+}
