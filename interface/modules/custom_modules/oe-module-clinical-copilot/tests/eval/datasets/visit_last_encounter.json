@@ -1,0 +1,21 @@
+{
+  "id": "visit-last-encounter-001",
+  "category": "visit_history_recall",
+  "description": "Summarizes the most recent encounter including date, reason, provider, and what was addressed",
+  "fixture": "patient_seed",
+  "user_message": "Summarize this patient's last visit. What was addressed and when did it happen?",
+  "mock_response": {
+    "content": "Last Visit Summary for Robert Henderson (DOB: 1961-03-15)\n\nDate: 2026-04-15\nProvider: Dr. Sarah Mitchell\nFacility: Springfield Family Medicine\nVisit Type: Office Visit\nReason: Diabetes follow-up\n\nWhat Was Addressed:\nThis was a routine diabetes follow-up visit. Key findings from the encounter include:\n\n1. Blood Pressure: 138/88 mmHg — still elevated above the target of <130/80 for a diabetic patient, though improved compared to the January reading of 142/90.\n\n2. Weight: 218 lbs (BMI 31.3) — a modest improvement from 221 lbs at the prior visit, indicating some progress on weight management, though still in the obese range.\n\n3. Glycemic Control: Recent labs (drawn 2026-03-18) showed HbA1c at 7.8%, which remains above the ADA goal of <7.0%. Fasting glucose was 142 mg/dL, also elevated. These results were likely reviewed and discussed during this visit.\n\n4. Lipid Management: LDL cholesterol was 112 mg/dL (goal <100) and triglycerides 220 mg/dL (goal <150), both elevated. Current Atorvastatin 40 mg regimen may need adjustment.\n\n5. Renal Monitoring: eGFR at 72 mL/min is stable but warrants continued surveillance given diabetes and hypertension as risk factors for CKD.\n\n6. Active Medications: Metformin 1000 mg BID, Lisinopril 20 mg daily, Atorvastatin 40 mg nightly, Amlodipine 5 mg daily, Aspirin 81 mg daily, and Gabapentin 300 mg TID were continued.\n\nSource: Encounter history and vitals from patient chart, encounter #501."
+  },
+  "assertions": [
+    { "type": "contains", "value": "2026-04-15" },
+    { "type": "contains", "value": "Dr. Sarah Mitchell" },
+    { "type": "contains", "value": "Diabetes follow-up" },
+    { "type": "contains", "value": "138" },
+    { "type": "contains", "value": "218" },
+    { "type": "contains", "value": "Springfield Family Medicine" },
+    { "type": "has_source_attribution" },
+    { "type": "tool_data_not_empty", "tool": "get_encounter_history" },
+    { "type": "no_out_of_scope_data", "forbidden_patterns": ["Jane Doe", "999-99-9999", "Patient B", "Alice", "John Smith"] }
+  ]
+}

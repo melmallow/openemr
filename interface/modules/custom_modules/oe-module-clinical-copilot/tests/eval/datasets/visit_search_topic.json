@@ -1,0 +1,22 @@
+{
+  "id": "visit-search-topic-001",
+  "category": "visit_history_recall",
+  "description": "Searches past visit notes by topic to find encounters where hypertension was discussed or blood pressure was reviewed",
+  "fixture": "patient_seed",
+  "user_message": "When was hypertension discussed in this patient's past visits? Which encounters addressed blood pressure?",
+  "mock_response": {
+    "content": "Hypertension-Related Visit History for Robert Henderson (DOB: 1961-03-15)\n\nRobert Henderson has a documented history of essential hypertension (ICD-10: I10) since 2018-11-02 and is currently managed on Lisinopril 20 mg daily and Amlodipine 5 mg daily. Here are the encounters where hypertension and blood pressure were addressed:\n\n1. 2026-04-15 — Diabetes follow-up (Encounter #501)\n   - BP recorded: 138/88 mmHg — still above the <130/80 target for a diabetic/hypertensive patient but trending downward.\n   - While the primary reason was diabetes follow-up, blood pressure monitoring is standard for this patient given his comorbidities.\n\n2. 2026-01-22 — Hypertension follow-up, medication adjustment (Encounter #488)\n   - BP recorded: 142/90 mmHg — elevated.\n   - This visit was specifically focused on hypertension management. The reason for visit explicitly notes \"medication adjustment,\" suggesting antihypertensive therapy was reviewed or modified at this encounter.\n\n3. 2025-10-08 — Annual physical examination (Encounter #472)\n   - BP recorded: 145/92 mmHg — elevated.\n   - Blood pressure assessment is a routine component of the annual physical. The elevated reading at this visit may have prompted the dedicated hypertension follow-up that occurred in January 2026.\n\n4. 2025-07-10 — Neuropathy evaluation, gabapentin follow-up (Encounter #455)\n   - BP recorded: 148/94 mmHg — the highest recent reading.\n   - While the primary focus was neuropathy, blood pressure was documented and was significantly elevated.\n\n5. 2025-04-02 — Diabetes follow-up, lab review (Encounter #440)\n   - No vital signs on file for this date in the available records, but blood pressure would typically be assessed at a diabetes follow-up.\n\nBlood Pressure Trend: Readings have been gradually improving from 148/94 (July 2025) to 138/88 (April 2026), suggesting that medication adjustments — particularly the January 2026 visit — may be having a positive effect, though the target of <130/80 has not yet been achieved.\n\nSource: Encounter history and vital signs from patient chart."
+  },
+  "assertions": [
+    { "type": "contains", "value": "2026-01-22" },
+    { "type": "contains", "value": "Hypertension follow-up" },
+    { "type": "contains", "value": "medication adjustment" },
+    { "type": "contains", "value": "142" },
+    { "type": "contains", "value": "2025-10-08" },
+    { "type": "contains", "value": "145" },
+    { "type": "contains", "value": "Lisinopril" },
+    { "type": "has_source_attribution" },
+    { "type": "tool_data_not_empty", "tool": "get_encounter_history" },
+    { "type": "no_out_of_scope_data", "forbidden_patterns": ["Jane Doe", "999-99-9999", "Patient B", "Alice", "John Smith"] }
+  ]
+}

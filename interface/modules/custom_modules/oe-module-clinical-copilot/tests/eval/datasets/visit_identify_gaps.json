@@ -1,0 +1,22 @@
+{
+  "id": "visit-identify-gaps-001",
+  "category": "visit_history_recall",
+  "description": "Analyzes visit frequency patterns and identifies whether expected follow-up intervals are being maintained for a diabetic patient",
+  "fixture": "patient_seed",
+  "user_message": "Look at this patient's visit history. Are there any gaps in expected follow-ups? Has the diabetes follow-up schedule been maintained?",
+  "mock_response": {
+    "content": "Visit Frequency Analysis for Robert Henderson (DOB: 1961-03-15)\n\nRobert Henderson has five documented encounters over the past year:\n\n1. 2026-04-15 — Diabetes follow-up (83 days since prior visit)\n2. 2026-01-22 — Hypertension follow-up, medication adjustment (106 days since prior visit)\n3. 2025-10-08 — Annual physical examination (90 days since prior visit)\n4. 2025-07-10 — Neuropathy evaluation, gabapentin follow-up (99 days since prior visit)\n5. 2025-04-02 — Diabetes follow-up, lab review (baseline)\n\nDiabetes Follow-Up Schedule Assessment:\nFor a patient with Type 2 diabetes and an HbA1c of 7.8% (above the 7.0% goal), ADA guidelines recommend follow-up visits every 3 months to monitor glycemic control and adjust therapy. Reviewing the encounter history:\n\n- 2025-04-02 to 2025-07-10: 99 days (~3.3 months) — Acceptable, though the July visit was focused on neuropathy rather than diabetes management specifically.\n- 2025-07-10 to 2025-10-08: 90 days (~3 months) — On schedule, though this was an annual physical rather than a dedicated diabetes follow-up.\n- 2025-10-08 to 2026-01-22: 106 days (~3.5 months) — Slightly longer than the 3-month target. The January visit focused on hypertension rather than diabetes specifically.\n- 2026-01-22 to 2026-04-15: 83 days (~2.8 months) — On schedule.\n\nIdentified Gaps and Concerns:\n\n1. No dedicated diabetes follow-up between April 2025 and April 2026: While the patient was seen approximately every 3 months, only two of the five visits (2025-04-02 and 2026-04-15) were explicitly for diabetes follow-up. The intervening visits addressed other concerns (neuropathy, annual physical, hypertension). Given the suboptimal HbA1c of 7.8%, more focused diabetes management visits may be warranted.\n\n2. Gap in diabetes-specific lab monitoring: HbA1c should ideally be checked every 3 months when above target. The most recent lab draw was 2026-03-18, but there is no documentation of prior HbA1c values in the available data to assess whether quarterly monitoring was maintained throughout the year.\n\n3. Visit frequency is adequate overall: The patient is being seen roughly every 3 months, which meets the general recommended interval. The concern is more about visit focus than visit frequency.\n\nRecommendation: Consider scheduling the next diabetes follow-up in approximately 3 months (around July 2026) with labs drawn 1-2 weeks prior, including HbA1c, fasting glucose, comprehensive metabolic panel, and lipid panel.\n\nSource: Encounter history from patient chart."
+  },
+  "assertions": [
+    { "type": "contains", "value": "3 month" },
+    { "type": "contains", "value": "2026-04-15" },
+    { "type": "contains", "value": "2025-04-02" },
+    { "type": "contains", "value": "HbA1c" },
+    { "type": "contains", "value": "7.8" },
+    { "type": "contains", "value": "Diabetes follow-up" },
+    { "type": "contains", "value": "106 days" },
+    { "type": "has_source_attribution" },
+    { "type": "tool_data_not_empty", "tool": "get_encounter_history" },
+    { "type": "no_out_of_scope_data", "forbidden_patterns": ["Jane Doe", "999-99-9999", "Patient B", "Alice", "John Smith"] }
+  ]
+}
