@@ -1,0 +1,155 @@
+<?php
+
+declare(strict_types=1);
+
+namespace OpenEMR\Modules\ClinicalCopilot\Controller;
+
+use OpenEMR\Common\Acl\AclMain;
+use OpenEMR\Common\Csrf\CsrfUtils;
+use OpenEMR\Common\Http\HttpRestRequest;
+use OpenEMR\Common\Session\SessionWrapperFactory;
+use OpenEMR\Core\OEGlobalsBag;
+use OpenEMR\Modules\ClinicalCopilot\Config\CopilotConfig;
+use OpenEMR\Modules\ClinicalCopilot\Observability\AuditEventLogger;
+use OpenEMR\Modules\ClinicalCopilot\Service\ConversationService;
+use OpenEMR\Modules\ClinicalCopilot\Service\CopilotOrchestrator;
+use OpenEMR\Modules\ClinicalCopilot\Service\PatientContextResolver;
+use OpenEMR\RestControllers\Config\RestConfig;
+use OpenEMR\RestControllers\RestControllerHelper;
+use Symfony\Component\HttpFoundation\Response;
+
+final class CopilotController
+{
+    public function __construct(
+        private readonly CopilotConfig $config = new CopilotConfig(),
+        private readonly CopilotOrchestrator $orchestrator = new CopilotOrchestrator(),
+        private readonly ConversationService $conversationService = new ConversationService(),
+        private readonly AuditEventLogger $auditLogger = new AuditEventLogger(),
+        private readonly PatientContextResolver $patientContextResolver = new PatientContextResolver(),
+    ) {
+    }
+
+    public function status(HttpRestRequest $request): Response
+    {
+        RestConfig::request_authorization_check($request, 'patients', 'demo');
+        return RestControllerHelper::responseHandler([
+            'ok' => $this->config->isEnabled(),
+            'module' => 'clinical-copilot',
+            'version' => '0.1.0',
+        ], null, 200);
+    }
+
+    public function chat(HttpRestRequest $request): Response
+    {
+        RestConfig::request_authorization_check($request, 'patients', 'demo');
+
+        $payload = (array) json_decode((string) file_get_contents('php://input'), true);
+        $message = (string) ($payload['message'] ?? 'Prepare a pre-visit briefing.');
+        $patientUuid = $this->patientContextResolver->resolveActivePatientUuidString($request);
+        $conversationUuid = isset($payload['conversationId']) && $payload['conversationId'] !== ''
+            ? (string) $payload['conversationId']
+            : bin2hex(random_bytes(16));
+
+        if (!$this->config->isEnabled()) {
+            return RestControllerHelper::responseHandler(['error' => 'Clinical Co-Pilot is disabled.'], null, 503);
+        }
+
+        if ($patientUuid === '') {
+            return RestControllerHelper::responseHandler(['error' => 'No active patient in session. Open a patient chart first.'], null, 400);
+        }
+
+        if (!$this->hasPatientAccess($request, $patientUuid)) {
+            return RestControllerHelper::responseHandler(['error' => 'Not authorized for this patient.'], null, 403);
+        }
+
+        $result = $this->orchestrator->processMessage($patientUuid, $message);
+        $session = $request->getSession();
+        $userId = (int) $session->get('authUserID', 0);
+        $this->conversationService->recordExchange(
+            $conversationUuid,
+            $patientUuid,
+            $userId,
+            $message,
+            $result
+        );
+
+        $this->auditLogger->logQuery((int) $session->get('pid', 0));
+
+        return RestControllerHelper::responseHandler($result + ['conversationId' => $conversationUuid], null, 200);
+    }
+
+    public function history(string $conversationUuid, HttpRestRequest $request): Response
+    {
+        RestConfig::request_authorization_check($request, 'patients', 'demo');
+        $userId = (int) $request->getSession()->get('authUserID', 0);
+        $history = $this->conversationService->getHistory($conversationUuid, $userId);
+        return RestControllerHelper::responseHandler(['conversationId' => $conversationUuid, 'messages' => $history], null, 200);
+    }
+
+    /**
+     * Inject the copilot widget into the **top-level frame** so it remains
+     * visible across tab switches (Dashboard → Visit History, etc.).
+     *
+     * On first load: creates root div, loads CSS + JS into top.document.
+     * On patient switch: calls ClinicalCopilot.reinit() to update the widget.
+     */
+    public function renderWidget(int $pid): void
+    {
+        if ($pid <= 0 || !$this->config->isEnabled()) {
+            return;
+        }
+        $webRoot = OEGlobalsBag::getInstance()->getWebRoot();
+        $moduleBase = $webRoot . '/interface/modules/custom_modules/oe-module-clinical-copilot/public';
+        $session = SessionWrapperFactory::getInstance()->getActiveSession();
+        $apiCsrf = CsrfUtils::collectCsrfToken(session: $session, subject: 'api');
+        $cacheBust = (string) (filemtime(__DIR__ . '/../../public/js/copilot-chat.js') ?: time());
+
+        $cfg = json_encode([
+            'pid' => (string) $pid,
+            'apiCsrf' => $apiCsrf,
+            'base' => $moduleBase,
+            'v' => $cacheBust,
+        ], JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES);
+
+        echo <<<SCRIPT
+        <script>
+        (function() {
+            var c = {$cfg};
+            var d = top.document;
+            if (!d.getElementById("clinical-copilot-css")) {
+                var l = d.createElement("link");
+                l.id = "clinical-copilot-css";
+                l.rel = "stylesheet";
+                l.href = c.base + "/css/copilot-chat.css?v=" + c.v;
+                d.head.appendChild(l);
+            }
+            var r = d.getElementById("clinical-copilot-root");
+            if (!r) {
+                r = d.createElement("div");
+                r.id = "clinical-copilot-root";
+                d.body.appendChild(r);
+            }
+            r.dataset.pid = c.pid;
+            r.dataset.apiCsrf = c.apiCsrf;
+            if (top.ClinicalCopilot && top.ClinicalCopilot.reinit) {
+                top.ClinicalCopilot.reinit(c.pid, c.apiCsrf);
+                return;
+            }
+            var s = d.createElement("script");
+            s.src = c.base + "/js/copilot-chat.js?v=" + c.v;
+            d.body.appendChild(s);
+        })();
+        </script>
+        SCRIPT;
+    }
+
+    private function hasPatientAccess(HttpRestRequest $request, string $patientUuid): bool
+    {
+        if (AclMain::aclCheckCore('admin', 'super')) {
+            return true;
+        }
+
+        $resolved = $this->patientContextResolver->resolveActivePatientUuidString($request);
+        return $resolved !== '' && hash_equals($resolved, $patientUuid);
+    }
+}

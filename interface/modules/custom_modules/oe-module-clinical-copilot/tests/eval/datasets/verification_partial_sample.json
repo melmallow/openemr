@@ -1,0 +1,16 @@
+{
+  "id": "verification-partial-001",
+  "category": "verification",
+  "description": "Numeric claim not grounded in tool payloads should yield partial verification",
+  "mock_response": {
+    "content": "Glucose is 9999 mg/dL per today.",
+    "citations": [],
+    "tool_results": {}
+  },
+  "assertions": [
+    {
+      "type": "verification_service",
+      "expect": "partial"
+    }
+  ]
+}
