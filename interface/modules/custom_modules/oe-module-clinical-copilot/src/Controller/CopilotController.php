@@ -67,7 +67,7 @@ final class CopilotController
 
         $requestMetadata = [
             'user_id' => hash('sha256', (string) $userId),
-            'session_id' => session_id(),
+            'session_id' => hash('sha256', session_id()),
             'patient_context' => $patientUuid !== '' ? 'present' : 'absent',
             'source' => 'openemr_clinical_copilot',
             'environment' => getenv('APP_ENV') ?: 'development',
