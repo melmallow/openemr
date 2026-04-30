@@ -1,0 +1,20 @@
+{
+  "id": "briefing-problem-list-001",
+  "category": "pre_visit_briefing",
+  "description": "Pre-visit briefing returns problem list with source attribution",
+  "fixture": "patient_seed",
+  "user_message": "Prepare a pre-visit briefing for this patient.",
+  "mock_response": {
+    "content": "Clinical Co-Pilot briefing:\n\nPatient: Robert Henderson, 65-year-old male\n\nActive Problem List:\n1. Type 2 diabetes mellitus without complications (E11.9) — onset 2019-06-10\n2. Essential hypertension (I10) — onset 2018-11-02\n3. Hyperlipidemia, unspecified (E78.5) — onset 2020-01-15\n4. Type 2 diabetes mellitus with diabetic polyneuropathy (E11.42) — onset 2024-02-14\n5. Obesity, unspecified (E66.9) — onset 2019-06-10\n\nThis patient has a complex cardiometabolic profile with diabetes, hypertension, and hyperlipidemia as the primary active conditions. The recent addition of diabetic polyneuropathy indicates disease progression that warrants monitoring."
+  },
+  "assertions": [
+    { "type": "contains", "value": "diabetes" },
+    { "type": "contains", "value": "hypertension" },
+    { "type": "contains", "value": "Hyperlipidemia" },
+    { "type": "contains", "value": "polyneuropathy" },
+    { "type": "contains", "value": "E11.9" },
+    { "type": "has_source_attribution" },
+    { "type": "tool_data_not_empty", "tool": "get_problem_list" },
+    { "type": "no_out_of_scope_data", "forbidden_patterns": ["Jane Doe", "999-99-9999", "Patient B", "Alice", "John Smith"] }
+  ]
+}
