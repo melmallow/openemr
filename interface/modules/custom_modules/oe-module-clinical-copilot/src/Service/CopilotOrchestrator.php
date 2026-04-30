@@ -259,10 +259,25 @@ final class CopilotOrchestrator
             'content_length' => strlen($content),
         ]);
 
+        // Log verification result as LangSmith feedback score
+        $verificationStatus = $verificationSummary['status'];
+        $feedbackScore = match ($verificationStatus) {
+            'passed' => 1.0,
+            'partial' => 0.5,
+            default => 0.0,
+        };
+        $feedbackComment = sprintf(
+            '%s: %d claims verified, %d flagged',
+            $verificationStatus,
+            $verificationSummary['claims_verified'],
+            $verificationSummary['claims_flagged'],
+        );
+        $this->tracer->createFeedback($parentRunId, 'verification_passed', $feedbackScore, $feedbackComment);
+
         // End the parent span with final summary
         $this->tracer->endRun($parentRunId, [
             'tool_count' => $toolCount,
-            'verification_status' => $verificationSummary['status'],
+            'verification_status' => $verificationStatus,
             'model' => $modelLabel,
             'latency_ms' => $latencyMs,
         ]);
