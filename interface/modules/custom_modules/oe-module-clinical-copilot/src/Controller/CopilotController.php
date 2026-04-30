@@ -62,9 +62,18 @@ final class CopilotController
             return RestControllerHelper::responseHandler(['error' => 'Not authorized for this patient.'], null, 403);
         }
 
-        $result = $this->orchestrator->processMessage($patientUuid, $message);
         $session = $request->getSession();
         $userId = (int) $session->get('authUserID', 0);
+
+        $requestMetadata = [
+            'user_id' => hash('sha256', (string) $userId),
+            'session_id' => session_id(),
+            'patient_context' => $patientUuid !== '' ? 'present' : 'absent',
+            'source' => 'openemr_clinical_copilot',
+            'environment' => getenv('APP_ENV') ?: 'development',
+        ];
+
+        $result = $this->orchestrator->processMessage($patientUuid, $message, $requestMetadata);
         $this->conversationService->recordExchange(
             $conversationUuid,
             $patientUuid,

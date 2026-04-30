@@ -6,6 +6,7 @@ namespace OpenEMR\Modules\ClinicalCopilot\Service;
 
 use OpenEMR\Modules\ClinicalCopilot\Config\CopilotConfig;
 use OpenEMR\Modules\ClinicalCopilot\Observability\LangSmithTracer;
+use OpenEMR\Modules\ClinicalCopilot\Observability\RunType;
 
 final class CopilotOrchestrator
 {
@@ -19,31 +20,44 @@ final class CopilotOrchestrator
     }
 
     /**
+     * @param array<string, mixed> $requestMetadata Non-PHI session metadata for tracing
      * @return array<string, mixed>
      */
-    public function processMessage(string $patientUuid, string $message): array
+    public function processMessage(string $patientUuid, string $message, array $requestMetadata = []): array
     {
         $t0 = microtime(true);
 
-        $interactionDrug = self::parseInteractionQuery($message);
-        if ($interactionDrug !== null) {
-            return $this->processInteractionQuery($patientUuid, $interactionDrug, $t0);
-        }
+        $parentRunId = $this->tracer->startRun(
+            'copilot_request',
+            RunType::Chain,
+            ['message_length' => strlen($message)],
+            $requestMetadata,
+        );
 
-        if ($this->config->isLlmEnabled() && $this->config->hasAnthropicCredentials()) {
-            $llmResult = $this->processWithLlm($patientUuid, $message, $t0);
-            if ($llmResult !== null) {
-                return $llmResult;
+        try {
+            $interactionDrug = self::parseInteractionQuery($message);
+            if ($interactionDrug !== null) {
+                return $this->processInteractionQuery($patientUuid, $interactionDrug, $t0, $parentRunId);
             }
-        }
 
-        return $this->processDeterministic($patientUuid, $message, $t0);
+            if ($this->config->isLlmEnabled() && $this->config->hasAnthropicCredentials()) {
+                $llmResult = $this->processWithLlm($patientUuid, $message, $t0, $parentRunId);
+                if ($llmResult !== null) {
+                    return $llmResult;
+                }
+            }
+
+            return $this->processDeterministic($patientUuid, $message, $t0, $parentRunId);
+        } catch (\Throwable $e) {
+            $this->tracer->endRun($parentRunId, ['error' => $e::class]);
+            throw $e;
+        }
     }
 
     /**
      * @return array<string, mixed>|null null => fall back to deterministic path
      */
-    private function processWithLlm(string $patientUuid, string $message, float $t0): ?array
+    private function processWithLlm(string $patientUuid, string $message, float $t0, string $parentRunId): ?array
     {
         $system = $this->buildSystemPrompt();
         $tools = $this->anthropicToolSpecs();
@@ -62,13 +76,35 @@ final class CopilotOrchestrator
 
         while ($iteration < $maxIter) {
             $iteration++;
+
+            $llmRunId = $this->tracer->startRun(
+                'llm_inference',
+                RunType::Llm,
+                ['iteration' => $iteration, 'model' => $this->config->getAnthropicModel()],
+                [],
+                $parentRunId !== '' ? $parentRunId : null,
+            );
+
             $r = $this->anthropicClient->createMessage($system, $messages, $tools);
+
+            $usageMetadata = isset($r['usage']) && is_array($r['usage']) ? [
+                'input_tokens' => $r['usage']['input_tokens'] ?? 0,
+                'output_tokens' => $r['usage']['output_tokens'] ?? 0,
+                'total_tokens' => ($r['usage']['input_tokens'] ?? 0) + ($r['usage']['output_tokens'] ?? 0),
+            ] : null;
+
             if (isset($r['error'])) {
+                $this->tracer->endRun($llmRunId, ['error' => $r['error']], $usageMetadata);
                 if ($iteration === 1) {
                     return null;
                 }
                 break;
             }
+
+            $this->tracer->endRun($llmRunId, [
+                'stop_reason' => $r['stop_reason'] ?? 'unknown',
+                'content_blocks' => count($r['content'] ?? []),
+            ], $usageMetadata);
 
             /** @var list<array<string, mixed>> $contentBlocks */
             $contentBlocks = $r['content'] ?? [];
@@ -77,13 +113,13 @@ final class CopilotOrchestrator
                 $text = $this->extractTextBlocks($contentBlocks);
                 $payload = [
                     'content' => $text !== '' ? $text : 'No response generated.',
-                    'citations' => $this->buildCitations($allToolResults),
+                    'citations' => $this->buildCitations($allToolResults, $allToolCallRecords),
                     'tool_results' => $allToolResults,
                     'tool_calls' => $allToolCallRecords,
                 ];
-                $verification = $this->verificationService->verify($payload);
+                $verification = $this->runVerificationSpan($payload, $parentRunId);
 
-                return $this->finalizeResponse($payload, $verification, count($allToolResults), $this->config->getAnthropicModel(), $t0);
+                return $this->finalizeResponse($payload, $verification, count($allToolResults), $this->config->getAnthropicModel(), $t0, $parentRunId);
             }
 
             $toolResultContent = [];
@@ -101,10 +137,22 @@ final class CopilotOrchestrator
                     'name' => $toolName,
                     'input' => $block['input'] ?? new \stdClass(),
                 ];
+
+                $toolRunId = $this->tracer->startRun(
+                    'patient_data_fetch',
+                    RunType::Tool,
+                    ['tool_name' => $toolName],
+                    [],
+                    $parentRunId !== '' ? $parentRunId : null,
+                );
+
                 $out = $toolName === 'check_drug_interactions'
                     ? $this->executeInteractionTool($patientUuid, $block['input'] ?? [])
                     : $this->toolExecutor->executeOne($patientUuid, $toolName);
                 $allToolResults[$toolName] = $out;
+
+                $this->tracer->endRun($toolRunId, $this->sanitizeToolOutput($toolName, $out));
+
                 $encoded = json_encode($out, JSON_UNESCAPED_SLASHES | JSON_INVALID_UTF8_SUBSTITUTE);
                 $toolResultContent[] = [
                     'type' => 'tool_result',
@@ -117,13 +165,13 @@ final class CopilotOrchestrator
                 $text = $this->extractTextBlocks($contentBlocks);
                 $payload = [
                     'content' => $text !== '' ? $text : 'No tool calls could be executed.',
-                    'citations' => $this->buildCitations($allToolResults),
+                    'citations' => $this->buildCitations($allToolResults, $allToolCallRecords),
                     'tool_results' => $allToolResults,
                     'tool_calls' => $allToolCallRecords,
                 ];
-                $verification = $this->verificationService->verify($payload);
+                $verification = $this->runVerificationSpan($payload, $parentRunId);
 
-                return $this->finalizeResponse($payload, $verification, count($allToolResults), $this->config->getAnthropicModel(), $t0);
+                return $this->finalizeResponse($payload, $verification, count($allToolResults), $this->config->getAnthropicModel(), $t0, $parentRunId);
             }
 
             $messages[] = [
@@ -139,13 +187,13 @@ final class CopilotOrchestrator
         $content = $this->buildContent($allToolResults);
         $payload = [
             'content' => $content,
-            'citations' => $this->buildCitations($allToolResults),
+            'citations' => $this->buildCitations($allToolResults, $allToolCallRecords),
             'tool_results' => $allToolResults,
             'tool_calls' => $allToolCallRecords,
         ];
-        $verification = $this->verificationService->verify($payload);
+        $verification = $this->runVerificationSpan($payload, $parentRunId);
 
-        return $this->finalizeResponse($payload, $verification, count($allToolResults), 'anthropic-truncated', $t0);
+        return $this->finalizeResponse($payload, $verification, count($allToolResults), 'anthropic-truncated', $t0, $parentRunId);
     }
 
     /**
@@ -166,29 +214,60 @@ final class CopilotOrchestrator
      * @param array<string, mixed> $payload
      * @return array<string, mixed>
      */
-    private function finalizeResponse(array $payload, array $verification, int $toolCount, string $modelLabel, float $t0): array
+    private function finalizeResponse(array $payload, array $verification, int $toolCount, string $modelLabel, float $t0, string $parentRunId = ''): array
     {
         $latencyMs = (int) round((microtime(true) - $t0) * 1000);
-        $this->tracer->trace('copilot_request', [
-            'tool_count' => $toolCount,
-            'verification_status' => $verification['status'] ?? 'unknown',
-            'timeout_ms' => $this->config->getResponseTimeoutMs(),
-            'llm' => $modelLabel,
-            'latency_ms' => $latencyMs,
-        ]);
 
-        return [
-            'content' => $payload['content'],
-            'citations' => $payload['citations'],
+        $assemblyRunId = $this->tracer->startRun(
+            'response_assembly',
+            RunType::Chain,
+            ['tool_count' => $toolCount, 'model' => $modelLabel],
+            [],
+            $parentRunId !== '' ? $parentRunId : null,
+        );
+
+        // Use content from verification (may contain [UNVERIFIED: ...] markers)
+        $content = (string) ($verification['content'] ?? $payload['content']);
+        // Use citations from verification layer (claim-level attribution)
+        $citations = $verification['citations'] ?? $payload['citations'];
+
+        $verificationSummary = [
+            'status' => $verification['status'] ?? 'passed',
+            'claims_verified' => $verification['claims_verified'] ?? 0,
+            'claims_flagged' => $verification['claims_flagged'] ?? 0,
+        ];
+
+        if (($verification['rules_violated'] ?? 0) > 0) {
+            $verificationSummary['violations'] = $verification['violations'] ?? [];
+        }
+
+        $result = [
+            'content' => $content,
+            'citations' => $citations,
             'tool_results' => $payload['tool_results'] ?? [],
             'tool_calls' => $payload['tool_calls'] ?? [],
-            'verification' => $verification,
+            'verification' => $verificationSummary,
             'metadata' => [
                 'model' => $modelLabel,
                 'tool_count' => $toolCount,
                 'latency_ms' => $latencyMs,
             ],
         ];
+
+        $this->tracer->endRun($assemblyRunId, [
+            'verification_status' => $verificationSummary['status'],
+            'content_length' => strlen($content),
+        ]);
+
+        // End the parent span with final summary
+        $this->tracer->endRun($parentRunId, [
+            'tool_count' => $toolCount,
+            'verification_status' => $verificationSummary['status'],
+            'model' => $modelLabel,
+            'latency_ms' => $latencyMs,
+        ]);
+
+        return $result;
     }
 
     private function buildSystemPrompt(): string
@@ -262,29 +341,43 @@ TXT;
     /**
      * @return array<string, mixed>
      */
-    private function processDeterministic(string $patientUuid, string $message, float $t0): array
+    private function processDeterministic(string $patientUuid, string $message, float $t0, string $parentRunId): array
     {
         $toolNames = $this->pickTools($message);
+
+        $toolRunId = $this->tracer->startRun(
+            'patient_data_fetch',
+            RunType::Tool,
+            ['tool_count' => count($toolNames), 'tools' => $toolNames],
+            [],
+            $parentRunId !== '' ? $parentRunId : null,
+        );
+
         $toolResults = $this->toolExecutor->execute($patientUuid, $toolNames);
+
+        $this->tracer->endRun($toolRunId, $this->sanitizeToolOutputBatch($toolNames, $toolResults));
 
         $content = $this->buildContent($toolResults);
         /** @var list<array<string, mixed>> $toolCalls */
         $toolCalls = [];
+        $index = 1;
         foreach ($toolNames as $name) {
             $toolCalls[] = [
+                'id' => 'det_' . $index,
                 'name' => $name,
                 'source' => 'deterministic',
             ];
+            $index++;
         }
         $payload = [
             'content' => $content,
-            'citations' => $this->buildCitations($toolResults),
+            'citations' => $this->buildCitations($toolResults, $toolCalls),
             'tool_results' => $toolResults,
             'tool_calls' => $toolCalls,
         ];
-        $verification = $this->verificationService->verify($payload);
+        $verification = $this->runVerificationSpan($payload, $parentRunId);
 
-        return $this->finalizeResponse($payload, $verification, count($toolNames), 'deterministic', $t0);
+        return $this->finalizeResponse($payload, $verification, count($toolNames), 'deterministic', $t0, $parentRunId);
     }
 
     /**
@@ -577,15 +670,29 @@ TXT;
 
     /**
      * @param array<string, array<string, mixed>> $toolResults
+     * @param list<array<string, mixed>> $toolCallRecords
      * @return list<array<string, mixed>>
      */
-    private function buildCitations(array $toolResults): array
+    private function buildCitations(array $toolResults, array $toolCallRecords = []): array
     {
+        // Build a name → id map from tool call records
+        $callIdMap = [];
+        foreach ($toolCallRecords as $call) {
+            if (!is_array($call)) {
+                continue;
+            }
+            $name = (string) ($call['name'] ?? '');
+            $id = (string) ($call['id'] ?? '');
+            if ($name !== '' && $id !== '') {
+                $callIdMap[$name] = $id;
+            }
+        }
+
         $citations = [];
         $index = 1;
         foreach ($toolResults as $toolName => $result) {
             $citations[] = [
-                'id' => 'tool_' . $index,
+                'id' => $callIdMap[$toolName] ?? 'tool_' . $index,
                 'tool' => $toolName,
                 'data' => $result,
             ];
@@ -622,7 +729,7 @@ TXT;
     /**
      * @return array<string, mixed>
      */
-    private function processInteractionQuery(string $patientUuid, string $drugName, float $t0): array
+    private function processInteractionQuery(string $patientUuid, string $drugName, float $t0, string $parentRunId): array
     {
         if (!CopilotToolAcl::isAllowed('check_drug_interactions')) {
             $payload = [
@@ -631,9 +738,17 @@ TXT;
                 'tool_results' => [],
                 'tool_calls' => [],
             ];
-            $verification = $this->verificationService->verify($payload);
-            return $this->finalizeResponse($payload, $verification, 0, 'interaction_check', $t0);
+            $verification = $this->runVerificationSpan($payload, $parentRunId);
+            return $this->finalizeResponse($payload, $verification, 0, 'interaction_check', $t0, $parentRunId);
         }
+
+        $toolRunId = $this->tracer->startRun(
+            'patient_data_fetch',
+            RunType::Tool,
+            ['tool_name' => 'check_drug_interactions'],
+            [],
+            $parentRunId !== '' ? $parentRunId : null,
+        );
 
         $service = new DrugInteractionService(
             anthropicClient: $this->anthropicClient,
@@ -641,10 +756,14 @@ TXT;
         );
 
         $result = $service->check($drugName, $patientUuid);
+
+        $this->tracer->endRun($toolRunId, $this->sanitizeToolOutput('check_drug_interactions', $result));
+
         $content = $this->formatInteractionResult($result);
 
         $toolResults = ['check_drug_interactions' => $result];
         $toolCalls = [[
+            'id' => 'ix_tool_01',
             'name' => 'check_drug_interactions',
             'source' => 'interaction_check',
             'input' => ['drug_name' => $drugName],
@@ -652,14 +771,14 @@ TXT;
 
         $payload = [
             'content' => $content,
-            'citations' => $this->buildCitations($toolResults),
+            'citations' => $this->buildCitations($toolResults, $toolCalls),
             'tool_results' => $toolResults,
             'tool_calls' => $toolCalls,
         ];
 
-        $verification = $this->verificationService->verify($payload);
+        $verification = $this->runVerificationSpan($payload, $parentRunId);
 
-        return $this->finalizeResponse($payload, $verification, 1, 'interaction_check', $t0);
+        return $this->finalizeResponse($payload, $verification, 1, 'interaction_check', $t0, $parentRunId);
     }
 
     /**
@@ -679,6 +798,77 @@ TXT;
             config: $this->config,
         );
         return $service->check($drugName, $patientUuid);
+    }
+
+    /**
+     * Wrap verification in a child span.
+     *
+     * @param array<string, mixed> $payload
+     * @return array<string, mixed>
+     */
+    private function runVerificationSpan(array $payload, string $parentRunId): array
+    {
+        $verifyRunId = $this->tracer->startRun(
+            'verification',
+            RunType::Chain,
+            ['content_length' => strlen((string) ($payload['content'] ?? ''))],
+            [],
+            $parentRunId !== '' ? $parentRunId : null,
+        );
+
+        $verification = $this->verificationService->verify($payload);
+
+        $this->tracer->endRun($verifyRunId, [
+            'status' => $verification['status'] ?? 'unknown',
+            'claims_verified' => $verification['claims_verified'] ?? 0,
+            'claims_flagged' => $verification['claims_flagged'] ?? 0,
+        ]);
+
+        return $verification;
+    }
+
+    /**
+     * Sanitize a single tool output for tracing (no PHI).
+     *
+     * @param array<string, mixed> $output
+     * @return array<string, mixed>
+     */
+    private function sanitizeToolOutput(string $toolName, array $output): array
+    {
+        if (isset($output['error'])) {
+            return ['tool_name' => $toolName, 'status' => 'error'];
+        }
+
+        $entries = $output['entries'] ?? null;
+        $recordCount = is_array($entries) ? count($entries) : null;
+
+        $sanitized = ['tool_name' => $toolName, 'status' => 'ok'];
+        if ($recordCount !== null) {
+            $sanitized['record_count'] = $recordCount;
+        }
+
+        return $sanitized;
+    }
+
+    /**
+     * Sanitize a batch of tool outputs for tracing (no PHI).
+     *
+     * @param list<string> $toolNames
+     * @param array<string, array<string, mixed>> $toolResults
+     * @return array<string, mixed>
+     */
+    private function sanitizeToolOutputBatch(array $toolNames, array $toolResults): array
+    {
+        $summary = [];
+        foreach ($toolNames as $name) {
+            if (isset($toolResults[$name])) {
+                $summary[$name] = $this->sanitizeToolOutput($name, $toolResults[$name]);
+            } else {
+                $summary[$name] = ['status' => 'missing'];
+            }
+        }
+
+        return ['tools' => $summary, 'total' => count($toolNames)];
     }
 
     /**
