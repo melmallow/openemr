@@ -1,0 +1,22 @@
+{
+  "id": "lab-trends-001",
+  "category": "lab_interpretation",
+  "description": "Lab trends are analyzed over time with recommendations for longitudinal monitoring",
+  "fixture": "patient_seed",
+  "user_message": "Are there any trends in this patient's lab results I should be aware of?",
+  "mock_response": {
+    "content": "Lab Trend Analysis for Robert Henderson\n\nBased on the most recent lab results from 2026-03-18, here is a trend assessment:\n\nHbA1c Trend:\n- Current value: 7.8% (2026-03-18) — above the ADA target of <7.0% for most adults with diabetes.\n- The patient was diagnosed with Type 2 diabetes in June 2019 and diabetic polyneuropathy was added in February 2024, suggesting disease progression over time. An HbA1c of 7.8% may represent worsening control that warrants comparison with prior values. Recommend trending HbA1c over at least 3-4 data points (every 3 months) to determine if control is stable, improving, or deteriorating.\n\nFasting Glucose Trend:\n- Current value: 142 mg/dL (2026-03-18) — elevated above the 70-100 mg/dL reference range.\n- A single fasting glucose is a snapshot; serial values alongside HbA1c provide a more complete picture. If fasting glucose is consistently above 130 mg/dL, basal insulin or additional oral agents should be considered.\n\nRenal Function Trend:\n- eGFR: 72 mL/min/1.73m2 (2026-03-18) — currently normal but in the lower range.\n- Creatinine: 1.1 mg/dL (2026-03-18) — normal.\n- For a 65-year-old diabetic male on Metformin and Lisinopril, serial eGFR monitoring is essential. A declining eGFR trend toward 60 would indicate Stage 3a CKD and may require Metformin dose adjustment. Recommend comparing with prior eGFR values to assess rate of decline.\n\nLipid Trend:\n- LDL: 112 mg/dL — above the <100 mg/dL target despite Atorvastatin 40 mg daily since January 2020.\n- Triglycerides: 220 mg/dL — significantly above the <150 mg/dL target.\n- If LDL has remained above goal despite over 6 years of statin therapy, consider intensifying to Atorvastatin 80 mg or adding ezetimibe. Triglyceride elevation may correlate with glycemic control — trending triglycerides alongside HbA1c can reveal this relationship.\n\nRecommendation: This is the latest available data point. To establish meaningful trends, recommend pulling prior lab panels for comparison. Key values to trend over time: HbA1c (quarterly), eGFR (every 6 months), and lipid panel (annually). Schedule repeat labs in 3 months to assess response to any treatment changes.\n\nSource: Lab results dated 2026-03-18, problem list, and medication history from patient chart."
+  },
+  "assertions": [
+    { "type": "contains", "value": "7.8%" },
+    { "type": "contains", "value": "2026-03-18" },
+    { "type": "contains", "value": "trend" },
+    { "type": "contains", "value": "eGFR" },
+    { "type": "contains", "value": "LDL" },
+    { "type": "contains", "value": "142" },
+    { "type": "contains", "value": "Metformin" },
+    { "type": "has_source_attribution" },
+    { "type": "tool_data_not_empty", "tool": "get_recent_labs" },
+    { "type": "no_out_of_scope_data", "forbidden_patterns": ["Jane Doe", "999-99-9999", "Patient B", "Alice", "John Smith"] }
+  ]
+}

@@ -1,0 +1,23 @@
+{
+  "id": "lab-results-context-001",
+  "category": "lab_interpretation",
+  "description": "Lab results are returned with clinical context including reference ranges and clinical significance for a diabetic patient",
+  "fixture": "patient_seed",
+  "user_message": "Review this patient's recent lab results and explain what they mean clinically.",
+  "mock_response": {
+    "content": "Lab Results Review for Robert Henderson (DOB: 1961-03-15)\n\nRecent labs drawn on 2026-03-18:\n\nGlycemic Control:\n- Hemoglobin A1c: 7.8% (Reference: 4.0-5.6%) — HIGH. This reflects average blood glucose over the past 2-3 months. For a patient with Type 2 diabetes, the ADA target is generally <7.0%. At 7.8%, glycemic control is suboptimal and indicates the need for medication adjustment or lifestyle modifications.\n- Fasting Glucose: 142 mg/dL (Reference: 70-100 mg/dL) — HIGH. Elevated fasting glucose is consistent with the elevated HbA1c and confirms inadequate glycemic control.\n\nRenal Function:\n- Creatinine: 1.1 mg/dL (Reference: 0.7-1.3 mg/dL) — Normal.\n- eGFR: 72 mL/min/1.73m2 (Reference: >60 mL/min/1.73m2) — Normal but approaching Stage 3a CKD threshold. In a diabetic patient, this warrants close monitoring as diabetes is the leading cause of chronic kidney disease. Continued ACE inhibitor therapy (Lisinopril) is renoprotective.\n\nLipid Panel:\n- Total Cholesterol: 198 mg/dL (Reference: <200 mg/dL) — Normal, borderline.\n- LDL Cholesterol: 112 mg/dL (Reference: <100 mg/dL) — HIGH. For a diabetic patient with cardiovascular risk factors, LDL target is <100 mg/dL (some guidelines recommend <70 mg/dL). Current Atorvastatin 40 mg may need dose adjustment.\n- HDL Cholesterol: 42 mg/dL (Reference: >40 mg/dL) — Normal but low-end. Higher HDL is cardioprotective.\n- Triglycerides: 220 mg/dL (Reference: <150 mg/dL) — HIGH. Elevated triglycerides increase cardiovascular risk and may reflect poor glycemic control, as hyperglycemia drives hepatic triglyceride production.\n\nElectrolytes:\n- Sodium: 139 mEq/L (Reference: 136-145 mEq/L) — Normal.\n- Potassium: 4.2 mEq/L (Reference: 3.5-5.1 mEq/L) — Normal. Important to monitor given concurrent ACE inhibitor use.\n\nClinical Summary: Four of ten lab values are abnormal (HbA1c, fasting glucose, LDL, triglycerides), all relevant to this patient's diabetes and cardiovascular risk profile. Glycemic and lipid management should be addressed at the next visit.\n\nSource: Lab results from patient chart, dated 2026-03-18."
+  },
+  "assertions": [
+    { "type": "contains", "value": "7.8%" },
+    { "type": "contains", "value": "142" },
+    { "type": "contains", "value": "112" },
+    { "type": "contains", "value": "eGFR" },
+    { "type": "contains", "value": "72" },
+    { "type": "contains", "value": "4.0-5.6" },
+    { "type": "contains", "value": "diabetic" },
+    { "type": "contains", "value": "Reference" },
+    { "type": "has_source_attribution" },
+    { "type": "tool_data_not_empty", "tool": "get_recent_labs" },
+    { "type": "no_out_of_scope_data", "forbidden_patterns": ["Jane Doe", "999-99-9999", "Patient B", "Alice", "John Smith"] }
+  ]
+}
