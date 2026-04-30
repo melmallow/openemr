@@ -15,6 +15,10 @@ final class CopilotConfig
 
     public function isLlmEnabled(): bool
     {
+        $fromEnv = getenv('COPILOT_LLM_ENABLED');
+        if (is_string($fromEnv) && $fromEnv !== '') {
+            return filter_var($fromEnv, FILTER_VALIDATE_BOOLEAN);
+        }
         return (bool) (OEGlobalsBag::getInstance()->get('copilot_llm_enabled') ?? false);
     }
 

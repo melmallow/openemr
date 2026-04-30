@@ -20,7 +20,7 @@ final class CopilotToolAcl
     {
         return match ($toolName) {
             'get_patient_demographics', 'get_preventive_care_gaps' => ['patients', 'demo'],
-            'get_active_medications' => ['patients', 'rx'],
+            'get_active_medications', 'check_drug_interactions' => ['patients', 'rx'],
             'get_problem_list', 'get_allergies', 'get_vital_signs', 'get_immunizations' => ['patients', 'med'],
             'get_recent_labs' => ['patients', 'lab'],
             'get_encounter_history' => ['encounters', 'notes'],
