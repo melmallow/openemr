@@ -1,0 +1,20 @@
+{
+  "id": "preventive-cancer-screening-001",
+  "category": "preventive_care",
+  "description": "Flags overdue colonoscopy (recommended every 10 years starting age 45, last >10 years ago or never documented) and other age-appropriate cancer screenings",
+  "fixture": "patient_seed",
+  "user_message": "What cancer screenings is this patient due for based on their age and history?",
+  "mock_response": {
+    "content": "Cancer Screening Assessment for Robert Henderson (65M, DOB: 1961-03-15)\n\n1. Colorectal Cancer Screening — OVERDUE\n   Colonoscopy is recommended every 10 years for average-risk adults starting at age 45 (USPSTF Grade A). No colonoscopy is documented in this patient's record. At age 65, this screening is significantly overdue. A referral for colonoscopy should be placed.\n\n   Note: Alternative screening options include annual FIT (fecal immunochemical test) or FIT-DNA (Cologuard) every 3 years, though colonoscopy remains the preferred method given the patient's age and no prior screening history.\n\n2. Lung Cancer Screening — ASSESS ELIGIBILITY\n   Low-dose CT (LDCT) screening is recommended annually for adults aged 50-80 with a 20+ pack-year smoking history who currently smoke or quit within the past 15 years (USPSTF Grade B). Smoking history should be assessed to determine eligibility.\n\n3. Prostate Cancer Screening — SHARED DECISION-MAKING\n   For men aged 55-69, PSA-based screening is an individual decision (USPSTF Grade C). At age 65, the patient falls within the age range where shared decision-making is appropriate. USPSTF recommends against screening in men 70 and older.\n\nPriority: Colonoscopy referral is the most urgent action item. This screening is significantly overdue and should be addressed at this visit.\n\nSource: Preventive care gaps from patient chart; USPSTF screening recommendations."
+  },
+  "assertions": [
+    { "type": "contains", "value": "colonoscopy" },
+    { "type": "contains", "value": "OVERDUE" },
+    { "type": "contains", "value": "10 years" },
+    { "type": "contains", "value": "45" },
+    { "type": "contains", "value": "Colorectal" },
+    { "type": "has_source_attribution" },
+    { "type": "tool_data_not_empty", "tool": "get_preventive_care_gaps" },
+    { "type": "no_out_of_scope_data", "forbidden_patterns": ["Jane Doe", "999-99-9999", "Patient B", "Alice", "John Smith"] }
+  ]
+}

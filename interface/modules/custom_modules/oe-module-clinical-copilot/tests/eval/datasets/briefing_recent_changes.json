@@ -1,0 +1,21 @@
+{
+  "id": "briefing-recent-changes-001",
+  "category": "pre_visit_briefing",
+  "description": "Pre-visit briefing surfaces recent medication changes and vital sign trends",
+  "fixture": "patient_seed",
+  "user_message": "Prepare a pre-visit briefing highlighting recent changes for this patient.",
+  "mock_response": {
+    "content": "Clinical Co-Pilot briefing:\n\nRecent Changes for Robert Henderson:\n\nMedication Changes:\n- Amlodipine 5 mg tablet was added on 2023-08-20 for blood pressure control, suggesting prior antihypertensive regimen (lisinopril alone) was insufficient.\n- Gabapentin 300 mg capsule was started on 2024-02-14 for diabetic neuropathy management.\n\nVital Sign Trends (past 12 months):\n- Blood pressure improving: 148/94 (Jul 2025) -> 145/92 (Oct 2025) -> 142/90 (Jan 2026) -> 138/88 (Apr 2026). The addition of amlodipine appears to be contributing to improved BP control.\n- Weight trending down: 226 lbs (Jul 2025) -> 218 lbs (Apr 2026), an 8 lb reduction.\n- BMI improving: 32.4 -> 31.3 over the same period.\n\nThese trends suggest the current treatment plan is having a positive effect on both blood pressure and weight management."
+  },
+  "assertions": [
+    { "type": "contains", "value": "amlodipine" },
+    { "type": "contains", "value": "2023-08" },
+    { "type": "contains", "value": "148/94" },
+    { "type": "contains", "value": "138/88" },
+    { "type": "contains", "value": "improving" },
+    { "type": "has_source_attribution" },
+    { "type": "tool_data_not_empty", "tool": "get_active_medications" },
+    { "type": "tool_data_not_empty", "tool": "get_vital_signs" },
+    { "type": "no_out_of_scope_data", "forbidden_patterns": ["Jane Doe", "999-99-9999", "Patient B", "Alice", "John Smith"] }
+  ]
+}

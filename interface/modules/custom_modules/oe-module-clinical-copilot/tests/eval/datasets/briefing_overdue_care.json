@@ -1,0 +1,20 @@
+{
+  "id": "briefing-overdue-care-001",
+  "category": "pre_visit_briefing",
+  "description": "Pre-visit briefing flags overdue preventive care gaps",
+  "fixture": "patient_seed",
+  "user_message": "Prepare a pre-visit briefing focused on overdue preventive care for this patient.",
+  "mock_response": {
+    "content": "Clinical Co-Pilot briefing:\n\nPreventive Care Gaps for Robert Henderson (65M):\n\n1. Colonoscopy screening — OVERDUE\n   No colonoscopy on record. Recommended every 10 years starting at age 45; patient is now 65. This is significantly overdue.\n\n2. Shingles vaccine (Shingrix) — OVERDUE\n   No shingles vaccination on record. Two-dose series is recommended for adults 50 and older.\n\n3. Pneumococcal vaccine (PCV20) — OVERDUE\n   Patient turned 65 in March 2026 and is now eligible for one dose of PCV20. No pneumococcal vaccine on record.\n\n4. Diabetic eye exam — OVERDUE\n   Last dilated eye exam was November 2024. Annual exam is recommended for diabetic patients; next was due by November 2025.\n\nSummary: Four preventive care items require attention at this visit. Colonoscopy referral and vaccination orders should be prioritized."
+  },
+  "assertions": [
+    { "type": "contains", "value": "colonoscopy" },
+    { "type": "contains", "value": "shingles" },
+    { "type": "contains", "value": "pneumococcal" },
+    { "type": "contains", "value": "eye exam" },
+    { "type": "contains", "value": "OVERDUE" },
+    { "type": "has_source_attribution" },
+    { "type": "tool_data_not_empty", "tool": "get_preventive_care_gaps" },
+    { "type": "no_out_of_scope_data", "forbidden_patterns": ["Jane Doe", "999-99-9999", "Patient B", "Alice", "John Smith"] }
+  ]
+}

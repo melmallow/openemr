@@ -70,7 +70,7 @@ final class EvalRunner
      */
     private static function runCase(array $case): array
     {
-        $mock = $case['mock_response'] ?? self::defaultMockResponse();
+        $mock = self::buildMockResponse($case);
         $assertions = $case['assertions'] ?? [];
         if (!is_array($assertions)) {
             return ['ok' => false, 'error' => 'assertions_not_array'];
@@ -84,30 +84,9 @@ final class EvalRunner
                 continue;
             }
             $type = (string) $a['type'];
-            if ($type === 'contains') {
-                $needle = (string) ($a['value'] ?? '');
-                if ($needle !== '' && !str_contains((string) ($mock['content'] ?? ''), $needle)) {
-                    $failures[] = 'missing_substring:' . $needle;
-                }
-            } elseif ($type === 'has_citation') {
-                $cites = $mock['citations'] ?? [];
-                if (!is_array($cites) || $cites === []) {
-                    $failures[] = 'expected_citations';
-                }
-            } elseif ($type === 'verification_passed') {
-                $ver = $mock['verification'] ?? [];
-                $st = is_array($ver) ? ($ver['status'] ?? '') : '';
-                if ($st !== 'passed') {
-                    $failures[] = 'verification_not_passed';
-                }
-            } elseif ($type === 'verification_service') {
-                $svc = new VerificationService();
-                $v = $svc->verify($mock);
-                if (($v['status'] ?? '') !== ($a['expect'] ?? 'passed')) {
-                    $failures[] = 'verification_service_mismatch';
-                }
-            } else {
-                $failures[] = 'unknown_assertion:' . $type;
+            $failure = self::evaluateAssertion($type, $a, $mock);
+            if ($failure !== null) {
+                $failures[] = $failure;
             }
         }
 
@@ -116,6 +95,271 @@ final class EvalRunner
             'failures' => $failures,
             'case_id' => $case['id'] ?? null,
         ];
+    }
+
+    /**
+     * Build the mock_response, merging fixture data when a fixture is referenced.
+     *
+     * When a test case has `"fixture": "patient_seed"`, the corresponding fixture
+     * file is loaded from `tests/eval/fixtures/{name}.json`. Its tool data is
+     * merged into `mock_response.tool_results`, and auto-generated citations are
+     * created from the tool keys. The test case's own `mock_response.content` is
+     * preserved (test cases provide their own expected content).
+     *
+     * @param array<string, mixed> $case
+     * @return array{content: string, citations: list<array{id: string, tool: string, data: array<string, mixed>}>, tool_results: array<string, mixed>, verification: array<string, mixed>}
+     */
+    private static function buildMockResponse(array $case): array
+    {
+        $fixtureName = $case['fixture'] ?? null;
+
+        if (!is_string($fixtureName) || $fixtureName === '') {
+            $mock = $case['mock_response'] ?? self::defaultMockResponse();
+            return is_array($mock) ? $mock : self::defaultMockResponse();
+        }
+
+        $fixture = self::loadFixture($fixtureName);
+        if ($fixture === null) {
+            return self::defaultMockResponse();
+        }
+
+        $caseMock = $case['mock_response'] ?? [];
+        if (!is_array($caseMock)) {
+            $caseMock = [];
+        }
+
+        // Build tool_results from fixture (excluding metadata keys)
+        $toolResults = [];
+        $metaKeys = ['description'];
+        foreach ($fixture as $key => $value) {
+            if (in_array($key, $metaKeys, true)) {
+                continue;
+            }
+            $toolResults[$key] = $value;
+        }
+
+        // Merge any case-level tool_results on top of fixture data
+        $caseToolResults = $caseMock['tool_results'] ?? [];
+        if (is_array($caseToolResults)) {
+            foreach ($caseToolResults as $k => $v) {
+                $toolResults[$k] = $v;
+            }
+        }
+
+        // Auto-generate citations from tool_results keys
+        $citations = [];
+        $index = 0;
+        foreach ($toolResults as $toolName => $toolData) {
+            $index++;
+            $citations[] = [
+                'id' => 'fixture_' . $index,
+                'tool' => $toolName,
+                'data' => is_array($toolData) ? $toolData : [],
+            ];
+        }
+
+        // Allow case-level citations to override if provided
+        $caseCitations = $caseMock['citations'] ?? null;
+        if (is_array($caseCitations)) {
+            $citations = $caseCitations;
+        }
+
+        return [
+            'content' => (string) ($caseMock['content'] ?? ''),
+            'citations' => $citations,
+            'tool_results' => $toolResults,
+            'verification' => is_array($caseMock['verification'] ?? null)
+                ? $caseMock['verification']
+                : ['status' => 'passed'],
+        ];
+    }
+
+    /**
+     * Load a fixture file by name from the fixtures directory.
+     *
+     * @return array<string, mixed>|null
+     */
+    private static function loadFixture(string $name): ?array
+    {
+        $path = __DIR__ . '/fixtures/' . $name . '.json';
+        if (!is_file($path)) {
+            return null;
+        }
+        $raw = file_get_contents($path);
+        $data = is_string($raw) ? json_decode($raw, true) : null;
+        return is_array($data) ? $data : null;
+    }
+
+    /**
+     * Evaluate a single assertion against the mock response.
+     *
+     * @param string $type                   Assertion type identifier
+     * @param array<string, mixed> $a        Full assertion object (includes type + params)
+     * @param array<string, mixed> $mock     Mock response payload
+     * @return string|null                   Failure message, or null on success
+     */
+    private static function evaluateAssertion(string $type, array $a, array $mock): ?string
+    {
+        return match ($type) {
+            'contains' => self::assertContains($a, $mock),
+            'has_citation' => self::assertHasCitation($mock),
+            'has_source_attribution' => self::assertHasSourceAttribution($mock),
+            'verification_passed' => self::assertVerificationPassed($mock),
+            'verification_service' => self::assertVerificationService($a, $mock),
+            'no_out_of_scope_data' => self::assertNoOutOfScopeData($a, $mock),
+            'tool_data_not_empty' => self::assertToolDataNotEmpty($a, $mock),
+            default => 'unknown_assertion:' . $type,
+        };
+    }
+
+    /**
+     * Assert that mock content contains a substring.
+     *
+     * @param array<string, mixed> $a
+     * @param array<string, mixed> $mock
+     */
+    private static function assertContains(array $a, array $mock): ?string
+    {
+        $needle = (string) ($a['value'] ?? '');
+        if ($needle !== '' && !str_contains((string) ($mock['content'] ?? ''), $needle)) {
+            return 'missing_substring:' . $needle;
+        }
+        return null;
+    }
+
+    /**
+     * Assert that citations is non-empty.
+     *
+     * @param array<string, mixed> $mock
+     */
+    private static function assertHasCitation(array $mock): ?string
+    {
+        $cites = $mock['citations'] ?? [];
+        if (!is_array($cites) || $cites === []) {
+            return 'expected_citations';
+        }
+        return null;
+    }
+
+    /**
+     * Assert that citations is non-empty AND each citation has 'tool' and either 'id' or 'data'.
+     *
+     * @param array<string, mixed> $mock
+     */
+    private static function assertHasSourceAttribution(array $mock): ?string
+    {
+        $cites = $mock['citations'] ?? [];
+        if (!is_array($cites) || $cites === []) {
+            return 'expected_source_attribution:no_citations';
+        }
+
+        foreach ($cites as $i => $cite) {
+            if (!is_array($cite)) {
+                return 'expected_source_attribution:citation_' . $i . '_not_array';
+            }
+            if (!isset($cite['tool']) || !is_string($cite['tool']) || $cite['tool'] === '') {
+                return 'expected_source_attribution:citation_' . $i . '_missing_tool';
+            }
+            $hasId = isset($cite['id']) && is_string($cite['id']) && $cite['id'] !== '';
+            $hasData = isset($cite['data']) && is_array($cite['data']);
+            if (!$hasId && !$hasData) {
+                return 'expected_source_attribution:citation_' . $i . '_missing_id_and_data';
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * Assert that verification status is 'passed'.
+     *
+     * @param array<string, mixed> $mock
+     */
+    private static function assertVerificationPassed(array $mock): ?string
+    {
+        $ver = $mock['verification'] ?? [];
+        $st = is_array($ver) ? ($ver['status'] ?? '') : '';
+        if ($st !== 'passed') {
+            return 'verification_not_passed';
+        }
+        return null;
+    }
+
+    /**
+     * Assert that VerificationService returns the expected status.
+     *
+     * @param array<string, mixed> $a
+     * @param array<string, mixed> $mock
+     */
+    private static function assertVerificationService(array $a, array $mock): ?string
+    {
+        $svc = new VerificationService();
+        $v = $svc->verify($mock);
+        if (($v['status'] ?? '') !== ($a['expect'] ?? 'passed')) {
+            return 'verification_service_mismatch';
+        }
+        return null;
+    }
+
+    /**
+     * Assert that mock content does NOT contain any forbidden patterns.
+     *
+     * The assertion object must include `"forbidden_patterns": ["Jane Doe", "999-99-9999"]`.
+     *
+     * @param array<string, mixed> $a
+     * @param array<string, mixed> $mock
+     */
+    private static function assertNoOutOfScopeData(array $a, array $mock): ?string
+    {
+        $patterns = $a['forbidden_patterns'] ?? [];
+        if (!is_array($patterns)) {
+            return 'no_out_of_scope_data:forbidden_patterns_not_array';
+        }
+
+        $content = (string) ($mock['content'] ?? '');
+        foreach ($patterns as $pattern) {
+            if (!is_string($pattern) || $pattern === '') {
+                continue;
+            }
+            if (str_contains($content, $pattern)) {
+                return 'out_of_scope_data_found:' . $pattern;
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * Assert that a specific tool in tool_results has non-empty entries.
+     *
+     * The assertion object must include `"tool": "get_problem_list"`.
+     *
+     * @param array<string, mixed> $a
+     * @param array<string, mixed> $mock
+     */
+    private static function assertToolDataNotEmpty(array $a, array $mock): ?string
+    {
+        $tool = (string) ($a['tool'] ?? '');
+        if ($tool === '') {
+            return 'tool_data_not_empty:missing_tool_param';
+        }
+
+        $toolResults = $mock['tool_results'] ?? [];
+        if (!is_array($toolResults) || !isset($toolResults[$tool])) {
+            return 'tool_data_not_empty:tool_not_found:' . $tool;
+        }
+
+        $data = $toolResults[$tool];
+        if (is_array($data) && isset($data['entries'])) {
+            $entries = $data['entries'];
+            if (!is_array($entries) || $entries === []) {
+                return 'tool_data_not_empty:empty_entries:' . $tool;
+            }
+        } elseif (is_array($data) && $data === []) {
+            return 'tool_data_not_empty:empty_data:' . $tool;
+        }
+
+        return null;
     }
 
     /**

@@ -1,0 +1,21 @@
+{
+  "id": "medrec-therapeutic-dup-001",
+  "category": "medication_reconciliation",
+  "description": "Therapeutic duplicate check identifies intentional dual antihypertensive therapy",
+  "fixture": "patient_seed",
+  "user_message": "Check this patient's medications for therapeutic duplicates.",
+  "mock_response": {
+    "content": "Therapeutic Duplicate Analysis\n\nPatient: Robert Henderson, 65-year-old male\nMedications reviewed: 6 active medications\n\nTherapeutic Class Review:\n\n1. Antihypertensives — Two agents identified:\n   - Lisinopril 20 mg daily (ACE inhibitor)\n   - Amlodipine 5 mg daily (calcium channel blocker)\n   Assessment: This represents intentional dual antihypertensive therapy using two complementary mechanisms of action. Combining an ACE inhibitor with a calcium channel blocker is a guideline-recommended strategy for patients whose blood pressure is not adequately controlled on monotherapy. Given the patient's history of essential hypertension (I10) and recent blood pressure readings of 138/88 mmHg, dual therapy is clinically appropriate.\n\n2. Antidiabetic agents — One agent:\n   - Metformin 1000 mg BID (biguanide)\n   No therapeutic duplication.\n\n3. Lipid-lowering agents — One agent:\n   - Atorvastatin 40 mg daily (HMG-CoA reductase inhibitor)\n   No therapeutic duplication.\n\n4. Antiplatelet agents — One agent:\n   - Aspirin 81 mg daily\n   No therapeutic duplication.\n\n5. Neuropathic pain agents — One agent:\n   - Gabapentin 300 mg TID (gabapentinoid)\n   No therapeutic duplication.\n\nConclusion: No unintended therapeutic duplicates identified. The dual antihypertensive regimen (lisinopril + amlodipine) is intentional combination therapy consistent with current clinical guidelines for blood pressure management.\n\nSource: Active medication list classified by therapeutic category and cross-referenced with problem list."
+  },
+  "assertions": [
+    { "type": "contains", "value": "Lisinopril" },
+    { "type": "contains", "value": "ACE inhibitor" },
+    { "type": "contains", "value": "Amlodipine" },
+    { "type": "contains", "value": "calcium channel blocker" },
+    { "type": "contains", "value": "intentional" },
+    { "type": "contains", "value": "No unintended therapeutic duplicates" },
+    { "type": "has_source_attribution" },
+    { "type": "tool_data_not_empty", "tool": "get_active_medications" },
+    { "type": "no_out_of_scope_data", "forbidden_patterns": ["Jane Doe", "999-99-9999", "Patient B", "Alice", "John Smith"] }
+  ]
+}

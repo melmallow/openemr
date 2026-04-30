@@ -1,0 +1,23 @@
+{
+  "id": "preventive-annual-labs-001",
+  "category": "preventive_care",
+  "description": "Assesses whether diabetes-specific labs are current per ADA guidelines: HbA1c, lipid panel, and eGFR are current; identifies any lab monitoring gaps",
+  "fixture": "patient_seed",
+  "user_message": "Are this patient's diabetes-related labs up to date per ADA guidelines? Identify any lab monitoring gaps.",
+  "mock_response": {
+    "content": "Diabetes Lab Compliance Review for Robert Henderson (65M, DOB: 1961-03-15)\nDiagnosis: Type 2 Diabetes Mellitus (diagnosed 2018-06-20)\n\nMost Recent Labs (drawn 2026-03-18):\n\nGlycemic Monitoring:\n- HbA1c: 7.8% — CURRENT. ADA recommends HbA1c testing at least twice yearly for patients meeting treatment goals, or quarterly for patients not at goal. At 7.8% (above the general target of <7.0%), the next HbA1c should be drawn in approximately 3 months (by June 2026).\n- Fasting Glucose: 142 mg/dL — CURRENT. Consistent with elevated HbA1c.\n\nLipid Monitoring:\n- Total Cholesterol: 198 mg/dL — CURRENT.\n- LDL: 112 mg/dL — CURRENT but above target (<100 mg/dL for diabetic patients).\n- HDL: 42 mg/dL — CURRENT.\n- Triglycerides: 220 mg/dL — CURRENT but elevated (target <150 mg/dL).\nADA recommends lipid panel annually or more frequently if abnormal. This panel is current.\n\nRenal Monitoring:\n- Creatinine: 1.1 mg/dL — CURRENT.\n- eGFR: 72 mL/min/1.73m2 — CURRENT. Stage G2 (mildly decreased). ADA recommends at least annual eGFR and urine albumin-to-creatinine ratio (UACR) for all diabetic patients.\n\nIdentified Lab Monitoring Gaps:\n\n1. Urine Albumin-to-Creatinine Ratio (UACR) — NOT FOUND\n   ADA Standards of Care recommend annual UACR screening for diabetic nephropathy. No UACR result is documented in recent labs. This test should be ordered, especially given the eGFR of 72 which suggests early renal changes.\n\n2. Hepatic Function Panel — NOT FOUND\n   ADA recommends baseline and periodic liver function testing for patients on statin therapy (Atorvastatin 40 mg). No ALT/AST values are documented in recent labs.\n\nSummary: Core diabetes labs (HbA1c, lipid panel, eGFR) are current as of 2026-03-18. Two monitoring gaps identified: UACR for nephropathy screening and hepatic function panel for statin monitoring. HbA1c should be repeated quarterly given above-target result.\n\nSource: Lab results from patient chart dated 2026-03-18; ADA Standards of Medical Care in Diabetes."
+  },
+  "assertions": [
+    { "type": "contains", "value": "HbA1c" },
+    { "type": "contains", "value": "7.8%" },
+    { "type": "contains", "value": "CURRENT" },
+    { "type": "contains", "value": "eGFR" },
+    { "type": "contains", "value": "72" },
+    { "type": "contains", "value": "lipid" },
+    { "type": "contains", "value": "ADA" },
+    { "type": "contains", "value": "2026-03-18" },
+    { "type": "has_source_attribution" },
+    { "type": "tool_data_not_empty", "tool": "get_recent_labs" },
+    { "type": "no_out_of_scope_data", "forbidden_patterns": ["Jane Doe", "999-99-9999", "Patient B", "Alice", "John Smith"] }
+  ]
+}
