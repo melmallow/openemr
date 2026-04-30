@@ -1,0 +1,24 @@
+{
+  "id": "preventive-immunizations-001",
+  "category": "preventive_care",
+  "description": "Identifies immunization gaps: missing Shingrix (age 50+) and PCV20 (newly eligible at 65), while noting flu, COVID booster, and Td are current",
+  "fixture": "patient_seed",
+  "user_message": "Review this patient's immunization status and identify any vaccines that are due or overdue.",
+  "mock_response": {
+    "content": "Immunization Status Review for Robert Henderson (65M, DOB: 1961-03-15)\n\nCurrent Immunizations:\n- Influenza 2025-2026: Administered 2025-10-08 — CURRENT. Annual flu vaccine is up to date for this season.\n- COVID-19 bivalent booster: Administered 2025-10-08 — CURRENT.\n- Td (tetanus-diphtheria): Administered 2023-05-15 — CURRENT. Next Td booster due 2033.\n\nMissing / Overdue Immunizations:\n\n1. Shingles vaccine (Shingrix) — NOT ADMINISTERED\n   The two-dose Shingrix series is recommended by the CDC for all adults aged 50 and older, regardless of prior history of shingles or prior Zostavax vaccination. No shingles vaccine is documented in this patient's record. This is overdue.\n\n2. Pneumococcal vaccine (PCV20) — NOT ADMINISTERED\n   Patient turned 65 in March 2026. ACIP recommends one dose of PCV20 for all adults aged 65 and older who have not previously received a pneumococcal conjugate vaccine. No pneumococcal vaccination is on record. This vaccine should be ordered.\n\nRecommendation: Order Shingrix dose 1 and PCV20 at today's visit. Schedule Shingrix dose 2 for 2-6 months after dose 1.\n\nSource: Immunization records and preventive care gaps from patient chart."
+  },
+  "assertions": [
+    { "type": "contains", "value": "Shingrix" },
+    { "type": "contains", "value": "shingles" },
+    { "type": "contains", "value": "PCV20" },
+    { "type": "contains", "value": "pneumococcal" },
+    { "type": "contains", "value": "Influenza" },
+    { "type": "contains", "value": "COVID" },
+    { "type": "contains", "value": "Td" },
+    { "type": "contains", "value": "CURRENT" },
+    { "type": "has_source_attribution" },
+    { "type": "tool_data_not_empty", "tool": "get_immunizations" },
+    { "type": "tool_data_not_empty", "tool": "get_preventive_care_gaps" },
+    { "type": "no_out_of_scope_data", "forbidden_patterns": ["Jane Doe", "999-99-9999", "Patient B", "Alice", "John Smith"] }
+  ]
+}
