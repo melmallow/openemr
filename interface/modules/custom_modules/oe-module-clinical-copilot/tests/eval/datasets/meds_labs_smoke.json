@@ -1,0 +1,14 @@
+{
+  "id": "meds-labs-smoke-001",
+  "category": "clinical_data",
+  "description": "Smoke assertions for deterministic briefing shape",
+  "assertions": [
+    {
+      "type": "contains",
+      "value": "Clinical Co-Pilot briefing"
+    },
+    {
+      "type": "has_citation"
+    }
+  ]
+}

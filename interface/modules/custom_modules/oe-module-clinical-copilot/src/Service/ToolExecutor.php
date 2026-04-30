@@ -48,8 +48,35 @@ final class ToolExecutor
             if (!isset($this->tools[$toolName])) {
                 continue;
             }
+            if (!CopilotToolAcl::isAllowed($toolName)) {
+                $results[$toolName] = [
+                    'error' => 'forbidden',
+                    'message' => 'Insufficient permission for this data source.',
+                ];
+                continue;
+            }
             $results[$toolName] = $this->tools[$toolName]->execute($patientUuid);
         }
         return $results;
+    }
+
+    /**
+     * Run a single tool by name (used by LLM tool-use loop).
+     *
+     * @return array<string, mixed>
+     */
+    public function executeOne(string $patientUuid, string $toolName): array
+    {
+        if (!isset($this->tools[$toolName])) {
+            return ['error' => 'unknown_tool', 'message' => $toolName];
+        }
+        if (!CopilotToolAcl::isAllowed($toolName)) {
+            return [
+                'error' => 'forbidden',
+                'message' => 'Insufficient permission for this data source.',
+            ];
+        }
+
+        return $this->tools[$toolName]->execute($patientUuid);
     }
 }

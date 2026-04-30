@@ -44,6 +44,30 @@ return [
             'default' => '15000',
             'description' => 'Copilot response timeout in milliseconds',
         ],
+        [
+            'name' => 'copilot_llm_enabled',
+            'type' => 'bool',
+            'default' => '0',
+            'description' => 'Enable Anthropic Claude for copilot (requires API key via environment)',
+        ],
+        [
+            'name' => 'copilot_anthropic_model',
+            'type' => 'text',
+            'default' => 'claude-sonnet-4-20250514',
+            'description' => 'Anthropic model id for copilot',
+        ],
+        [
+            'name' => 'copilot_langsmith_api_key',
+            'type' => 'text',
+            'default' => '',
+            'description' => 'Optional LangSmith API key (or set COPILOT_LANGSMITH_API_KEY in environment)',
+        ],
+        [
+            'name' => 'copilot_redis_url',
+            'type' => 'text',
+            'default' => '',
+            'description' => 'Optional redis:// URL for copilot response cache (requires php-redis)',
+        ],
     ],
     'install' => [
         'sql' => 'sql/install.sql',

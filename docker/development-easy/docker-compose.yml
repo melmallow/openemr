@@ -92,6 +92,7 @@ services:
       OPENEMR_SETTING_SMTP_Auth: 'TRUE'
       OPENEMR_SETTING_practice_return_email_path: 'noreply@openemr.local'
       OPENEMR_SETTING_Patient_Reminder_Sender_Name: 'OpenEMR Reminders'
+      COPILOT_LANGSMITH_API_KEY: ${COPILOT_LANGSMITH_API_KEY:-}
     depends_on:
       mysql:
         condition: service_healthy

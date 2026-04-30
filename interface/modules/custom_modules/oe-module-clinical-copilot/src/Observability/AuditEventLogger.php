@@ -10,14 +10,15 @@ final class AuditEventLogger
 {
     public function logQuery(int $patientId): void
     {
-        EventAuditLogger::instance()->newEvent(
+        EventAuditLogger::getInstance()->newEvent(
             'copilot-query',
             $_SESSION['authUser'] ?? '',
             $_SESSION['authProvider'] ?? '',
+            1,
             'Clinical Co-Pilot query',
-            $patientId,
-            'success',
-            'clinical-copilot'
+            $patientId > 0 ? $patientId : null,
+            'clinical-copilot',
+            'dashboard'
         );
     }
 }

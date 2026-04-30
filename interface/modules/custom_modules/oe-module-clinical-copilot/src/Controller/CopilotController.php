@@ -5,14 +5,18 @@ declare(strict_types=1);
 namespace OpenEMR\Modules\ClinicalCopilot\Controller;
 
 use OpenEMR\Common\Acl\AclMain;
+use OpenEMR\Common\Csrf\CsrfUtils;
 use OpenEMR\Common\Http\HttpRestRequest;
+use OpenEMR\Common\Session\SessionWrapperFactory;
 use OpenEMR\Core\OEGlobalsBag;
 use OpenEMR\Modules\ClinicalCopilot\Config\CopilotConfig;
 use OpenEMR\Modules\ClinicalCopilot\Observability\AuditEventLogger;
 use OpenEMR\Modules\ClinicalCopilot\Service\ConversationService;
 use OpenEMR\Modules\ClinicalCopilot\Service\CopilotOrchestrator;
+use OpenEMR\Modules\ClinicalCopilot\Service\PatientContextResolver;
 use OpenEMR\RestControllers\Config\RestConfig;
 use OpenEMR\RestControllers\RestControllerHelper;
+use Symfony\Component\HttpFoundation\Response;
 
 final class CopilotController
 {
@@ -21,10 +25,11 @@ final class CopilotController
         private readonly CopilotOrchestrator $orchestrator = new CopilotOrchestrator(),
         private readonly ConversationService $conversationService = new ConversationService(),
         private readonly AuditEventLogger $auditLogger = new AuditEventLogger(),
+        private readonly PatientContextResolver $patientContextResolver = new PatientContextResolver(),
     ) {
     }
 
-    public function status(HttpRestRequest $request): array
+    public function status(HttpRestRequest $request): Response
     {
         RestConfig::request_authorization_check($request, 'patients', 'demo');
         return RestControllerHelper::responseHandler([
@@ -34,47 +39,60 @@ final class CopilotController
         ], null, 200);
     }
 
-    public function chat(HttpRestRequest $request): array
+    public function chat(HttpRestRequest $request): Response
     {
         RestConfig::request_authorization_check($request, 'patients', 'demo');
-        $this->assertClinicalAcl();
 
         $payload = (array) json_decode((string) file_get_contents('php://input'), true);
         $message = (string) ($payload['message'] ?? 'Prepare a pre-visit briefing.');
-        $patientUuid = (string) ($_SESSION['puuid'] ?? $payload['patientUuid'] ?? '');
-        $conversationUuid = (string) ($payload['conversationId'] ?? bin2hex(random_bytes(16)));
+        $patientUuid = $this->patientContextResolver->resolveActivePatientUuidString($request);
+        $conversationUuid = isset($payload['conversationId']) && $payload['conversationId'] !== ''
+            ? (string) $payload['conversationId']
+            : bin2hex(random_bytes(16));
 
         if (!$this->config->isEnabled()) {
             return RestControllerHelper::responseHandler(['error' => 'Clinical Co-Pilot is disabled.'], null, 503);
         }
 
-        if (!$this->hasPatientAccess($patientUuid)) {
+        if ($patientUuid === '') {
+            return RestControllerHelper::responseHandler(['error' => 'No active patient in session. Open a patient chart first.'], null, 400);
+        }
+
+        if (!$this->hasPatientAccess($request, $patientUuid)) {
             return RestControllerHelper::responseHandler(['error' => 'Not authorized for this patient.'], null, 403);
         }
 
         $result = $this->orchestrator->processMessage($patientUuid, $message);
-        $this->conversationService->appendMessage($conversationUuid, [
-            'role' => 'user',
-            'content' => $message,
-        ]);
-        $this->conversationService->appendMessage($conversationUuid, [
-            'role' => 'assistant',
-            'content' => (string) ($result['content'] ?? ''),
-            'citations' => $result['citations'] ?? [],
-        ]);
+        $session = $request->getSession();
+        $userId = (int) $session->get('authUserID', 0);
+        $this->conversationService->recordExchange(
+            $conversationUuid,
+            $patientUuid,
+            $userId,
+            $message,
+            $result
+        );
 
-        $this->auditLogger->logQuery((int) ($_SESSION['pid'] ?? 0));
+        $this->auditLogger->logQuery((int) $session->get('pid', 0));
 
         return RestControllerHelper::responseHandler($result + ['conversationId' => $conversationUuid], null, 200);
     }
 
-    public function history(string $conversationUuid, HttpRestRequest $request): array
+    public function history(string $conversationUuid, HttpRestRequest $request): Response
     {
         RestConfig::request_authorization_check($request, 'patients', 'demo');
-        $history = $this->conversationService->getHistory($conversationUuid);
+        $userId = (int) $request->getSession()->get('authUserID', 0);
+        $history = $this->conversationService->getHistory($conversationUuid, $userId);
         return RestControllerHelper::responseHandler(['conversationId' => $conversationUuid, 'messages' => $history], null, 200);
     }
 
+    /**
+     * Inject the copilot widget into the **top-level frame** so it remains
+     * visible across tab switches (Dashboard → Visit History, etc.).
+     *
+     * On first load: creates root div, loads CSS + JS into top.document.
+     * On patient switch: calls ClinicalCopilot.reinit() to update the widget.
+     */
     public function renderWidget(int $pid): void
     {
         if ($pid <= 0 || !$this->config->isEnabled()) {
@@ -82,34 +100,56 @@ final class CopilotController
         }
         $webRoot = OEGlobalsBag::getInstance()->getWebRoot();
         $moduleBase = $webRoot . '/interface/modules/custom_modules/oe-module-clinical-copilot/public';
-        echo '<link rel="stylesheet" href="' . attr($moduleBase . '/css/copilot-chat.css') . '">';
-        echo '<div id="clinical-copilot-root" data-pid="' . attr((string) $pid) . '"></div>';
-        echo '<script src="' . attr($moduleBase . '/js/copilot-chat.js') . '"></script>';
-    }
+        $session = SessionWrapperFactory::getInstance()->getActiveSession();
+        $apiCsrf = CsrfUtils::collectCsrfToken(session: $session, subject: 'api');
+        $cacheBust = (string) (filemtime(__DIR__ . '/../../public/js/copilot-chat.js') ?: time());
 
-    private function assertClinicalAcl(): void
-    {
-        $checks = [
-            ['patients', 'demo'],
-            ['patients', 'med'],
-            ['patients', 'rx'],
-            ['patients', 'lab'],
-            ['encounters', 'notes'],
-        ];
-        foreach ($checks as [$section, $permission]) {
-            if (!AclMain::aclCheckCore($section, $permission)) {
-                throw new \RuntimeException('Missing required ACL for Clinical Co-Pilot.');
+        $cfg = json_encode([
+            'pid' => (string) $pid,
+            'apiCsrf' => $apiCsrf,
+            'base' => $moduleBase,
+            'v' => $cacheBust,
+        ], JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES);
+
+        echo <<<SCRIPT
+        <script>
+        (function() {
+            var c = {$cfg};
+            var d = top.document;
+            if (!d.getElementById("clinical-copilot-css")) {
+                var l = d.createElement("link");
+                l.id = "clinical-copilot-css";
+                l.rel = "stylesheet";
+                l.href = c.base + "/css/copilot-chat.css?v=" + c.v;
+                d.head.appendChild(l);
             }
-        }
+            var r = d.getElementById("clinical-copilot-root");
+            if (!r) {
+                r = d.createElement("div");
+                r.id = "clinical-copilot-root";
+                d.body.appendChild(r);
+            }
+            r.dataset.pid = c.pid;
+            r.dataset.apiCsrf = c.apiCsrf;
+            if (top.ClinicalCopilot && top.ClinicalCopilot.reinit) {
+                top.ClinicalCopilot.reinit(c.pid, c.apiCsrf);
+                return;
+            }
+            var s = d.createElement("script");
+            s.src = c.base + "/js/copilot-chat.js?v=" + c.v;
+            d.body.appendChild(s);
+        })();
+        </script>
+        SCRIPT;
     }
 
-    private function hasPatientAccess(string $patientUuid): bool
+    private function hasPatientAccess(HttpRestRequest $request, string $patientUuid): bool
     {
         if (AclMain::aclCheckCore('admin', 'super')) {
             return true;
         }
 
-        $sessionPid = (string) ($_SESSION['puuid'] ?? '');
-        return $sessionPid !== '' && hash_equals($sessionPid, $patientUuid);
+        $resolved = $this->patientContextResolver->resolveActivePatientUuidString($request);
+        return $resolved !== '' && hash_equals($resolved, $patientUuid);
     }
 }
