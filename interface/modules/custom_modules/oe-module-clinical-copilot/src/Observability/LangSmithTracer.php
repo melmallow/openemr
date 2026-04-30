@@ -70,7 +70,8 @@ final class LangSmithTracer
                 'json' => $payload,
             ]);
         } catch (\Throwable) {
-            // Intentionally silent: telemetry must not break clinical flow.
+            // Run was never created; return empty to skip downstream endRun/createFeedback calls.
+            return '';
         }
 
         return $runId;

@@ -177,7 +177,8 @@ final class LangSmithTracerTest extends TestCase
 
         $runId = $tracer->startRun('failing-run', RunType::Llm);
 
-        $this->assertNotSame('', $runId);
+        // When the HTTP call fails, empty string is returned so downstream calls are skipped
+        $this->assertSame('', $runId);
     }
 
     public function testLegacyTraceStillWorks(): void
