@@ -105,7 +105,7 @@
         historyEl.innerHTML = '';
     }
 
-    var sectionLabelPattern = /^(Patient:|Active Medications:|Problem List:|Allergies:|Recent Labs:|Vital Signs(?: \([^)]*\))?:|Recent Encounters:|Immunizations:|Preventive Care(?:\s+Gaps)?:)/;
+    var sectionLabelPattern = /^(Patient:|Active Medications:|Problem List:|Allergies:|Recent Labs:|Vital Signs(?: \([^)]*\))?:|Recent Encounters:|Immunizations:|Preventive Care(?:\s+Gaps)?:|Drug Interaction Check:|WARNING:)/;
     var patientLinePattern = /^Patient:\s/;
     var noneOnFilePattern = /None on file\.|No gaps identified\.|Rules not yet configured\./;
 
@@ -513,7 +513,11 @@
 
     if (messageInput) {
         messageInput.addEventListener('input', function () {
-            hideSuggestions();
+            if (messageInput.value.trim() === '') {
+                renderSuggestions();
+            } else {
+                hideSuggestions();
+            }
         });
         messageInput.addEventListener('keydown', function (event) {
             if (event.key === 'Enter' && !event.shiftKey) {

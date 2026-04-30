@@ -5,8 +5,11 @@ declare(strict_types=1);
 namespace OpenEMR\Modules\ClinicalCopilot\Verification\Rules;
 
 /**
- * Intentionally inert: interaction checking requires an external, citeable knowledge source.
- * Do not infer drug interactions from the LLM alone.
+ * Flags major drug interactions in the response payload.
+ *
+ * When the check_drug_interactions tool returns results containing a "major"
+ * severity interaction, this rule fires a violation so the VerificationService
+ * marks the response as "partial" — surfacing a prominent warning to the user.
  */
 final class MedicationInteractionRule
 {
@@ -15,7 +18,34 @@ final class MedicationInteractionRule
      */
     public function check(array $payload): ?string
     {
-        unset($payload);
+        $toolResults = $payload['tool_results'] ?? [];
+        if (!is_array($toolResults)) {
+            return null;
+        }
+
+        $interactionResult = $toolResults['check_drug_interactions'] ?? null;
+        if (!is_array($interactionResult)) {
+            return null;
+        }
+
+        $interactions = $interactionResult['interactions'] ?? [];
+        if (!is_array($interactions)) {
+            return null;
+        }
+
+        $queriedDrug = (string) ($interactionResult['queried_drug'] ?? 'Unknown');
+
+        foreach ($interactions as $interaction) {
+            if (!is_array($interaction)) {
+                continue;
+            }
+            if (strtolower((string) ($interaction['severity'] ?? '')) === 'major') {
+                $currentDrug = (string) ($interaction['current_drug'] ?? 'Unknown');
+                return 'MAJOR drug interaction flagged: ' . $queriedDrug . ' + ' . $currentDrug
+                    . '. Verify before prescribing.';
+            }
+        }
+
         return null;
     }
 }

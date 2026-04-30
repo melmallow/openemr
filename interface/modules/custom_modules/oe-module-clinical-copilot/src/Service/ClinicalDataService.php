@@ -4,13 +4,16 @@ declare(strict_types=1);
 
 namespace OpenEMR\Modules\ClinicalCopilot\Service;
 
+use OpenEMR\Common\Uuid\UuidRegistry;
 use OpenEMR\Services\AllergyIntoleranceService;
 use OpenEMR\Services\ConditionService;
 use OpenEMR\Services\EncounterService;
 use OpenEMR\Services\ImmunizationService;
-use OpenEMR\Services\ObservationService;
+use OpenEMR\Services\ObservationLabService;
 use OpenEMR\Services\PatientService;
 use OpenEMR\Services\PrescriptionService;
+use OpenEMR\Services\Search\TokenSearchField;
+use OpenEMR\Services\Search\TokenSearchValue;
 use OpenEMR\Services\VitalsService;
 use OpenEMR\Validators\ProcessingResult;
 
@@ -38,9 +41,9 @@ final class ClinicalDataService
     public function getActiveMedications(string $patientUuid): array
     {
         return $this->cached('medications:' . $patientUuid, function () use ($patientUuid): array {
-            // PrescriptionService::getAll already UNIONs prescriptions + lists (type=medication) per core SQL.
+            // PrescriptionService::getAll converts 'patient.uuid' to binary internally.
             $service = new PrescriptionService();
-            $result = $service->getAll(array_filter(['puuid' => $patientUuid]));
+            $result = $service->getAll(['puuid' => self::patientUuidToken($patientUuid)]);
             $entries = self::normalizeResult($result);
             $list = [];
             if (is_array($entries)) {
@@ -64,7 +67,7 @@ final class ClinicalDataService
     {
         return $this->cached('problems:' . $patientUuid, static function () use ($patientUuid): array {
             $service = new ConditionService();
-            $result = $service->search(['puuid' => $patientUuid]);
+            $result = $service->getAll(['puuid' => $patientUuid]);
             return ['entries' => self::normalizeResult($result)];
         });
     }
@@ -76,7 +79,7 @@ final class ClinicalDataService
     {
         return $this->cached('allergies:' . $patientUuid, static function () use ($patientUuid): array {
             $service = new AllergyIntoleranceService();
-            $result = $service->search(['puuid' => $patientUuid]);
+            $result = $service->getAll(['puuid' => $patientUuid]);
             return ['entries' => self::normalizeResult($result)];
         });
     }
@@ -87,8 +90,8 @@ final class ClinicalDataService
     public function getRecentLabs(string $patientUuid): array
     {
         return $this->cached('labs:' . $patientUuid, static function () use ($patientUuid): array {
-            $service = new ObservationService();
-            $result = $service->search(['puuid' => $patientUuid, 'category' => 'laboratory']);
+            $service = new ObservationLabService();
+            $result = $service->search(['puuid' => self::patientUuidToken($patientUuid)]);
             $rows = self::normalizeResult($result);
             return ['entries' => array_slice(is_array($rows) ? $rows : [], 0, 50)];
         });
@@ -101,7 +104,7 @@ final class ClinicalDataService
     {
         return $this->cached('vitals:' . $patientUuid, static function () use ($patientUuid): array {
             $service = new VitalsService();
-            $result = $service->search(['puuid' => $patientUuid]);
+            $result = $service->search(['puuid' => self::patientUuidToken($patientUuid)]);
             $rows = self::normalizeResult($result);
             return ['entries' => array_slice(is_array($rows) ? $rows : [], 0, 30)];
         });
@@ -114,7 +117,7 @@ final class ClinicalDataService
     {
         return $this->cached('encounters:' . $patientUuid, static function () use ($patientUuid): array {
             $service = new EncounterService();
-            $result = $service->search(['puuid' => $patientUuid]);
+            $result = $service->search([], true, $patientUuid);
             $rows = self::normalizeResult($result);
             return ['entries' => array_slice(is_array($rows) ? $rows : [], 0, 25)];
         });
@@ -127,7 +130,7 @@ final class ClinicalDataService
     {
         return $this->cached('immunizations:' . $patientUuid, static function () use ($patientUuid): array {
             $service = new ImmunizationService();
-            $result = $service->search(['puuid' => $patientUuid]);
+            $result = $service->search(['patient.uuid' => $patientUuid]);
             return ['entries' => self::normalizeResult($result)];
         });
     }
@@ -143,6 +146,14 @@ final class ClinicalDataService
             'gaps' => [],
             'status' => 'not_configured',
         ];
+    }
+
+    /**
+     * Build a TokenSearchField for a patient UUID string, suitable for FhirSearchWhereClauseBuilder.
+     */
+    private static function patientUuidToken(string $patientUuid, string $fieldName = 'puuid'): TokenSearchField
+    {
+        return new TokenSearchField($fieldName, [new TokenSearchValue($patientUuid, null, true)]);
     }
 
     /**
@@ -217,7 +228,10 @@ final class ClinicalDataService
         if ($rx !== '') {
             return 'rx:' . strtolower($rx);
         }
-        $drug = strtolower(trim((string) ($row['drug'] ?? $row['title'] ?? $row['drug_d'] ?? '')));
+        $drug = self::normalizeDrugName((string) ($row['drug'] ?? $row['title'] ?? $row['drug_d'] ?? ''));
+        if ($drug !== '') {
+            return 'drug:' . $drug;
+        }
         $src = strtolower((string) ($row['source_table'] ?? ''));
         $uuid = $row['uuid'] ?? null;
         if ($uuid !== null && $uuid !== '') {
@@ -226,11 +240,20 @@ final class ClinicalDataService
             }
             return $src . ':uuid:binary';
         }
-        if ($drug !== '') {
-            return 'drug:' . $drug;
-        }
 
         return 'row:' . md5(json_encode($row, JSON_UNESCAPED_SLASHES) ?: '');
+    }
+
+    /**
+     * Normalize a drug name for dedup: lowercase, strip dosage form suffixes, collapse whitespace.
+     */
+    private static function normalizeDrugName(string $name): string
+    {
+        $name = strtolower(trim($name));
+        // Strip trailing dosage form words (tablet, capsule, solution, etc.)
+        $name = preg_replace('/\s+(?:tablet|tab|capsule|cap|solution|soln|injection|inj|cream|ointment|patch|inhaler|suspension|susp|syrup|gel|spray|drops|powder)s?\s*$/i', '', $name) ?? $name;
+        // Collapse whitespace
+        return preg_replace('/\s+/', ' ', trim($name)) ?? '';
     }
 
     /**

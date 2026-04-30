@@ -24,6 +24,12 @@ final class CopilotOrchestrator
     public function processMessage(string $patientUuid, string $message): array
     {
         $t0 = microtime(true);
+
+        $interactionDrug = self::parseInteractionQuery($message);
+        if ($interactionDrug !== null) {
+            return $this->processInteractionQuery($patientUuid, $interactionDrug, $t0);
+        }
+
         if ($this->config->isLlmEnabled() && $this->config->hasAnthropicCredentials()) {
             $llmResult = $this->processWithLlm($patientUuid, $message, $t0);
             if ($llmResult !== null) {
@@ -95,7 +101,9 @@ final class CopilotOrchestrator
                     'name' => $toolName,
                     'input' => $block['input'] ?? new \stdClass(),
                 ];
-                $out = $this->toolExecutor->executeOne($patientUuid, $toolName);
+                $out = $toolName === 'check_drug_interactions'
+                    ? $this->executeInteractionTool($patientUuid, $block['input'] ?? [])
+                    : $this->toolExecutor->executeOne($patientUuid, $toolName);
                 $allToolResults[$toolName] = $out;
                 $encoded = json_encode($out, JSON_UNESCAPED_SLASHES | JSON_INVALID_UTF8_SUBSTITUTE);
                 $toolResultContent[] = [
@@ -219,6 +227,20 @@ TXT;
             $mk('get_encounter_history', 'Recent encounters.'),
             $mk('get_immunizations', 'Immunization history.'),
             $mk('get_preventive_care_gaps', 'Preventive care gap summary (rule-based).'),
+            [
+                'name' => 'check_drug_interactions',
+                'description' => 'Check for drug-drug interactions between a specified medication and the patient\'s current active medications.',
+                'input_schema' => [
+                    'type' => 'object',
+                    'properties' => [
+                        'drug_name' => [
+                            'type' => 'string',
+                            'description' => 'The medication name to check interactions for.',
+                        ],
+                    ],
+                    'required' => ['drug_name'],
+                ],
+            ],
         ];
     }
 
@@ -380,17 +402,35 @@ TXT;
             }),
             'get_allergies' => $this->formatEntryList('Allergies', $result, static function (array $e): string {
                 $title = (string) ($e['title'] ?? $e['description'] ?? 'Unknown');
-                $reaction = $e['reaction'] ?? null;
-                return $reaction !== null && $reaction !== '' ? $title . ' (reaction: ' . $reaction . ')' : $title;
+                $reaction = $e['reaction_title'] ?? $e['reaction'] ?? null;
+                if (is_array($reaction)) {
+                    $descriptions = array_filter(array_column($reaction, 'description'));
+                    $reaction = $descriptions !== [] ? implode(', ', $descriptions) : null;
+                }
+                $severity = $e['severity_al'] ?? null;
+                $parts = [$title];
+                $detail = [];
+                if (is_string($reaction) && $reaction !== '') {
+                    $detail[] = 'reaction: ' . $reaction;
+                }
+                if (is_string($severity) && $severity !== '') {
+                    $detail[] = 'severity: ' . $severity;
+                }
+                return $detail !== [] ? $title . ' (' . implode(', ', $detail) . ')' : $title;
             }),
             'get_recent_labs' => $this->formatEntryList('Recent Labs', $result, static function (array $e): string {
-                $name = (string) ($e['code_text'] ?? $e['description'] ?? 'Lab');
-                $value = $e['ob_value'] ?? $e['result_value'] ?? null;
-                $units = $e['ob_units'] ?? $e['units'] ?? '';
-                $date = $e['date'] ?? $e['report_date'] ?? '';
+                $name = (string) ($e['result_text'] ?? $e['code_text'] ?? $e['description'] ?? 'Lab');
+                $value = $e['result'] ?? $e['ob_value'] ?? null;
+                $units = $e['units'] ?? $e['ob_units'] ?? '';
+                $date = $e['date_report'] ?? $e['date'] ?? '';
+                $abnormal = $e['abnormal'] ?? '';
                 $parts = [$name];
                 if ($value !== null && $value !== '') {
-                    $parts[] = $value . ($units !== '' ? ' ' . $units : '');
+                    $valStr = (string) $value . ($units !== '' ? ' ' . $units : '');
+                    if ($abnormal !== '' && $abnormal !== 'normal') {
+                        $valStr .= ' [' . strtoupper((string) $abnormal) . ']';
+                    }
+                    $parts[] = $valStr;
                 }
                 if ($date !== '') {
                     $parts[] = '(' . substr((string) $date, 0, 10) . ')';
@@ -416,6 +456,7 @@ TXT;
                 return $date !== '' ? $name . ' (' . substr((string) $date, 0, 10) . ')' : $name;
             }),
             'get_preventive_care_gaps' => $this->formatPreventiveCare($result),
+            'check_drug_interactions' => $this->formatInteractionResult($result),
             default => '',
         };
     }
@@ -551,5 +592,210 @@ TXT;
             $index++;
         }
         return $citations;
+    }
+
+    /**
+     * Extract a drug name from an interaction query, or null if not an interaction question.
+     */
+    private static function parseInteractionQuery(string $message): ?string
+    {
+        $patterns = [
+            '/interactions?\s+with\s+(.+)/i',
+            '/interact\s+with\s+(.+)/i',
+            '/safe\s+to\s+(?:take|prescribe|give|add|start)\s+(.+)/i',
+            '/can\s+(?:this\s+patient|they|he|she)\s+take\s+(.+)/i',
+            '/check\s+(?:for\s+)?interactions?\s+(?:for|with)\s+(.+)/i',
+        ];
+
+        foreach ($patterns as $pattern) {
+            if (preg_match($pattern, $message, $matches)) {
+                $drug = trim($matches[1], " \t\n\r\0\x0B?.![]");
+                if ($drug !== '' && strlen($drug) >= 2) {
+                    return $drug;
+                }
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function processInteractionQuery(string $patientUuid, string $drugName, float $t0): array
+    {
+        if (!CopilotToolAcl::isAllowed('check_drug_interactions')) {
+            $payload = [
+                'content' => 'Insufficient permission to check drug interactions.',
+                'citations' => [],
+                'tool_results' => [],
+                'tool_calls' => [],
+            ];
+            $verification = $this->verificationService->verify($payload);
+            return $this->finalizeResponse($payload, $verification, 0, 'interaction_check', $t0);
+        }
+
+        $service = new DrugInteractionService(
+            anthropicClient: $this->anthropicClient,
+            config: $this->config,
+        );
+
+        $result = $service->check($drugName, $patientUuid);
+        $content = $this->formatInteractionResult($result);
+
+        $toolResults = ['check_drug_interactions' => $result];
+        $toolCalls = [[
+            'name' => 'check_drug_interactions',
+            'source' => 'interaction_check',
+            'input' => ['drug_name' => $drugName],
+        ]];
+
+        $payload = [
+            'content' => $content,
+            'citations' => $this->buildCitations($toolResults),
+            'tool_results' => $toolResults,
+            'tool_calls' => $toolCalls,
+        ];
+
+        $verification = $this->verificationService->verify($payload);
+
+        return $this->finalizeResponse($payload, $verification, 1, 'interaction_check', $t0);
+    }
+
+    /**
+     * Handle check_drug_interactions tool call from the LLM tool-use loop.
+     *
+     * @return array<string, mixed>
+     */
+    private function executeInteractionTool(string $patientUuid, mixed $input): array
+    {
+        if (!CopilotToolAcl::isAllowed('check_drug_interactions')) {
+            return ['error' => 'forbidden', 'message' => 'Insufficient permission for drug interaction check.'];
+        }
+
+        $drugName = is_array($input) ? trim((string) ($input['drug_name'] ?? '')) : '';
+        $service = new DrugInteractionService(
+            anthropicClient: $this->anthropicClient,
+            config: $this->config,
+        );
+        return $service->check($drugName, $patientUuid);
+    }
+
+    /**
+     * @param array<string, mixed> $result
+     */
+    private function formatInteractionResult(array $result): string
+    {
+        if (isset($result['error'])) {
+            return (string) ($result['message'] ?? 'Unable to check interactions.');
+        }
+
+        $drug = (string) ($result['queried_drug'] ?? 'Unknown');
+        $currentMeds = $result['current_medications'] ?? [];
+        $interactions = $result['interactions'] ?? [];
+        $noInteraction = $result['no_interaction'] ?? [];
+        $uncertain = $result['uncertain'] ?? [];
+        $source = (string) ($result['source'] ?? '');
+
+        if ($source === 'drug_not_recognized') {
+            return "I wasn't able to identify \"" . $drug . "\". Please check the spelling or use the generic name.";
+        }
+
+        if ($source === 'no_medications' || !is_array($currentMeds) || $currentMeds === []) {
+            return "No active medications on file for this patient \u{2014} no interactions to check.";
+        }
+
+        if ($source === 'unavailable' || $source === 'deterministic_fallback') {
+            $lines = ["Drug Interaction Check:\nAutomated interaction analysis is not available. The patient's current medications are listed below for manual review against " . $drug . ':'];
+            if (is_array($currentMeds)) {
+                $medLines = [];
+                foreach ($currentMeds as $med) {
+                    $medLines[] = "\u{2022} " . (string) $med;
+                }
+                $lines[] = implode("\n", $medLines);
+            }
+            $lines[] = 'Please consult a drug interaction reference (e.g., Lexicomp, Micromedex, or your pharmacy) to verify safety.';
+            return implode("\n\n", $lines);
+        }
+
+        if ($source === 'llm_error' || $source === 'llm_parse_error') {
+            return (string) ($result['message'] ?? 'Unable to check interactions at this time. Please verify manually.');
+        }
+
+        $medCount = count($currentMeds);
+        $lines = [];
+
+        // Check for major interactions to prepend warning
+        $hasMajor = false;
+        if (is_array($interactions)) {
+            foreach ($interactions as $ix) {
+                if (is_array($ix) && strtolower((string) ($ix['severity'] ?? '')) === 'major') {
+                    $hasMajor = true;
+                    break;
+                }
+            }
+        }
+
+        if ($hasMajor) {
+            $lines[] = "WARNING: Major drug interaction detected \u{2014} review before prescribing.";
+        }
+
+        $lines[] = "Drug Interaction Check:\nChecking interactions between " . $drug
+            . " and the patient's current medications (" . $medCount . ' active):';
+
+        if (is_array($interactions)) {
+            foreach ($interactions as $ix) {
+                if (!is_array($ix)) {
+                    continue;
+                }
+                $severity = strtolower((string) ($ix['severity'] ?? 'moderate'));
+                $marker = match ($severity) {
+                    'major' => "MAJOR",
+                    'moderate' => "MODERATE",
+                    'minor' => "MINOR",
+                    default => "MODERATE",
+                };
+                $currentDrug = (string) ($ix['current_drug'] ?? 'Unknown');
+                $desc = (string) ($ix['description'] ?? '');
+                $rec = (string) ($ix['recommendation'] ?? '');
+
+                $entry = $marker . " \u{2014} " . $drug . ' + ' . $currentDrug;
+                if ($desc !== '') {
+                    $entry .= "\n" . $desc;
+                }
+                if ($rec !== '') {
+                    $entry .= "\n" . $rec;
+                }
+                $lines[] = $entry;
+            }
+        }
+
+        $safeLines = [];
+        if (is_array($noInteraction)) {
+            foreach ($noInteraction as $safeDrug) {
+                $safeLines[] = "No known interaction with " . (string) $safeDrug;
+            }
+        }
+        if (is_array($uncertain)) {
+            foreach ($uncertain as $uncDrug) {
+                $safeLines[] = "Interaction status unclear for " . (string) $uncDrug
+                    . " \u{2014} verify with pharmacy reference";
+            }
+        }
+        if ($safeLines !== []) {
+            $lines[] = implode("\n", $safeLines);
+        }
+
+        if ((!is_array($interactions) || $interactions === []) && $noInteraction === [] && $uncertain === []) {
+            $lines[] = "No known interactions detected between " . $drug
+                . " and this patient's current medications. Always verify with clinical judgment.";
+        }
+
+        $disclaimer = (string) ($result['disclaimer'] ?? '');
+        if ($disclaimer !== '') {
+            $lines[] = $disclaimer;
+        }
+
+        return implode("\n\n", $lines);
     }
 }
