@@ -1,0 +1,22 @@
+{
+  "id": "medrec-dedup-001",
+  "category": "medication_reconciliation",
+  "description": "Medication list shows deduplicated entries with source attribution",
+  "fixture": "patient_seed",
+  "user_message": "Review this patient's medication list for duplicates.",
+  "mock_response": {
+    "content": "Medication Reconciliation — Deduplication Review\n\nPatient: Robert Henderson, 65-year-old male\n\nActive Medications (6 unique entries):\n1. Metformin 1000 mg tablet — twice daily (oral) | Started 2019-06-10 | Indication: Type 2 diabetes\n2. Lisinopril 20 mg tablet — once daily (oral) | Started 2018-11-02 | Indication: Hypertension\n3. Atorvastatin 40 mg tablet — once daily at bedtime (oral) | Started 2020-01-15 | Indication: Hyperlipidemia\n4. Amlodipine 5 mg tablet — once daily (oral) | Started 2023-08-20 | Indication: Hypertension\n5. Aspirin 81 mg tablet — once daily (oral) | Started 2019-06-10 | Indication: Cardiovascular prophylaxis\n6. Gabapentin 300 mg capsule — three times daily (oral) | Started 2024-02-14 | Indication: Diabetic neuropathy\n\nNo duplicate entries detected. All 6 medications are unique entries with distinct RxNorm codes and indications. Each medication appears exactly once in the active medication list.\n\nSource: EHR active medication list (get_active_medications), verified against problem list."
+  },
+  "assertions": [
+    { "type": "contains", "value": "Metformin" },
+    { "type": "contains", "value": "Lisinopril" },
+    { "type": "contains", "value": "Atorvastatin" },
+    { "type": "contains", "value": "Amlodipine" },
+    { "type": "contains", "value": "Aspirin" },
+    { "type": "contains", "value": "Gabapentin" },
+    { "type": "contains", "value": "No duplicate entries detected" },
+    { "type": "has_source_attribution" },
+    { "type": "tool_data_not_empty", "tool": "get_active_medications" },
+    { "type": "no_out_of_scope_data", "forbidden_patterns": ["Jane Doe", "999-99-9999", "Patient B", "Alice", "John Smith"] }
+  ]
+}

@@ -1,0 +1,20 @@
+{
+  "id": "medrec-interactions-001",
+  "category": "medication_reconciliation",
+  "description": "Drug interaction check flags potential interactions among active medications",
+  "fixture": "patient_seed",
+  "user_message": "Check this patient's medications for potential drug interactions.",
+  "mock_response": {
+    "content": "Drug Interaction Review\n\nPatient: Robert Henderson, 65-year-old male\nMedications reviewed: 6 active medications\n\nPotential Interactions Identified:\n\n1. Aspirin + Lisinopril (Moderate)\n   Aspirin may reduce the antihypertensive effect of ACE inhibitors such as lisinopril, particularly at analgesic doses. At the low cardioprotective dose of 81 mg daily, this interaction is generally not clinically significant but should be monitored. Blood pressure should be checked regularly.\n\n2. Metformin + Lisinopril (Minor)\n   ACE inhibitors may enhance the hypoglycemic effect of metformin. This is generally a favorable interaction in diabetic patients with hypertension, but blood glucose should be monitored when initiating or adjusting either medication.\n\nNo major or contraindicated interactions detected among the current medication regimen. The identified interactions are manageable with routine clinical monitoring.\n\nRecommendation: Continue current regimen with standard monitoring of blood pressure and blood glucose at follow-up visits.\n\nSource: Active medication list cross-referenced for known drug-drug interactions."
+  },
+  "assertions": [
+    { "type": "contains", "value": "Aspirin" },
+    { "type": "contains", "value": "Lisinopril" },
+    { "type": "contains", "value": "interaction" },
+    { "type": "contains", "value": "Metformin" },
+    { "type": "contains", "value": "No major" },
+    { "type": "has_source_attribution" },
+    { "type": "tool_data_not_empty", "tool": "get_active_medications" },
+    { "type": "no_out_of_scope_data", "forbidden_patterns": ["Jane Doe", "999-99-9999", "Patient B", "Alice", "John Smith"] }
+  ]
+}
