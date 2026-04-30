@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace OpenEMR\Modules\ClinicalCopilot\Observability;
 
 use GuzzleHttp\Client;
-use GuzzleHttp\Exception\GuzzleException;
 use OpenEMR\Modules\ClinicalCopilot\Config\CopilotConfig;
 
 /**
@@ -31,17 +30,14 @@ final class LangSmithTracer
     /**
      * Start a new LangSmith run (span), optionally nested under a parent run.
      *
-     * Use run_type values: "chain" for orchestration, "tool" for data fetches,
-     * "llm" for model calls.
-     *
      * @param array<string, mixed> $inputs   Non-PHI input data for the run
-     * @param array<string, mixed> $metadata Non-PHI metadata (e.g., hashed patient ID, request type)
+     * @param array<string, mixed> $metadata Non-PHI metadata (e.g., hashed user ID, request type)
      *
      * @return string The generated run ID, or empty string if LangSmith is disabled
      */
     public function startRun(
         string $name,
-        string $runType,
+        RunType $runType,
         array $inputs = [],
         array $metadata = [],
         ?string $parentRunId = null,
@@ -57,7 +53,7 @@ final class LangSmithTracer
         $payload = [
             'id' => $runId,
             'name' => $name,
-            'run_type' => $runType,
+            'run_type' => $runType->value,
             'session_name' => $this->config->getLangSmithProject(),
             'inputs' => $inputs !== [] ? $inputs : ['source' => 'openemr_clinical_copilot'],
             'extra' => ['metadata' => $metadata],
@@ -73,7 +69,7 @@ final class LangSmithTracer
                 'headers' => $this->getHeaders(),
                 'json' => $payload,
             ]);
-        } catch (GuzzleException) {
+        } catch (\Throwable) {
             // Intentionally silent: telemetry must not break clinical flow.
         }
 
@@ -84,11 +80,11 @@ final class LangSmithTracer
      * End a previously started run by patching it with outputs and timing.
      *
      * @param array<string, mixed>      $outputs       Non-PHI output data for the run
-     * @param array<string, mixed>|null $usageMetadata Token usage data (e.g., prompt_tokens, completion_tokens, total_tokens)
+     * @param array<string, mixed>|null $usageMetadata Token usage data (e.g., input_tokens, output_tokens, total_tokens)
      */
     public function endRun(string $runId, array $outputs = [], ?array $usageMetadata = null): void
     {
-        if (!$this->config->isLangSmithEnabled()) {
+        if ($runId === '' || !$this->config->isLangSmithEnabled()) {
             return;
         }
 
@@ -109,7 +105,7 @@ final class LangSmithTracer
                 'headers' => $this->getHeaders(),
                 'json' => $payload,
             ]);
-        } catch (GuzzleException) {
+        } catch (\Throwable) {
             // Intentionally silent: telemetry must not break clinical flow.
         }
     }
@@ -118,13 +114,13 @@ final class LangSmithTracer
      * Post verification feedback scores for a run via the LangSmith feedback API.
      *
      * @param string $runId   The run ID to attach feedback to
-     * @param string $key     Feedback key (e.g., "verification_score", "source_attribution")
+     * @param string $key     Feedback key (e.g., "verification_passed")
      * @param float  $score   Score value (typically 0.0 to 1.0)
      * @param string $comment Non-PHI comment describing the feedback
      */
     public function createFeedback(string $runId, string $key, float $score, string $comment = ''): void
     {
-        if (!$this->config->isLangSmithEnabled()) {
+        if ($runId === '' || !$this->config->isLangSmithEnabled()) {
             return;
         }
 
@@ -145,7 +141,7 @@ final class LangSmithTracer
                 'headers' => $this->getHeaders(),
                 'json' => $payload,
             ]);
-        } catch (GuzzleException) {
+        } catch (\Throwable) {
             // Intentionally silent: telemetry must not break clinical flow.
         }
     }
@@ -154,6 +150,8 @@ final class LangSmithTracer
      * Legacy single-shot trace method. Creates a complete run in one call.
      *
      * @deprecated Use startRun() and endRun() for nested span support.
+     * @see startRun()
+     * @see endRun()
      *
      * @param array<string, mixed> $metadata
      */
@@ -181,7 +179,7 @@ final class LangSmithTracer
                     'end_time' => $now,
                 ],
             ]);
-        } catch (GuzzleException) {
+        } catch (\Throwable) {
             // Intentionally silent: telemetry must not break clinical flow.
         }
     }
