@@ -28,9 +28,11 @@ final class DrugInteractionService
     }
 
     /**
+     * @param bool $forceLlm When true (LLM tool-use path), bypass the isLlmEnabled()
+     *                       guard and always attempt the pharmacology assessment via LLM.
      * @return array<string, mixed>
      */
-    public function check(string $drugName, string $patientUuid): array
+    public function check(string $drugName, string $patientUuid, bool $forceLlm = false): array
     {
         $drugName = trim($drugName);
         if ($drugName === '') {
@@ -74,13 +76,19 @@ final class DrugInteractionService
             ];
         }
 
-        if (!$this->config->isLlmEnabled() || !$this->config->hasAnthropicCredentials()) {
+        // Use LLM when: explicitly forced (called from the LLM tool-use loop),
+        // or when LLM is enabled and credentials are present.
+        $useLlm = $forceLlm
+            ? $this->config->hasAnthropicCredentials()
+            : ($this->config->isLlmEnabled() && $this->config->hasAnthropicCredentials());
+
+        if (!$useLlm) {
             return $this->deterministicFallback($drugName, $currentDrugs);
         }
 
         $result = $this->assessWithLlm($drugName, $currentDrugs);
 
-        // Fall back to deterministic if the LLM call failed
+        // Fall back to deterministic only if the LLM call itself failed
         if (($result['source'] ?? '') === 'llm_error' || ($result['source'] ?? '') === 'llm_parse_error') {
             return $this->deterministicFallback($drugName, $currentDrugs);
         }
