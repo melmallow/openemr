@@ -189,7 +189,8 @@
     },
     "autoload-dev": {
         "psr-4": {
-            "OpenEMR\\": "tests"
+            "OpenEMR\\": "tests",
+            "OpenEMR\\Modules\\ClinicalCopilot\\Tests\\": "interface/modules/custom_modules/oe-module-clinical-copilot/tests"
         }
     },
     "config": {
@@ -301,6 +302,8 @@
         "rector-check": "php -d memory_limit=4g ./vendor/bin/rector process --dry-run",
         "rector-fix": "php -d memory_limit=4g ./vendor/bin/rector process",
         "require-checker": "php -d memory_limit=4g ./vendor/bin/composer-require-checker check --config-file=.composer-require-checker.json",
+        "eval:upload-dataset": "php interface/modules/custom_modules/oe-module-clinical-copilot/scripts/upload-eval-dataset.php",
+        "eval:run": "LANGSMITH_EXPERIMENT_NAME=eval-run-$(date +%Y-%m-%d) php interface/modules/custom_modules/oe-module-clinical-copilot/scripts/run-evals.php",
         "update-twig-fixtures": "UPDATE_FIXTURES=1 php -d memory_limit=2G ./vendor/bin/phpunit -c phpunit-isolated.xml --filter TwigTemplateRenderTest"
     }
 }

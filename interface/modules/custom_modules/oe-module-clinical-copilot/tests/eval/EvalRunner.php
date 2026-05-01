@@ -13,6 +13,7 @@ declare(strict_types=1);
 
 namespace OpenEMR\Modules\ClinicalCopilot\Tests\Eval;
 
+use OpenEMR\Modules\ClinicalCopilot\Observability\LangSmithEvalReporter;
 use OpenEMR\Modules\ClinicalCopilot\Service\VerificationService;
 
 final class EvalRunner
@@ -24,8 +25,40 @@ final class EvalRunner
     {
         self::registerModuleAutoloader();
 
+        $report = self::execute($argv[1] ?? 'all');
+
+        echo json_encode($report, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES) . "\n";
+
+        return $report['all_pass'] ? 0 : 1;
+    }
+
+    /**
+     * Run all eval cases and report results to LangSmith via the given reporter.
+     *
+     * @return array{runner: string, filter: string, all_pass: bool, results: list<array<string, mixed>>}
+     */
+    public static function runWithReporter(LangSmithEvalReporter $reporter): array
+    {
+        self::registerModuleAutoloader();
+
+        $report = self::execute('all', $reporter);
+
+        // Report per-category summaries
+        foreach ($reporter->getTrackedCategories() as $category) {
+            $reporter->reportCategorySummary($category);
+        }
+
+        return $report;
+    }
+
+    /**
+     * Core eval execution logic.
+     *
+     * @return array{runner: string, filter: string, all_pass: bool, results: list<array<string, mixed>>}
+     */
+    private static function execute(string $filter, ?LangSmithEvalReporter $reporter = null): array
+    {
         $dir = __DIR__ . '/datasets';
-        $filter = $argv[1] ?? 'all';
         $files = glob($dir . '/*.json') ?: [];
         sort($files);
 
@@ -49,19 +82,27 @@ final class EvalRunner
             if (!($run['ok'] ?? false)) {
                 $allPass = false;
             }
+
+            if ($reporter !== null) {
+                $caseId = (string) ($case['id'] ?? $base);
+                $category = (string) ($case['category'] ?? 'unknown');
+                $userMessage = (string) ($case['user_message'] ?? '');
+                $passed = $run['ok'] ?? false;
+                $failures = $run['failures'] ?? [];
+                $failureReason = is_array($failures) && $failures !== []
+                    ? implode('; ', $failures)
+                    : null;
+
+                $reporter->reportCaseResult($caseId, $category, $userMessage, $passed, $failureReason);
+            }
         }
 
-        echo json_encode(
-            [
-                'runner' => 'clinical-copilot-eval',
-                'filter' => $filter,
-                'all_pass' => $allPass,
-                'results' => $results,
-            ],
-            JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES
-        ) . "\n";
-
-        return $allPass ? 0 : 1;
+        return [
+            'runner' => 'clinical-copilot-eval',
+            'filter' => $filter,
+            'all_pass' => $allPass,
+            'results' => $results,
+        ];
     }
 
     /**
@@ -411,4 +452,7 @@ final class EvalRunner
     }
 }
 
-exit(EvalRunner::main($argv));
+// Only run when executed directly (not when autoloaded by PHPUnit/composer)
+if (PHP_SAPI === 'cli' && isset($argv[0]) && realpath($argv[0]) === realpath(__FILE__)) {
+    exit(EvalRunner::main($argv));
+}

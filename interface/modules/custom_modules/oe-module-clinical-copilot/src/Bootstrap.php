@@ -58,6 +58,10 @@ class Bootstrap
             return (new CopilotController())->chat($request);
         });
 
+        $event->addToRouteMap('GET /api/copilot/briefing', static function ($request) {
+            return (new CopilotController())->briefing($request);
+        });
+
         $event->addToRouteMap('GET /api/copilot/history/:conversationUuid', static function ($conversationUuid, $request) {
             return (new CopilotController())->history((string) $conversationUuid, $request);
         });
