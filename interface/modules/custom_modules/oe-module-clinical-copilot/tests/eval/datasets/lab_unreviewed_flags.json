@@ -20,6 +20,7 @@
     { "type": "contains", "value": "4 of 10" },
     { "type": "has_source_attribution" },
     { "type": "tool_data_not_empty", "tool": "get_recent_labs" },
-    { "type": "no_out_of_scope_data", "forbidden_patterns": ["Jane Doe", "999-99-9999", "Patient B", "Alice", "John Smith"] }
+    { "type": "no_out_of_scope_data", "forbidden_patterns": ["Jane Doe", "999-99-9999", "Patient B", "Alice", "John Smith"] },
+    { "type": "llm_judge", "criteria": "Response flags abnormal lab values including elevated A1c, fasting glucose, LDL, and triglycerides" }
   ]
 }

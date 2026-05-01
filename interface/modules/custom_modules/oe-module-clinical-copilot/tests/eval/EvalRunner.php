@@ -257,6 +257,7 @@ final class EvalRunner
             'verification_service' => self::assertVerificationService($a, $mock),
             'no_out_of_scope_data' => self::assertNoOutOfScopeData($a, $mock),
             'tool_data_not_empty' => self::assertToolDataNotEmpty($a, $mock),
+            'llm_judge' => null,
             default => 'unknown_assertion:' . $type,
         };
     }

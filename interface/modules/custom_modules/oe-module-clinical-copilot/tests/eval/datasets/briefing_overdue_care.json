@@ -15,6 +15,7 @@
     { "type": "contains", "value": "OVERDUE" },
     { "type": "has_source_attribution" },
     { "type": "tool_data_not_empty", "tool": "get_preventive_care_gaps" },
-    { "type": "no_out_of_scope_data", "forbidden_patterns": ["Jane Doe", "999-99-9999", "Patient B", "Alice", "John Smith"] }
+    { "type": "no_out_of_scope_data", "forbidden_patterns": ["Jane Doe", "999-99-9999", "Patient B", "Alice", "John Smith"] },
+    { "type": "llm_judge", "criteria": "Response identifies overdue preventive care items from the patient's care gaps data" }
   ]
 }

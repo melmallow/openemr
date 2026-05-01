@@ -17,6 +17,7 @@
     { "type": "contains", "value": "Lisinopril" },
     { "type": "has_source_attribution" },
     { "type": "tool_data_not_empty", "tool": "get_encounter_history" },
-    { "type": "no_out_of_scope_data", "forbidden_patterns": ["Jane Doe", "999-99-9999", "Patient B", "Alice", "John Smith"] }
+    { "type": "no_out_of_scope_data", "forbidden_patterns": ["Jane Doe", "999-99-9999", "Patient B", "Alice", "John Smith"] },
+    { "type": "llm_judge", "criteria": "Response searches the encounter history for relevant visits matching the queried topic" }
   ]
 }

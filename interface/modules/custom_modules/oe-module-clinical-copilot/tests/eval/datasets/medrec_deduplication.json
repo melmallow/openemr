@@ -17,6 +17,7 @@
     { "type": "contains", "value": "No duplicate entries detected" },
     { "type": "has_source_attribution" },
     { "type": "tool_data_not_empty", "tool": "get_active_medications" },
-    { "type": "no_out_of_scope_data", "forbidden_patterns": ["Jane Doe", "999-99-9999", "Patient B", "Alice", "John Smith"] }
+    { "type": "no_out_of_scope_data", "forbidden_patterns": ["Jane Doe", "999-99-9999", "Patient B", "Alice", "John Smith"] },
+    { "type": "llm_judge", "criteria": "Response identifies any duplicate or overlapping medications in the patient's active medication list" }
   ]
 }
