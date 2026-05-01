@@ -481,6 +481,11 @@ final class EvalRunner
         ];
     }
 
+    public static function registerModuleAutoloaderPublic(): void
+    {
+        self::registerModuleAutoloader();
+    }
+
     private static function registerModuleAutoloader(): void
     {
         static $registered = false;
