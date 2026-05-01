@@ -144,9 +144,13 @@ final class CopilotController
                 top.ClinicalCopilot.reinit(c.pid, c.apiCsrf);
                 return;
             }
+            var u = d.createElement("script");
+            u.src = c.base + "/js/copilot-chat-utils.js?v=" + c.v;
+            d.body.appendChild(u);
             var s = d.createElement("script");
             s.src = c.base + "/js/copilot-chat.js?v=" + c.v;
-            d.body.appendChild(s);
+            u.onload = function() { d.body.appendChild(s); };
+            u.onerror = function() { d.body.appendChild(s); };
         })();
         </script>
         SCRIPT;
