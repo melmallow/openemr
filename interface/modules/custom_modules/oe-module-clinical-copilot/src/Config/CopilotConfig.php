@@ -100,4 +100,14 @@ final class CopilotConfig
             && extension_loaded('redis')
             && class_exists(\Redis::class);
     }
+
+    public function getEvalJudgeModel(): string
+    {
+        $fromEnv = getenv('COPILOT_EVAL_JUDGE_MODEL');
+        if (is_string($fromEnv) && $fromEnv !== '') {
+            return $fromEnv;
+        }
+
+        return 'claude-haiku-4-5-20251001';
+    }
 }

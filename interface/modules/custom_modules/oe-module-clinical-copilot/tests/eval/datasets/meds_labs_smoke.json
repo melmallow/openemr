@@ -9,6 +9,10 @@
     },
     {
       "type": "has_citation"
+    },
+    {
+      "type": "llm_judge",
+      "criteria": "Response provides clinically relevant information about the patient's medications and lab results"
     }
   ]
 }

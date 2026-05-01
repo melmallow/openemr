@@ -15,6 +15,7 @@
     { "type": "contains", "value": "E11.9" },
     { "type": "has_source_attribution" },
     { "type": "tool_data_not_empty", "tool": "get_problem_list" },
-    { "type": "no_out_of_scope_data", "forbidden_patterns": ["Jane Doe", "999-99-9999", "Patient B", "Alice", "John Smith"] }
+    { "type": "no_out_of_scope_data", "forbidden_patterns": ["Jane Doe", "999-99-9999", "Patient B", "Alice", "John Smith"] },
+    { "type": "llm_judge", "criteria": "Response accurately summarizes the patient's active problems including diabetes, hypertension, and hyperlipidemia from the provided problem list data" }
   ]
 }

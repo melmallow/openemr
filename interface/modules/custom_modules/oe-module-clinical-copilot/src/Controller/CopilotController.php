@@ -73,7 +73,10 @@ final class CopilotController
             'environment' => getenv('APP_ENV') ?: 'development',
         ];
 
-        $result = $this->orchestrator->processMessage($patientUuid, $message, $requestMetadata);
+        // Load prior turns so the LLM can answer follow-up questions in context
+        $conversationHistory = $this->conversationService->getHistory($conversationUuid, $userId);
+
+        $result = $this->orchestrator->processMessage($patientUuid, $message, $requestMetadata, false, $conversationHistory);
         $this->conversationService->recordExchange(
             $conversationUuid,
             $patientUuid,

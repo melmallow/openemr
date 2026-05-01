@@ -144,9 +144,11 @@ final class LangSmithTracerTest extends TestCase
         $tracer->endRun('run-456', ['answer' => 'done'], $usage);
 
         $payload = $this->lastPayload();
-        // After the fix, usage_metadata should be at the top level
+        // Top-level for forward-compat with newer LangSmith API
         $this->assertArrayHasKey('usage_metadata', $payload);
         $this->assertSame($usage, $payload['usage_metadata']);
+        // Also in extra.metadata for reliable PATCH support
+        $this->assertSame($usage, $payload['extra']['metadata']['usage_metadata']);
     }
 
     public function testEndRunSkipsWhenRunIdEmpty(): void
@@ -204,7 +206,7 @@ final class LangSmithTracerTest extends TestCase
         $this->assertSame('', $runId);
     }
 
-    public function testEndRunPlacesUsageMetadataAtTopLevel(): void
+    public function testEndRunPlacesUsageInBothTopLevelAndExtra(): void
     {
         $tracer = $this->createTracer();
 
@@ -213,13 +215,30 @@ final class LangSmithTracerTest extends TestCase
 
         $payload = $this->lastPayload();
 
-        // usage_metadata must be a top-level key so LangSmith populates Tokens/Cost columns
+        // Top-level usage_metadata for newer LangSmith API versions
         $this->assertArrayHasKey('usage_metadata', $payload);
         $this->assertSame($usage, $payload['usage_metadata']);
 
-        // It must NOT live under extra (the old broken location)
-        $extra = $payload['extra'] ?? [];
-        $this->assertArrayNotHasKey('usage_metadata', $extra);
+        // Also in extra.metadata so PATCH reliably delivers token data
+        $this->assertSame($usage, $payload['extra']['metadata']['usage_metadata']);
+    }
+
+    public function testEndRunWithExtraMetadataMergesWithUsage(): void
+    {
+        $tracer = $this->createTracer();
+
+        $usage = ['input_tokens' => 200, 'output_tokens' => 80, 'total_tokens' => 280];
+        $extraMeta = ['ls_model_name' => 'claude-sonnet-4-20250514', 'ls_provider' => 'anthropic'];
+        $tracer->endRun('run-model', ['answer' => 'done'], $usage, $extraMeta);
+
+        $payload = $this->lastPayload();
+
+        $metadata = $payload['extra']['metadata'];
+        // Model info present for cost calculation
+        $this->assertSame('claude-sonnet-4-20250514', $metadata['ls_model_name']);
+        $this->assertSame('anthropic', $metadata['ls_provider']);
+        // Usage data present alongside model info
+        $this->assertSame($usage, $metadata['usage_metadata']);
     }
 
     public function testEndRunWithoutUsageMetadataOmitsKey(): void
@@ -230,6 +249,7 @@ final class LangSmithTracerTest extends TestCase
 
         $payload = $this->lastPayload();
         $this->assertArrayNotHasKey('usage_metadata', $payload);
+        $this->assertArrayNotHasKey('extra', $payload);
     }
 
     public function testStartRunIncludesTagsWhenProvided(): void

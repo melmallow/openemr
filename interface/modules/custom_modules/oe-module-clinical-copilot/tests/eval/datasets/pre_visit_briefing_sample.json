@@ -10,6 +10,10 @@
     },
     {
       "type": "has_citation"
+    },
+    {
+      "type": "llm_judge",
+      "criteria": "Response provides a coherent clinical briefing that includes patient identification and relevant clinical data summaries"
     }
   ]
 }

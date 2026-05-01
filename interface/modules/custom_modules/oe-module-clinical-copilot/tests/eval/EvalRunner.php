@@ -257,6 +257,7 @@ final class EvalRunner
             'verification_service' => self::assertVerificationService($a, $mock),
             'no_out_of_scope_data' => self::assertNoOutOfScopeData($a, $mock),
             'tool_data_not_empty' => self::assertToolDataNotEmpty($a, $mock),
+            'llm_judge' => null,
             default => 'unknown_assertion:' . $type,
         };
     }
@@ -412,6 +413,57 @@ final class EvalRunner
     }
 
     /**
+     * Evaluate a single assertion against a response payload.
+     *
+     * @param array<string, mixed> $assertion  Full assertion object (includes type + params)
+     * @param array<string, mixed> $response   Response payload
+     * @param (\Closure(string, string, string): array{pass: bool, reason: string})|null $judge
+     * @return string|null Failure message, or null on success
+     */
+    public static function evaluateSingleAssertion(
+        string $type,
+        array $assertion,
+        array $response,
+        ?\Closure $judge = null,
+    ): ?string {
+        if ($type === 'llm_judge') {
+            return self::assertLlmJudge($assertion, $response, $judge);
+        }
+
+        return self::evaluateAssertion($type, $assertion, $response);
+    }
+
+    /**
+     * @param array<string, mixed> $a
+     * @param array<string, mixed> $mock
+     * @param (\Closure(string, string, string): array{pass: bool, reason: string})|null $judge
+     */
+    private static function assertLlmJudge(array $a, array $mock, ?\Closure $judge): ?string
+    {
+        if ($judge === null) {
+            return 'llm_judge:no_judge_callable';
+        }
+
+        $criteria = (string) ($a['criteria'] ?? '');
+        if ($criteria === '') {
+            return 'llm_judge:missing_criteria';
+        }
+
+        $content = (string) ($mock['content'] ?? '');
+        $toolResults = $mock['tool_results'] ?? [];
+        $context = is_array($toolResults) ? (json_encode($toolResults, JSON_UNESCAPED_SLASHES) ?: '{}') : '{}';
+
+        $result = $judge($criteria, $content, $context);
+
+        if (!($result['pass'] ?? false)) {
+            $reason = (string) ($result['reason'] ?? 'no reason');
+            return 'llm_judge_failed:' . $reason;
+        }
+
+        return null;
+    }
+
+    /**
      * @return array<string, mixed>
      */
     private static function defaultMockResponse(): array
@@ -428,6 +480,11 @@ final class EvalRunner
                 'status' => 'passed',
             ],
         ];
+    }
+
+    public static function registerModuleAutoloaderPublic(): void
+    {
+        self::registerModuleAutoloader();
     }
 
     private static function registerModuleAutoloader(): void
