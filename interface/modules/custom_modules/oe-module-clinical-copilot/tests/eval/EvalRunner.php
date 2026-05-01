@@ -120,7 +120,12 @@ final class EvalRunner
 
         $fixture = self::loadFixture($fixtureName);
         if ($fixture === null) {
-            return self::defaultMockResponse();
+            return [
+                'content' => '',
+                'citations' => [],
+                'tool_results' => [],
+                'verification' => ['status' => 'fixture_not_found'],
+            ];
         }
 
         $caseMock = $case['mock_response'] ?? [];
@@ -181,6 +186,9 @@ final class EvalRunner
      */
     private static function loadFixture(string $name): ?array
     {
+        if (str_contains($name, '/') || str_contains($name, '\\') || str_contains($name, '..')) {
+            return null;
+        }
         $path = __DIR__ . '/fixtures/' . $name . '.json';
         if (!is_file($path)) {
             return null;

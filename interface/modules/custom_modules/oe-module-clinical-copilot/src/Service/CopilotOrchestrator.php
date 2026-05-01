@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace OpenEMR\Modules\ClinicalCopilot\Service;
 
+use OpenEMR\Modules\ClinicalCopilot\Briefing\BriefingEnricher;
 use OpenEMR\Modules\ClinicalCopilot\Config\CopilotConfig;
 use OpenEMR\Modules\ClinicalCopilot\Observability\LangSmithTracer;
 use OpenEMR\Modules\ClinicalCopilot\Observability\RunType;
@@ -184,7 +185,7 @@ final class CopilotOrchestrator
             ];
         }
 
-        $content = $this->buildContent($allToolResults);
+        $content = $this->buildContent($allToolResults, $parentRunId);
         $payload = [
             'content' => $content,
             'citations' => $this->buildCitations($allToolResults, $allToolCallRecords),
@@ -372,7 +373,7 @@ TXT;
 
         $this->tracer->endRun($toolRunId, $this->sanitizeToolOutputBatch($toolNames, $toolResults));
 
-        $content = $this->buildContent($toolResults);
+        $content = $this->buildContent($toolResults, $parentRunId);
         /** @var list<array<string, mixed>> $toolCalls */
         $toolCalls = [];
         $index = 1;
@@ -467,9 +468,45 @@ TXT;
     /**
      * @param array<string, array<string, mixed>> $toolResults
      */
-    private function buildContent(array $toolResults): string
+    private function buildContent(array $toolResults, string $parentRunId = ''): string
     {
+        $isBriefing = isset($toolResults['get_encounter_history']) && isset($toolResults['get_problem_list']);
+
+        // Apply briefing enrichments (edge cases) when we have enough tool data
+        $enrichment = null;
+        if ($isBriefing) {
+            $enrichRunId = $this->tracer->startRun(
+                'briefing_enrichment',
+                RunType::Chain,
+                ['checks' => ['encounter_gap', 'data_scope', 'clinical_conflicts', 'medication_filter']],
+                [],
+                $parentRunId !== '' ? $parentRunId : null,
+            );
+
+            $enricher = new BriefingEnricher(new \DateTimeImmutable());
+            $enrichment = $enricher->enrich($toolResults);
+
+            $this->tracer->endRun($enrichRunId, [
+                'prepend_count' => count($enrichment->prependSections),
+                'append_count' => count($enrichment->appendSections),
+                'medications_filtered' => $enrichment->filteredMedications !== null,
+            ]);
+
+            // Replace medication entries with filtered subset if applicable
+            if ($enrichment->filteredMedications !== null && isset($toolResults['get_active_medications'])) {
+                $toolResults['get_active_medications'] = ['entries' => $enrichment->filteredMedications];
+            }
+        }
+
         $sections = [];
+
+        // Prepend enrichment sections (conflicts, gap warnings) before clinical data
+        if ($enrichment !== null) {
+            foreach ($enrichment->prependSections as $section) {
+                $sections[] = $section;
+            }
+        }
+
         foreach ($toolResults as $toolName => $result) {
             if (isset($result['error'])) {
                 continue;
@@ -479,6 +516,19 @@ TXT;
                 $sections[] = $formatted;
             }
         }
+
+        // Append medication filter note after the medications section
+        if ($enrichment !== null && $enrichment->medicationFilterNote !== '') {
+            $sections[] = $enrichment->medicationFilterNote;
+        }
+
+        // Append enrichment sections (disclaimer, staleness warnings) after clinical data
+        if ($enrichment !== null) {
+            foreach ($enrichment->appendSections as $section) {
+                $sections[] = $section;
+            }
+        }
+
         if ($sections === []) {
             return 'No clinical data available for this patient.';
         }
