@@ -100,9 +100,15 @@ final class LangSmithTracer
      *
      * @param array<string, mixed>      $outputs       Non-PHI output data for the run
      * @param array<string, mixed>|null $usageMetadata Token usage data (e.g., input_tokens, output_tokens, total_tokens)
+     * @param array<string, mixed>      $extraMetadata Additional metadata to merge into extra.metadata on the PATCH
+     *                                                 (e.g., ls_model_name, ls_provider for cost calculation)
      */
-    public function endRun(string $runId, array $outputs = [], ?array $usageMetadata = null): void
-    {
+    public function endRun(
+        string $runId,
+        array $outputs = [],
+        ?array $usageMetadata = null,
+        array $extraMetadata = [],
+    ): void {
         if ($runId === '' || !$this->config->isLangSmithEnabled()) {
             return;
         }
@@ -115,8 +121,18 @@ final class LangSmithTracer
             'end_time' => $now,
         ];
 
+        // LangSmith's PATCH endpoint does not reliably consume top-level
+        // usage_metadata — it is only guaranteed on POST (run creation).
+        // To ensure tokens and cost appear in the UI we write the data into
+        // extra.metadata (always accepted on PATCH) and keep the top-level
+        // field for forward-compatibility with newer API versions.
         if ($usageMetadata !== null) {
             $payload['usage_metadata'] = $usageMetadata;
+            $extraMetadata['usage_metadata'] = $usageMetadata;
+        }
+
+        if ($extraMetadata !== []) {
+            $payload['extra'] = ['metadata' => $extraMetadata];
         }
 
         try {

@@ -157,15 +157,17 @@ final class CopilotOrchestrator
             'total_tokens' => ($r['usage']['input_tokens'] ?? 0) + ($r['usage']['output_tokens'] ?? 0),
         ] : null;
 
+        $llmExtraMeta = ['ls_model_name' => $modelName, 'ls_provider' => 'anthropic'];
+
         if (isset($r['error'])) {
-            $this->tracer->endRun($llmRunId, ['error' => $r['error']], $usageMetadata);
+            $this->tracer->endRun($llmRunId, ['error' => $r['error']], $usageMetadata, $llmExtraMeta);
             return null;
         }
 
         $this->tracer->endRun($llmRunId, [
             'stop_reason' => $r['stop_reason'] ?? 'unknown',
             'content_blocks' => count($r['content'] ?? []),
-        ], $usageMetadata);
+        ], $usageMetadata, $llmExtraMeta);
 
         /** @var list<array<string, mixed>> $contentBlocks */
         $contentBlocks = $r['content'] ?? [];
@@ -297,15 +299,17 @@ final class CopilotOrchestrator
             'total_tokens' => ($r['usage']['input_tokens'] ?? 0) + ($r['usage']['output_tokens'] ?? 0),
         ] : null;
 
+        $followUpExtraMeta = ['ls_model_name' => $followUpModelName, 'ls_provider' => 'anthropic'];
+
         if (isset($r['error'])) {
-            $this->tracer->endRun($followUpRunId, ['error' => $r['error']], $followUpUsage);
+            $this->tracer->endRun($followUpRunId, ['error' => $r['error']], $followUpUsage, $followUpExtraMeta);
             return null;
         }
 
         $this->tracer->endRun($followUpRunId, [
             'stop_reason' => $r['stop_reason'] ?? 'unknown',
             'content_blocks' => count($r['content'] ?? []),
-        ], $followUpUsage);
+        ], $followUpUsage, $followUpExtraMeta);
 
         return [$prefetchedResults, $allToolCallRecords, $r['content'] ?? []];
     }
