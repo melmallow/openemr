@@ -60,16 +60,30 @@ final class CopilotOrchestrator
 
         // ── Refusal classifier ─────────────────────────────────────────────
         // Block out-of-scope and garbage queries *before* fetching any patient data.
+        // Refusals bypass verification entirely — there are no clinical claims to check.
         if (!$forceDeterministic && $this->isOutOfScope($message)) {
-            $this->tracer->endRun($parentRunId, ['outcome' => 'refused_out_of_scope', 'use_case' => $useCase]);
-            $payload = [
+            $latencyMs = (int) round((microtime(true) - $t0) * 1000);
+            $this->tracer->endRun($parentRunId, [
+                'outcome'    => 'refused_out_of_scope',
+                'use_case'   => $useCase,
+                'latency_ms' => $latencyMs,
+            ]);
+            return [
                 'content'      => "I'm a Clinical Co-Pilot and can only help with questions about this patient's medical record — such as medications, lab results, diagnoses, vital signs, or visit history. Please ask a clinical question.",
                 'citations'    => [],
                 'tool_results' => [],
                 'tool_calls'   => [],
+                'verification' => [
+                    'status'          => 'passed',
+                    'claims_verified' => 0,
+                    'claims_flagged'  => 0,
+                ],
+                'metadata'     => [
+                    'model'      => 'refusal',
+                    'tool_count' => 0,
+                    'latency_ms' => $latencyMs,
+                ],
             ];
-            $verification = $this->runVerificationSpan($payload, $parentRunId);
-            return $this->finalizeResponse($payload, $verification, 0, 'refusal', $t0, $parentRunId);
         }
 
         try {
