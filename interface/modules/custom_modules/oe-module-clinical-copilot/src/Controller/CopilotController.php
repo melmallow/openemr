@@ -87,6 +87,55 @@ final class CopilotController
         return RestControllerHelper::responseHandler($result + ['conversationId' => $conversationUuid], null, 200);
     }
 
+    /**
+     * Fast deterministic briefing — always bypasses the LLM to return
+     * structured patient data in under 4 seconds.
+     */
+    public function briefing(HttpRestRequest $request): Response
+    {
+        RestConfig::request_authorization_check($request, 'patients', 'demo');
+
+        $patientUuid = $this->patientContextResolver->resolveActivePatientUuidString($request);
+        $conversationUuid = bin2hex(random_bytes(16));
+
+        if (!$this->config->isEnabled()) {
+            return RestControllerHelper::responseHandler(['error' => 'Clinical Co-Pilot is disabled.'], null, 503);
+        }
+
+        if ($patientUuid === '') {
+            return RestControllerHelper::responseHandler(['error' => 'No active patient in session. Open a patient chart first.'], null, 400);
+        }
+
+        if (!$this->hasPatientAccess($request, $patientUuid)) {
+            return RestControllerHelper::responseHandler(['error' => 'Not authorized for this patient.'], null, 403);
+        }
+
+        $session = $request->getSession();
+        $userId = (int) $session->get('authUserID', 0);
+
+        $requestMetadata = [
+            'user_id' => hash('sha256', (string) $userId),
+            'session_id' => hash('sha256', session_id()),
+            'patient_context' => 'present',
+            'source' => 'openemr_clinical_copilot',
+            'environment' => getenv('APP_ENV') ?: 'development',
+        ];
+
+        $message = 'Prepare a pre-visit briefing.';
+        $result = $this->orchestrator->processMessage($patientUuid, $message, $requestMetadata, forceDeterministic: true);
+        $this->conversationService->recordExchange(
+            $conversationUuid,
+            $patientUuid,
+            $userId,
+            $message,
+            $result
+        );
+
+        $this->auditLogger->logQuery((int) $session->get('pid', 0));
+
+        return RestControllerHelper::responseHandler($result + ['conversationId' => $conversationUuid], null, 200);
+    }
+
     public function history(string $conversationUuid, HttpRestRequest $request): Response
     {
         RestConfig::request_authorization_check($request, 'patients', 'demo');

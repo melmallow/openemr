@@ -25,7 +25,7 @@ final class CopilotOrchestrator
      * @param array<string, mixed> $requestMetadata Non-PHI session metadata for tracing
      * @return array<string, mixed>
      */
-    public function processMessage(string $patientUuid, string $message, array $requestMetadata = []): array
+    public function processMessage(string $patientUuid, string $message, array $requestMetadata = [], bool $forceDeterministic = false): array
     {
         $t0 = microtime(true);
 
@@ -49,11 +49,11 @@ final class CopilotOrchestrator
 
         try {
             $interactionDrug = self::parseInteractionQuery($message);
-            if ($interactionDrug !== null) {
+            if (!$forceDeterministic && $interactionDrug !== null) {
                 return $this->processInteractionQuery($patientUuid, $interactionDrug, $t0, $parentRunId);
             }
 
-            if ($this->config->isLlmEnabled() && $this->config->hasAnthropicCredentials()) {
+            if (!$forceDeterministic && $this->config->isLlmEnabled() && $this->config->hasAnthropicCredentials()) {
                 $llmResult = $this->processWithLlm($patientUuid, $message, $t0, $parentRunId);
                 if ($llmResult !== null) {
                     return $llmResult;
@@ -70,10 +70,69 @@ final class CopilotOrchestrator
     /**
      * @return array<string, mixed>|null null => fall back to deterministic path
      */
+    /**
+     * Pre-fetch relevant patient data and send it as context in a single LLM
+     * call, eliminating the tool-use round-trip. The check_drug_interactions
+     * tool is still offered since it requires a dynamic drug_name input that
+     * only the LLM can determine from the user's free-text message.
+     *
+     * @return array<string, mixed>|null null => fall back to deterministic path
+     */
     private function processWithLlm(string $patientUuid, string $message, float $t0, string $parentRunId): ?array
     {
-        $system = $this->buildSystemPrompt();
-        $tools = $this->anthropicToolSpecs();
+        // --- Phase 1: pre-fetch patient data (fast DB queries) ----------
+        $toolNames = $this->pickTools($message);
+
+        $prefetchRunId = $this->tracer->startRun(
+            'patient_data_prefetch',
+            RunType::Tool,
+            ['tool_count' => count($toolNames), 'tools' => $toolNames],
+            [],
+            $parentRunId !== '' ? $parentRunId : null,
+        );
+
+        $prefetchedResults = $this->toolExecutor->execute($patientUuid, $toolNames);
+
+        $this->tracer->endRun($prefetchRunId, $this->sanitizeToolOutputBatch($toolNames, $prefetchedResults));
+
+        // Build a concise context block from the pre-fetched data
+        $contextLines = [];
+        foreach ($prefetchedResults as $toolName => $result) {
+            if (isset($result['error'])) {
+                continue;
+            }
+            $formatted = $this->formatToolResult($toolName, $result);
+            if ($formatted !== '') {
+                $contextLines[] = $formatted;
+            }
+        }
+        $context = implode("\n\n", $contextLines);
+
+        // Build tool call records for citations
+        /** @var list<array<string, mixed>> $allToolCallRecords */
+        $allToolCallRecords = [];
+        $index = 1;
+        foreach ($toolNames as $name) {
+            if (isset($prefetchedResults[$name])) {
+                $allToolCallRecords[] = [
+                    'id' => 'pf_' . $index,
+                    'name' => $name,
+                    'source' => 'prefetch',
+                ];
+            }
+            $index++;
+        }
+
+        // --- Phase 2: single LLM call with context ----------------------
+        $system = $this->buildSystemPrompt() . "\n\n"
+            . "The following patient data has already been retrieved. Use it to answer the user's question.\n"
+            . "Do not request data that is already provided below.\n\n"
+            . $context;
+
+        // Only offer check_drug_interactions as a tool (needs dynamic input)
+        $interactionTool = $this->interactionToolSpec();
+        $tools = $interactionTool !== null ? [$interactionTool] : [];
+
         $messages = [
             [
                 'role' => 'user',
@@ -81,132 +140,151 @@ final class CopilotOrchestrator
             ],
         ];
 
-        $allToolResults = [];
-        /** @var list<array<string, mixed>> $allToolCallRecords */
-        $allToolCallRecords = [];
-        $maxIter = max(1, min(20, $this->config->getMaxToolIterations()));
-        $iteration = 0;
+        $llmRunId = $this->tracer->startRun(
+            'llm_inference',
+            RunType::Llm,
+            ['iteration' => 1, 'model' => $this->config->getAnthropicModel(), 'prefetched_tools' => count($toolNames)],
+            [],
+            $parentRunId !== '' ? $parentRunId : null,
+        );
 
-        while ($iteration < $maxIter) {
-            $iteration++;
+        $r = $this->anthropicClient->createMessage($system, $messages, $tools);
 
-            $llmRunId = $this->tracer->startRun(
-                'llm_inference',
-                RunType::Llm,
-                ['iteration' => $iteration, 'model' => $this->config->getAnthropicModel()],
-                [],
-                $parentRunId !== '' ? $parentRunId : null,
-            );
+        $usageMetadata = isset($r['usage']) && is_array($r['usage']) ? [
+            'input_tokens' => $r['usage']['input_tokens'] ?? 0,
+            'output_tokens' => $r['usage']['output_tokens'] ?? 0,
+            'total_tokens' => ($r['usage']['input_tokens'] ?? 0) + ($r['usage']['output_tokens'] ?? 0),
+        ] : null;
 
-            $r = $this->anthropicClient->createMessage($system, $messages, $tools);
-
-            $usageMetadata = isset($r['usage']) && is_array($r['usage']) ? [
-                'input_tokens' => $r['usage']['input_tokens'] ?? 0,
-                'output_tokens' => $r['usage']['output_tokens'] ?? 0,
-                'total_tokens' => ($r['usage']['input_tokens'] ?? 0) + ($r['usage']['output_tokens'] ?? 0),
-            ] : null;
-
-            if (isset($r['error'])) {
-                $this->tracer->endRun($llmRunId, ['error' => $r['error']], $usageMetadata);
-                if ($iteration === 1) {
-                    return null;
-                }
-                break;
-            }
-
-            $this->tracer->endRun($llmRunId, [
-                'stop_reason' => $r['stop_reason'] ?? 'unknown',
-                'content_blocks' => count($r['content'] ?? []),
-            ], $usageMetadata);
-
-            /** @var list<array<string, mixed>> $contentBlocks */
-            $contentBlocks = $r['content'] ?? [];
-
-            if (!$this->contentBlocksHaveToolUse($contentBlocks)) {
-                $text = $this->extractTextBlocks($contentBlocks);
-                $payload = [
-                    'content' => $text !== '' ? $text : 'No response generated.',
-                    'citations' => $this->buildCitations($allToolResults, $allToolCallRecords),
-                    'tool_results' => $allToolResults,
-                    'tool_calls' => $allToolCallRecords,
-                ];
-                $verification = $this->runVerificationSpan($payload, $parentRunId);
-
-                return $this->finalizeResponse($payload, $verification, count($allToolResults), $this->config->getAnthropicModel(), $t0, $parentRunId);
-            }
-
-            $toolResultContent = [];
-            foreach ($contentBlocks as $block) {
-                if (($block['type'] ?? '') !== 'tool_use') {
-                    continue;
-                }
-                $toolUseId = (string) ($block['id'] ?? '');
-                $toolName = (string) ($block['name'] ?? '');
-                if ($toolUseId === '' || $toolName === '') {
-                    continue;
-                }
-                $allToolCallRecords[] = [
-                    'id' => $toolUseId,
-                    'name' => $toolName,
-                    'input' => $block['input'] ?? new \stdClass(),
-                ];
-
-                $toolRunId = $this->tracer->startRun(
-                    'patient_data_fetch',
-                    RunType::Tool,
-                    ['tool_name' => $toolName],
-                    [],
-                    $parentRunId !== '' ? $parentRunId : null,
-                );
-
-                $out = $toolName === 'check_drug_interactions'
-                    ? $this->executeInteractionTool($patientUuid, $block['input'] ?? [])
-                    : $this->toolExecutor->executeOne($patientUuid, $toolName);
-                $allToolResults[$toolName] = $out;
-
-                $this->tracer->endRun($toolRunId, $this->sanitizeToolOutput($toolName, $out));
-
-                $encoded = json_encode($out, JSON_UNESCAPED_SLASHES | JSON_INVALID_UTF8_SUBSTITUTE);
-                $toolResultContent[] = [
-                    'type' => 'tool_result',
-                    'tool_use_id' => $toolUseId,
-                    'content' => $encoded !== false ? $encoded : '{}',
-                ];
-            }
-
-            if ($toolResultContent === []) {
-                $text = $this->extractTextBlocks($contentBlocks);
-                $payload = [
-                    'content' => $text !== '' ? $text : 'No tool calls could be executed.',
-                    'citations' => $this->buildCitations($allToolResults, $allToolCallRecords),
-                    'tool_results' => $allToolResults,
-                    'tool_calls' => $allToolCallRecords,
-                ];
-                $verification = $this->runVerificationSpan($payload, $parentRunId);
-
-                return $this->finalizeResponse($payload, $verification, count($allToolResults), $this->config->getAnthropicModel(), $t0, $parentRunId);
-            }
-
-            $messages[] = [
-                'role' => 'assistant',
-                'content' => $contentBlocks,
-            ];
-            $messages[] = [
-                'role' => 'user',
-                'content' => $toolResultContent,
-            ];
+        if (isset($r['error'])) {
+            $this->tracer->endRun($llmRunId, ['error' => $r['error']], $usageMetadata);
+            return null;
         }
 
-        $content = $this->buildContent($allToolResults, $parentRunId);
+        $this->tracer->endRun($llmRunId, [
+            'stop_reason' => $r['stop_reason'] ?? 'unknown',
+            'content_blocks' => count($r['content'] ?? []),
+        ], $usageMetadata);
+
+        /** @var list<array<string, mixed>> $contentBlocks */
+        $contentBlocks = $r['content'] ?? [];
+
+        // Handle a possible check_drug_interactions tool call (single extra round-trip only for interactions)
+        if ($this->contentBlocksHaveToolUse($contentBlocks)) {
+            $interactionResult = $this->handleInteractionToolUse($contentBlocks, $patientUuid, $prefetchedResults, $allToolCallRecords, $parentRunId);
+            if ($interactionResult !== null) {
+                [$prefetchedResults, $allToolCallRecords, $contentBlocks] = $interactionResult;
+            }
+        }
+
+        $text = $this->extractTextBlocks($contentBlocks);
         $payload = [
-            'content' => $content,
-            'citations' => $this->buildCitations($allToolResults, $allToolCallRecords),
-            'tool_results' => $allToolResults,
+            'content' => $text !== '' ? $text : 'No response generated.',
+            'citations' => $this->buildCitations($prefetchedResults, $allToolCallRecords),
+            'tool_results' => $prefetchedResults,
             'tool_calls' => $allToolCallRecords,
         ];
         $verification = $this->runVerificationSpan($payload, $parentRunId);
 
-        return $this->finalizeResponse($payload, $verification, count($allToolResults), 'anthropic-truncated', $t0, $parentRunId);
+        return $this->finalizeResponse($payload, $verification, count($prefetchedResults), $this->config->getAnthropicModel(), $t0, $parentRunId);
+    }
+
+    /**
+     * @return array<string, mixed>|null
+     */
+    private function interactionToolSpec(): ?array
+    {
+        if (!CopilotToolAcl::isAllowed('check_drug_interactions')) {
+            return null;
+        }
+
+        return [
+            'name' => 'check_drug_interactions',
+            'description' => 'Check for drug-drug interactions between a specified medication and the patient\'s current active medications.',
+            'input_schema' => [
+                'type' => 'object',
+                'properties' => [
+                    'drug_name' => [
+                        'type' => 'string',
+                        'description' => 'The medication name to check interactions for.',
+                    ],
+                ],
+                'required' => ['drug_name'],
+            ],
+        ];
+    }
+
+    /**
+     * Handle check_drug_interactions tool calls from the LLM response.
+     * Executes the interaction check and makes one follow-up LLM call.
+     *
+     * @param list<array<string, mixed>> $contentBlocks
+     * @param array<string, array<string, mixed>> $prefetchedResults
+     * @param list<array<string, mixed>> $allToolCallRecords
+     * @return array{array<string, array<string, mixed>>, list<array<string, mixed>>, list<array<string, mixed>>}|null
+     */
+    private function handleInteractionToolUse(
+        array $contentBlocks,
+        string $patientUuid,
+        array $prefetchedResults,
+        array $allToolCallRecords,
+        string $parentRunId,
+    ): ?array {
+        $toolResultContent = [];
+        foreach ($contentBlocks as $block) {
+            if (($block['type'] ?? '') !== 'tool_use') {
+                continue;
+            }
+            $toolUseId = (string) ($block['id'] ?? '');
+            $toolName = (string) ($block['name'] ?? '');
+            if ($toolUseId === '' || $toolName !== 'check_drug_interactions') {
+                continue;
+            }
+
+            $allToolCallRecords[] = [
+                'id' => $toolUseId,
+                'name' => $toolName,
+                'input' => $block['input'] ?? new \stdClass(),
+            ];
+
+            $toolRunId = $this->tracer->startRun(
+                'patient_data_fetch',
+                RunType::Tool,
+                ['tool_name' => $toolName],
+                [],
+                $parentRunId !== '' ? $parentRunId : null,
+            );
+
+            $out = $this->executeInteractionTool($patientUuid, $block['input'] ?? []);
+            $prefetchedResults[$toolName] = $out;
+
+            $this->tracer->endRun($toolRunId, $this->sanitizeToolOutput($toolName, $out));
+
+            $encoded = json_encode($out, JSON_UNESCAPED_SLASHES | JSON_INVALID_UTF8_SUBSTITUTE);
+            $toolResultContent[] = [
+                'type' => 'tool_result',
+                'tool_use_id' => $toolUseId,
+                'content' => $encoded !== false ? $encoded : '{}',
+            ];
+        }
+
+        if ($toolResultContent === []) {
+            return null;
+        }
+
+        // Follow-up call with tool results
+        $system = $this->buildSystemPrompt();
+        $followUpMessages = [
+            ['role' => 'assistant', 'content' => $contentBlocks],
+            ['role' => 'user', 'content' => $toolResultContent],
+        ];
+
+        $r = $this->anthropicClient->createMessage($system, $followUpMessages, []);
+        if (isset($r['error'])) {
+            return null;
+        }
+
+        return [$prefetchedResults, $allToolCallRecords, $r['content'] ?? []];
     }
 
     /**
@@ -304,51 +382,6 @@ final class CopilotOrchestrator
 You are Clinical Co-Pilot inside OpenEMR. Use tools to read patient data only; never invent clinical facts.
 If a tool is unavailable, say so briefly. Do not diagnose or prescribe. Keep answers concise and actionable.
 TXT;
-    }
-
-    /**
-     * @return list<array<string, mixed>>
-     */
-    private function anthropicToolSpecs(): array
-    {
-        $emptyProps = new \stdClass();
-        $mk = static function (string $name, string $description) use ($emptyProps): array {
-            return [
-                'name' => $name,
-                'description' => $description,
-                'input_schema' => [
-                    'type' => 'object',
-                    'properties' => $emptyProps,
-                    'required' => [],
-                ],
-            ];
-        };
-
-        return [
-            $mk('get_patient_demographics', 'Patient demographics and identifiers.'),
-            $mk('get_active_medications', 'Active medication list (deduplicated at service layer).'),
-            $mk('get_problem_list', 'Active problem / diagnosis list.'),
-            $mk('get_allergies', 'Allergy list.'),
-            $mk('get_recent_labs', 'Recent laboratory observations.'),
-            $mk('get_vital_signs', 'Vital signs history.'),
-            $mk('get_encounter_history', 'Recent encounters.'),
-            $mk('get_immunizations', 'Immunization history.'),
-            $mk('get_preventive_care_gaps', 'Preventive care gap summary (rule-based).'),
-            [
-                'name' => 'check_drug_interactions',
-                'description' => 'Check for drug-drug interactions between a specified medication and the patient\'s current active medications.',
-                'input_schema' => [
-                    'type' => 'object',
-                    'properties' => [
-                        'drug_name' => [
-                            'type' => 'string',
-                            'description' => 'The medication name to check interactions for.',
-                        ],
-                    ],
-                    'required' => ['drug_name'],
-                ],
-            ],
-        ];
     }
 
     /**

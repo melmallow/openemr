@@ -54,6 +54,7 @@
         loadingNode: null
     };
     var conversationStorageKey = 'clinicalCopilotConversation:' + state.pid;
+    var briefingCacheKey = 'clinicalCopilotBriefing:' + state.pid;
 
     renderShell();
 
@@ -61,6 +62,7 @@
     var messageInput = document.getElementById('copilot-message');
     var sendButton = document.getElementById('copilot-send');
     var newButton = document.getElementById('copilot-new');
+    var historyButton = document.getElementById('copilot-history-btn');
     var clearButton = document.getElementById('copilot-clear');
     var retryButton = document.getElementById('copilot-retry');
     var suggestionsEl = document.getElementById('copilot-suggestions');
@@ -72,6 +74,7 @@
             '<div class="copilot-title">Clinical Co-Pilot</div>',
             '<div class="copilot-controls">',
             '<button id="copilot-new" type="button" class="copilot-control-btn">New conversation</button>',
+            '<button id="copilot-history-btn" type="button" class="copilot-control-btn">History</button>',
             '<button id="copilot-clear" type="button" class="copilot-control-btn">Clear view</button>',
             '<button id="copilot-retry" type="button" class="copilot-control-btn" disabled>Retry</button>',
             '</div>',
@@ -114,6 +117,28 @@
             sessionStorage.setItem(conversationStorageKey, state.conversationId);
         } catch (ignore) {
         }
+    }
+
+    function cacheBriefing(data) {
+        try {
+            sessionStorage.setItem(briefingCacheKey, JSON.stringify({
+                content: data.content || '',
+                citations: data.citations || [],
+                verification: data.verification || null
+            }));
+        } catch (ignore) {
+        }
+    }
+
+    function restoreCachedBriefing() {
+        try {
+            var raw = sessionStorage.getItem(briefingCacheKey);
+            if (raw) {
+                return JSON.parse(raw);
+            }
+        } catch (ignore) {
+        }
+        return null;
     }
 
     function clearTranscriptView() {
@@ -333,7 +358,7 @@
         return frag;
     }
 
-    function renderMessageCard(message) {
+    function renderMessageCard(message, scrollToTop) {
         if (!historyEl) {
             return;
         }
@@ -377,7 +402,11 @@
             card.appendChild(footer);
         }
         historyEl.appendChild(card);
-        historyEl.scrollTop = historyEl.scrollHeight;
+        if (scrollToTop) {
+            historyEl.scrollTop = card.offsetTop;
+        } else {
+            historyEl.scrollTop = historyEl.scrollHeight;
+        }
     }
 
     function resolveApiBaseUrl() {
@@ -612,6 +641,61 @@
         sendMessage(state.lastUserMessage, true);
     }
 
+    async function fetchBriefing() {
+        if (state.isLoading) {
+            return;
+        }
+        hideSuggestions();
+        setLoadingState(true);
+
+        try {
+            if (typeof top !== 'undefined' && typeof top.restoreSession === 'function') {
+                top.restoreSession();
+            }
+            var apiCsrf = getApiCsrfToken();
+            if (!apiCsrf) {
+                setLoadingState(false);
+                renderError(0, { error: 'Missing API CSRF token. Reload the patient chart.' }, {}, false);
+                return;
+            }
+            const response = await fetch(resolveApiBaseUrl() + '/apis/default/api/copilot/briefing', {
+                method: 'GET',
+                credentials: 'same-origin',
+                headers: { 'APICSRFTOKEN': apiCsrf }
+            });
+            const payload = await response.json().catch(function () { return {}; });
+            const raw = unwrapApiPayload(payload);
+
+            if (!response.ok) {
+                setLoadingState(false);
+                renderError(response.status, raw || {}, payload || {}, response.status >= 500 || response.status === 0);
+                renderSuggestions();
+                return;
+            }
+
+            const data = raw || {};
+            state.conversationId = data.conversationId || state.conversationId;
+            persistConversationId();
+            cacheBriefing(data);
+            var body = data.content || 'No response content returned.';
+            var citationCount = Array.isArray(data.citations) ? data.citations.length : 0;
+            var footer = formatStatusLine(data.verification || null, citationCount);
+            renderMessageCard({
+                role: 'Copilot',
+                content: body,
+                footer: footer,
+                citations: data.citations || [],
+                verification: data.verification || null
+            }, true);
+            setLoadingState(false);
+            renderSuggestions();
+        } catch (error) {
+            setLoadingState(false);
+            renderError(0, { error: 'Unable to load patient briefing.' }, {}, true);
+            renderSuggestions();
+        }
+    }
+
     async function sendMessage(initialMessage, isRetry) {
         const message = initialMessage || (messageInput ? messageInput.value.trim() : '');
         if (!message || state.isLoading) {
@@ -662,6 +746,9 @@
             const data = raw || {};
             state.conversationId = data.conversationId || state.conversationId;
             persistConversationId();
+            if (message === 'Prepare a pre-visit briefing.') {
+                cacheBriefing(data);
+            }
             var body = data.content || 'No response content returned.';
             var citationCount = Array.isArray(data.citations) ? data.citations.length : 0;
             var footer = formatStatusLine(data.verification || null, citationCount);
@@ -671,7 +758,7 @@
                 footer: footer,
                 citations: data.citations || [],
                 verification: data.verification || null
-            });
+            }, true);
             setLoadingState(false);
             renderSuggestions();
         } catch (error) {
@@ -690,6 +777,12 @@
     if (newButton) {
         newButton.addEventListener('click', function () {
             startNewConversation();
+        });
+    }
+    if (historyButton) {
+        historyButton.addEventListener('click', function () {
+            restoreConversationId();
+            loadHistoryIfAny();
         });
     }
     if (clearButton) {
@@ -773,13 +866,21 @@
         }
     })();
 
-    restoreConversationId();
     renderSuggestions();
-    loadHistoryIfAny().then(function () {
-        if (!state.hadHistoryFromServer) {
-            sendMessage('Prepare a pre-visit briefing.');
-        }
-    });
+
+    var cachedBriefing = restoreCachedBriefing();
+    if (cachedBriefing) {
+        var citationCount = Array.isArray(cachedBriefing.citations) ? cachedBriefing.citations.length : 0;
+        renderMessageCard({
+            role: 'Copilot',
+            content: cachedBriefing.content,
+            footer: formatStatusLine(cachedBriefing.verification || null, citationCount),
+            citations: cachedBriefing.citations || [],
+            verification: cachedBriefing.verification || null
+        }, true);
+    } else {
+        fetchBriefing();
+    }
 
     // Expose reinit for patient switches. The demographics iframe calls this
     // via the inline bootstrap script when a new patient is loaded.
@@ -795,18 +896,26 @@
             root.dataset.pid = pid;
             root.dataset.apiCsrf = newCsrf;
             conversationStorageKey = 'clinicalCopilotConversation:' + pid;
+            briefingCacheKey = 'clinicalCopilotBriefing:' + pid;
             activeTab = categoryOrder[0];
             if (retryButton) { retryButton.disabled = true; }
             if (sendButton) { sendButton.disabled = false; }
             if (messageInput) { messageInput.disabled = false; messageInput.value = ''; }
             clearTranscriptView();
             renderSuggestions();
-            restoreConversationId();
-            loadHistoryIfAny().then(function () {
-                if (!state.hadHistoryFromServer) {
-                    sendMessage('Prepare a pre-visit briefing.');
-                }
-            });
+            var cached = restoreCachedBriefing();
+            if (cached) {
+                var count = Array.isArray(cached.citations) ? cached.citations.length : 0;
+                renderMessageCard({
+                    role: 'Copilot',
+                    content: cached.content,
+                    footer: formatStatusLine(cached.verification || null, count),
+                    citations: cached.citations || [],
+                    verification: cached.verification || null
+                }, true);
+            } else {
+                fetchBriefing();
+            }
         }
     };
 })();
