@@ -21,6 +21,19 @@
         'preventive-care': 'Preventive Care'
     };
 
+    var toolDisplayNames = {
+        get_patient_demographics: 'Patient Record',
+        get_active_medications: 'Medication Records',
+        get_problem_list: 'Problem List',
+        get_allergies: 'Allergy Records',
+        get_recent_labs: 'Lab Results',
+        get_vital_signs: 'Vital Signs',
+        get_encounter_history: 'Encounter History',
+        get_immunizations: 'Immunization Records',
+        get_preventive_care_gaps: 'Preventive Care Guidelines',
+        check_drug_interactions: 'Drug Interaction Check'
+    };
+
     var root = document.getElementById('clinical-copilot-root');
     if (!root) {
         return;
@@ -109,7 +122,148 @@
     var patientLinePattern = /^Patient:\s/;
     var noneOnFilePattern = /None on file\.|No gaps identified\.|Rules not yet configured\./;
 
-    function formatAssistantContent(text) {
+    // Map section labels to the tool that sources them
+    var sectionToTool = {
+        'Patient:': 'get_patient_demographics',
+        'Active Medications:': 'get_active_medications',
+        'Problem List:': 'get_problem_list',
+        'Allergies:': 'get_allergies',
+        'Recent Labs:': 'get_recent_labs',
+        'Vital Signs': 'get_vital_signs',
+        'Recent Encounters:': 'get_encounter_history',
+        'Immunizations:': 'get_immunizations',
+        'Preventive Care': 'get_preventive_care_gaps',
+        'Drug Interaction Check:': 'check_drug_interactions',
+        'WARNING:': 'check_drug_interactions'
+    };
+
+    function getToolDisplayName(toolName) {
+        return toolDisplayNames[toolName] || toolName;
+    }
+
+    function findCitationForSection(sectionLabel, citations) {
+        if (!Array.isArray(citations) || citations.length === 0) {
+            return null;
+        }
+        // Find matching tool for this section label
+        var toolName = null;
+        for (var key in sectionToTool) {
+            if (Object.prototype.hasOwnProperty.call(sectionToTool, key) && sectionLabel.indexOf(key) === 0) {
+                toolName = sectionToTool[key];
+                break;
+            }
+        }
+        if (!toolName) {
+            return null;
+        }
+        for (var i = 0; i < citations.length; i++) {
+            if (citations[i] && citations[i].tool === toolName) {
+                return citations[i];
+            }
+        }
+        return null;
+    }
+
+    function createCitationMarker(citation) {
+        var wrapper = document.createElement('span');
+        wrapper.className = 'copilot-citation-wrapper';
+
+        var sup = document.createElement('sup');
+        sup.className = 'copilot-citation-marker';
+        sup.textContent = '\u{1F4CE}';
+        sup.title = 'Source: ' + getToolDisplayName(citation.tool);
+
+        var popup = document.createElement('div');
+        popup.className = 'copilot-citation-popup';
+        popup.style.display = 'none';
+
+        var toolLabel = document.createElement('div');
+        toolLabel.className = 'copilot-citation-tool';
+        toolLabel.textContent = getToolDisplayName(citation.tool);
+        popup.appendChild(toolLabel);
+
+        if (citation.snippet) {
+            var snippetEl = document.createElement('div');
+            snippetEl.className = 'copilot-citation-snippet';
+            var snippetText = typeof citation.snippet === 'string'
+                ? citation.snippet
+                : JSON.stringify(citation.snippet).substring(0, 200);
+            snippetEl.textContent = snippetText;
+            popup.appendChild(snippetEl);
+        }
+
+        var idEl = document.createElement('div');
+        idEl.className = 'copilot-citation-id';
+        idEl.textContent = citation.id || '';
+        popup.appendChild(idEl);
+
+        sup.addEventListener('click', function (e) {
+            e.stopPropagation();
+            var isVisible = popup.style.display !== 'none';
+            popup.style.display = isVisible ? 'none' : 'block';
+        });
+
+        wrapper.appendChild(sup);
+        wrapper.appendChild(popup);
+        return wrapper;
+    }
+
+    function renderVerificationBadge(verification) {
+        var badge = document.createElement('span');
+        if (!verification || !verification.status) {
+            return null;
+        }
+        var status = verification.status;
+        if (status === 'passed') {
+            badge.className = 'copilot-verify-badge copilot-verify-passed';
+            badge.textContent = '\u2713 Verified';
+            badge.title = 'All claims attributed to source data';
+        } else if (status === 'partial') {
+            badge.className = 'copilot-verify-badge copilot-verify-partial';
+            badge.textContent = '\u26A0 Partial';
+            badge.title = 'Some claims could not be verified against source data';
+        } else if (status === 'failed') {
+            badge.className = 'copilot-verify-badge copilot-verify-failed';
+            badge.textContent = '\u2717 Failed';
+            badge.title = 'Domain rule violation detected';
+        } else {
+            return null;
+        }
+        return badge;
+    }
+
+    /**
+     * Process [UNVERIFIED: ...] markers in text, returning a document fragment
+     * with unverified claims rendered in warning style.
+     */
+    function processUnverifiedMarkers(text) {
+        var frag = document.createDocumentFragment();
+        var pattern = /\[UNVERIFIED:\s*([^\]]+)\]/g;
+        var lastIndex = 0;
+        var match;
+
+        while ((match = pattern.exec(text)) !== null) {
+            // Add text before the marker
+            if (match.index > lastIndex) {
+                frag.appendChild(document.createTextNode(text.substring(lastIndex, match.index)));
+            }
+            // Add the unverified claim with warning styling
+            var warn = document.createElement('span');
+            warn.className = 'copilot-unverified-claim';
+            warn.textContent = '\u26A0\uFE0F ' + match[1];
+            warn.title = 'This claim could not be verified against source data';
+            frag.appendChild(warn);
+            lastIndex = match.index + match[0].length;
+        }
+
+        if (lastIndex < text.length) {
+            frag.appendChild(document.createTextNode(text.substring(lastIndex)));
+        }
+
+        return lastIndex > 0 ? frag : null;
+    }
+
+    function formatAssistantContent(text, citations) {
         var frag = document.createDocumentFragment();
         var sections = text.split(/\n\n+/);
         for (var s = 0; s < sections.length; s++) {
@@ -131,6 +285,13 @@
                 var label = document.createElement('div');
                 label.className = 'copilot-content-label';
                 label.textContent = labelText;
+
+                // Add citation marker after section header
+                var citation = findCitationForSection(labelText, citations);
+                if (citation) {
+                    label.appendChild(createCitationMarker(citation));
+                }
+
                 div.appendChild(label);
                 if (headerRemainder !== '') {
                     var hval = document.createElement('div');
@@ -138,7 +299,12 @@
                     if (noneOnFilePattern.test(headerRemainder)) {
                         hval.classList.add('copilot-content-empty');
                     }
-                    hval.textContent = headerRemainder;
+                    var unverified = processUnverifiedMarkers(headerRemainder);
+                    if (unverified) {
+                        hval.appendChild(unverified);
+                    } else {
+                        hval.textContent = headerRemainder;
+                    }
                     div.appendChild(hval);
                 }
                 for (var l = 1; l < lines.length; l++) {
@@ -148,12 +314,22 @@
                     if (noneOnFilePattern.test(line)) {
                         val.classList.add('copilot-content-empty');
                     }
-                    val.textContent = line;
+                    var unverifiedLine = processUnverifiedMarkers(line);
+                    if (unverifiedLine) {
+                        val.appendChild(unverifiedLine);
+                    } else {
+                        val.textContent = line;
+                    }
                     div.appendChild(val);
                 }
             } else {
                 div.className = 'copilot-content-section';
-                div.textContent = section;
+                var unverifiedSection = processUnverifiedMarkers(section);
+                if (unverifiedSection) {
+                    div.appendChild(unverifiedSection);
+                } else {
+                    div.textContent = section;
+                }
             }
             frag.appendChild(div);
         }
@@ -166,27 +342,36 @@
         }
         var card = document.createElement('div');
         card.className = 'copilot-message copilot-message-' + (message.role === 'You' ? 'user' : 'assistant');
-        var top = document.createElement('div');
-        top.className = 'copilot-message-top';
+        var topRow = document.createElement('div');
+        topRow.className = 'copilot-message-top';
         var isAssistant = message.role !== 'You';
         var badge = document.createElement('span');
         badge.className = 'copilot-role-badge' + (isAssistant ? ' copilot-role-badge-assistant' : '');
         badge.textContent = message.role;
-        top.appendChild(badge);
+        topRow.appendChild(badge);
+
+        // Verification badge for assistant messages
+        if (isAssistant && message.verification) {
+            var verifyBadge = renderVerificationBadge(message.verification);
+            if (verifyBadge) {
+                topRow.appendChild(verifyBadge);
+            }
+        }
+
         if (message.meta) {
             var meta = document.createElement('span');
             meta.className = 'copilot-message-meta';
             meta.textContent = message.meta;
-            top.appendChild(meta);
+            topRow.appendChild(meta);
         }
         var body = document.createElement('div');
         body.className = 'copilot-message-body';
         if (isAssistant) {
-            body.appendChild(formatAssistantContent(message.content || ''));
+            body.appendChild(formatAssistantContent(message.content || '', message.citations || []));
         } else {
             body.textContent = message.content || '';
         }
-        card.appendChild(top);
+        card.appendChild(topRow);
         card.appendChild(body);
         if (message.footer) {
             var footer = document.createElement('div');
@@ -230,7 +415,18 @@
             footer += (footer ? ' | ' : '') + 'Citations: ' + String(msg.citations.length);
         }
         var meta = msg.created_at ? String(msg.created_at) : '';
-        return { role: role, content: msg.content != null ? String(msg.content) : '', footer: footer, meta: meta };
+        var verification = null;
+        if (msg.verification_status) {
+            verification = { status: msg.verification_status };
+        }
+        return {
+            role: role,
+            content: msg.content != null ? String(msg.content) : '',
+            footer: footer,
+            meta: meta,
+            citations: msg.citations || [],
+            verification: verification
+        };
     }
 
     function setLoadingState(isLoading) {
@@ -478,8 +674,21 @@
             var footer = '';
             if (data.verification && data.verification.status) {
                 footer = 'Verification: ' + data.verification.status;
+                if (typeof data.verification.claims_verified === 'number') {
+                    footer += ' (' + data.verification.claims_verified + ' verified';
+                    if (data.verification.claims_flagged > 0) {
+                        footer += ', ' + data.verification.claims_flagged + ' flagged';
+                    }
+                    footer += ')';
+                }
             }
-            renderMessageCard({ role: 'Copilot', content: body, footer: footer });
+            renderMessageCard({
+                role: 'Copilot',
+                content: body,
+                footer: footer,
+                citations: data.citations || [],
+                verification: data.verification || null
+            });
             setLoadingState(false);
             renderSuggestions();
         } catch (error) {
@@ -527,6 +736,16 @@
             }
         });
     }
+
+    // Close citation popups on outside click
+    document.addEventListener('click', function (e) {
+        if (!e.target.closest('.copilot-citation-wrapper')) {
+            var popups = root.querySelectorAll('.copilot-citation-popup');
+            for (var i = 0; i < popups.length; i++) {
+                popups[i].style.display = 'none';
+            }
+        }
+    });
 
     (function initResize() {
         var handle = document.getElementById('copilot-resize-handle');

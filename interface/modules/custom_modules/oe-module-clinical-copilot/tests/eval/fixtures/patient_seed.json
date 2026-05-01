@@ -385,7 +385,7 @@
         "measure": "Diabetic eye exam",
         "recommendation": "Annual dilated eye exam for diabetic patients",
         "last_completed": "2024-11-20",
-        "due_status": "due_soon",
+        "due_status": "overdue",
         "notes": "Last exam was November 2024; next due by November 2025 (overdue)"
       }
     ],

@@ -25,6 +25,27 @@
 - **Testing:** PHPUnit 11, Jest 29
 - **Static Analysis:** PHPStan level 10, Rector, custom rules in `tests/PHPStan/Rules/`
 
+## Deployment (Railway)
+
+This project deploys to Railway via the CLI (GitLab repo — no native Railway Git integration).
+
+- **Project:** `artistic-flexibility` | **Service:** `openemr` | **Env:** `production`
+- **URL:** https://openemr-production-f23e.up.railway.app
+- **Database:** MySQL service in same Railway project
+
+```bash
+# First time setup (one-time)
+brew install railway
+railway login          # opens browser to authenticate
+railway link           # select: artistic-flexibility → production → openemr
+
+# Deploy (from repo root)
+railway up
+```
+
+Railway builds from the repo's Dockerfile and deploys automatically.
+Use `railway logs` to tail production logs and `railway status` to check the linked service.
+
 ## Local Development
 
 See `CONTRIBUTING.md` for full setup instructions. Quick start:

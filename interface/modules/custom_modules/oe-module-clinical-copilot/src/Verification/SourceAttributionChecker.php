@@ -5,107 +5,324 @@ declare(strict_types=1);
 namespace OpenEMR\Modules\ClinicalCopilot\Verification;
 
 /**
- * Grounds assistant text in tool payloads by searching normalized source text.
+ * Grounds assistant text in tool payloads by matching extracted clinical claims
+ * against structured tool call results.
  *
- * Limitations: does not perform clinical NLP; misses paraphrased claims; numbers must appear
- * in tool JSON (or citation payloads) to count as verified.
+ * Returns verified/unverified claim lists and a citations array suitable for
+ * the frontend citation UI. Unverified claims are wrapped with [UNVERIFIED: ...]
+ * markers in the response content so the UI can flag them.
+ *
+ * Limitations: does not perform clinical NLP; misses paraphrased claims; values
+ * must appear in tool JSON to count as verified.
+ *
+ * @package   OpenEMR
+ * @link      https://www.open-emr.org
+ * @license   https://github.com/openemr/openemr/blob/master/LICENSE GNU General Public License 3
  */
 final class SourceAttributionChecker
 {
     /**
-     * @param array<string, mixed> $response
-     * @return array{claims_verified:int,claims_flagged:int,status:string}
+     * @param array<string, mixed> $response  Keys: content, tool_calls, tool_results, citations
+     * @return array{
+     *   verified_claims: list<array{claim: string, tool_call_id: string, tool_name: string}>,
+     *   unverified_claims: list<array{claim: string, reason: string}>,
+     *   citations: list<array{id: string, tool: string, snippet: string}>,
+     *   claims_verified: int,
+     *   claims_flagged: int,
+     *   status: string,
+     *   content: string
+     * }
      */
     public function verify(array $response): array
     {
         $content = (string) ($response['content'] ?? '');
-        $citations = $response['citations'] ?? [];
+        $toolCalls = $response['tool_calls'] ?? [];
         $toolResults = $response['tool_results'] ?? [];
 
-        $sourceBlob = $this->buildSourceBlob(is_array($citations) ? $citations : [], is_array($toolResults) ? $toolResults : []);
-        $claims = $this->extractVerifiableFragments($content);
+        if (!is_array($toolCalls)) {
+            $toolCalls = [];
+        }
+        if (!is_array($toolResults)) {
+            $toolResults = [];
+        }
+
+        $toolIndex = $this->buildToolIndex($toolCalls, $toolResults);
+        $claims = $this->extractClinicalClaims($content);
 
         if ($claims === []) {
-            $hasCitations = is_array($citations) && $citations !== [];
+            $hasData = $toolResults !== [];
             return [
-                'claims_verified' => $hasCitations ? 1 : 0,
-                'claims_flagged' => $hasCitations ? 0 : 1,
-                'status' => $hasCitations ? 'passed' : 'partial',
+                'verified_claims' => [],
+                'unverified_claims' => [],
+                'citations' => $this->buildCitationsFromToolIndex($toolIndex),
+                'claims_verified' => $hasData ? 1 : 0,
+                'claims_flagged' => $hasData ? 0 : 1,
+                'status' => $hasData ? 'passed' : 'partial',
+                'content' => $content,
             ];
         }
 
-        $verified = 0;
-        $flagged = 0;
-        $normalizedSource = mb_strtolower($sourceBlob);
+        $verifiedClaims = [];
+        $unverifiedClaims = [];
+        /** @var array<string, array{id: string, tool: string, snippet: string}> $citationMap */
+        $citationMap = [];
 
-        foreach ($claims as $fragment) {
-            $needle = mb_strtolower($fragment);
-            if ($needle === '') {
-                continue;
-            }
-            if (str_contains($normalizedSource, $needle)) {
-                $verified++;
+        foreach ($claims as $claim) {
+            $match = $this->findClaimInToolOutputs($claim, $toolIndex);
+            if ($match !== null) {
+                $verifiedClaims[] = [
+                    'claim' => $claim,
+                    'tool_call_id' => $match['tool_call_id'],
+                    'tool_name' => $match['tool_name'],
+                ];
+                $citationKey = $match['tool_call_id'] . '::' . $match['tool_name'];
+                if (!isset($citationMap[$citationKey])) {
+                    $citationMap[$citationKey] = [
+                        'id' => $match['tool_call_id'],
+                        'tool' => $match['tool_name'],
+                        'snippet' => $match['snippet'],
+                    ];
+                }
             } else {
-                $flagged++;
+                $unverifiedClaims[] = [
+                    'claim' => $claim,
+                    'reason' => 'Not found in any tool output',
+                ];
             }
         }
 
-        $status = $flagged === 0 ? 'passed' : 'partial';
+        $modifiedContent = $this->wrapUnverifiedClaims($content, $unverifiedClaims);
+
+        $citations = array_values($citationMap);
+        if ($citations === []) {
+            $citations = $this->buildCitationsFromToolIndex($toolIndex);
+        }
+
+        $status = $unverifiedClaims === [] ? 'passed' : 'partial';
 
         return [
-            'claims_verified' => $verified,
-            'claims_flagged' => $flagged,
+            'verified_claims' => $verifiedClaims,
+            'unverified_claims' => $unverifiedClaims,
+            'citations' => $citations,
+            'claims_verified' => count($verifiedClaims),
+            'claims_flagged' => count($unverifiedClaims),
             'status' => $status,
+            'content' => $modifiedContent,
         ];
     }
 
     /**
-     * @param list<array<string, mixed>> $citations
+     * Build a lookup structure mapping tool names to their call IDs and
+     * serialized output for searching.
+     *
+     * @param list<array<string, mixed>> $toolCalls
      * @param array<string, array<string, mixed>> $toolResults
+     * @return list<array{tool_call_id: string, tool_name: string, serialized: string, data: array<string, mixed>}>
      */
-    private function buildSourceBlob(array $citations, array $toolResults): string
+    private function buildToolIndex(array $toolCalls, array $toolResults): array
     {
-        $encTools = json_encode($toolResults, JSON_UNESCAPED_SLASHES | JSON_INVALID_UTF8_SUBSTITUTE);
-        $parts = [is_string($encTools) ? $encTools : ''];
-        foreach ($citations as $c) {
-            if (is_array($c)) {
-                $e = json_encode($c, JSON_UNESCAPED_SLASHES | JSON_INVALID_UTF8_SUBSTITUTE);
-                $parts[] = is_string($e) ? $e : '';
+        $index = [];
+        $callIdMap = [];
+
+        foreach ($toolCalls as $call) {
+            if (!is_array($call)) {
+                continue;
+            }
+            $name = (string) ($call['name'] ?? '');
+            $id = (string) ($call['id'] ?? $call['tool_call_id'] ?? '');
+            if ($name !== '') {
+                $callIdMap[$name] = $id !== '' ? $id : 'tool_' . (count($callIdMap) + 1);
             }
         }
 
-        return implode("\n", array_filter($parts, static fn ($p) => is_string($p) && $p !== ''));
+        foreach ($toolResults as $toolName => $result) {
+            if (!is_array($result)) {
+                continue;
+            }
+            $callId = $callIdMap[$toolName] ?? 'tool_' . (count($index) + 1);
+            $encoded = json_encode($result, JSON_UNESCAPED_SLASHES | JSON_INVALID_UTF8_SUBSTITUTE);
+            $index[] = [
+                'tool_call_id' => $callId,
+                'tool_name' => (string) $toolName,
+                'serialized' => is_string($encoded) ? $encoded : '',
+                'data' => $result,
+            ];
+        }
+
+        return $index;
     }
 
     /**
+     * Extract verifiable clinical claims from the response content.
+     *
+     * Claims include: dates (YYYY-MM-DD), blood pressure readings (XXX/XXX),
+     * multi-digit numbers, medication names (words before common dosage patterns),
+     * and diagnosis/condition phrases after bullet points.
+     *
      * @return list<string>
      */
-    private function extractVerifiableFragments(string $content): array
+    private function extractClinicalClaims(string $content): array
     {
-        $out = [];
+        $claims = [];
 
+        // Dates: YYYY-MM-DD
         if (preg_match_all('/\b\d{4}-\d{2}-\d{2}\b/', $content, $dates)) {
             foreach ($dates[0] as $d) {
-                $out[] = $d;
+                $claims[] = $d;
             }
         }
 
+        // Blood pressure: NNN/NNN
         if (preg_match_all('/\b\d{1,3}\s*\/\s*\d{1,3}\b/', $content, $bps)) {
             foreach ($bps[0] as $bp) {
-                $out[] = preg_replace('/\s+/', '', $bp) ?? $bp;
+                $claims[] = preg_replace('/\s+/', '', $bp) ?? $bp;
             }
         }
 
+        // Numeric values (2+ digits)
         if (preg_match_all('/\b\d+(?:\.\d+)?\b/', $content, $nums)) {
             foreach ($nums[0] as $n) {
                 if (strlen($n) >= 2) {
-                    $out[] = $n;
+                    $claims[] = $n;
                 }
             }
         }
 
-        $out = array_values(array_unique($out));
+        // Medication names: word(s) before dosage patterns like "500mg", "1000 mg", "BID"
+        if (preg_match_all('/([A-Z][a-z]{2,}(?:\s+[A-Z][a-z]+)*)\s+\d+\s*(?:mg|mcg|ml|units?)\b/i', $content, $meds)) {
+            foreach ($meds[1] as $med) {
+                $claims[] = trim($med);
+            }
+        }
 
-        return array_slice($out, 0, 40);
+        // Bullet-point items (diagnosis/condition lines): "- Text" or "* Text"
+        if (preg_match_all('/^[\u{2022}\-\*]\s+(.{4,})$/mu', $content, $bullets)) {
+            foreach ($bullets[1] as $item) {
+                // Take the first significant phrase (before dash/colon separators)
+                $phrase = preg_split('/\s+[\u{2014}\u{2013}—–:]\s+/', $item);
+                if (is_array($phrase) && $phrase !== []) {
+                    $claims[] = trim($phrase[0]);
+                }
+            }
+        }
+
+        $claims = array_values(array_unique($claims));
+
+        return array_slice($claims, 0, 60);
+    }
+
+    /**
+     * Search tool outputs for a claim using normalized matching.
+     *
+     * @param list<array{tool_call_id: string, tool_name: string, serialized: string, data: array<string, mixed>}> $toolIndex
+     * @return array{tool_call_id: string, tool_name: string, snippet: string}|null
+     */
+    private function findClaimInToolOutputs(string $claim, array $toolIndex): ?array
+    {
+        $needle = mb_strtolower(trim($claim));
+        if ($needle === '') {
+            return null;
+        }
+
+        // Normalize whitespace for matching
+        $needleNorm = (string) preg_replace('/\s+/', ' ', $needle);
+
+        foreach ($toolIndex as $entry) {
+            $haystack = mb_strtolower($entry['serialized']);
+            $haystackNorm = (string) preg_replace('/\s+/', ' ', $haystack);
+
+            if (str_contains($haystackNorm, $needleNorm)) {
+                $snippet = $this->extractSnippet($haystack, $needleNorm);
+                return [
+                    'tool_call_id' => $entry['tool_call_id'],
+                    'tool_name' => $entry['tool_name'],
+                    'snippet' => $snippet,
+                ];
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * Extract a short snippet of context around the matched claim.
+     */
+    private function extractSnippet(string $haystack, string $needle): string
+    {
+        $pos = mb_strpos($haystack, $needle);
+        if ($pos === false) {
+            return mb_substr($haystack, 0, 120);
+        }
+
+        $start = max(0, $pos - 30);
+        $length = mb_strlen($needle) + 60;
+        $snippet = mb_substr($haystack, $start, $length);
+
+        if ($start > 0) {
+            $snippet = '...' . $snippet;
+        }
+        if ($start + $length < mb_strlen($haystack)) {
+            $snippet .= '...';
+        }
+
+        return $snippet;
+    }
+
+    /**
+     * Wrap unverified claims in the content with [UNVERIFIED: ...] markers.
+     *
+     * @param list<array{claim: string, reason: string}> $unverifiedClaims
+     */
+    private function wrapUnverifiedClaims(string $content, array $unverifiedClaims): string
+    {
+        if ($unverifiedClaims === []) {
+            return $content;
+        }
+
+        // Sort by claim length descending to avoid partial replacements
+        usort($unverifiedClaims, static fn (array $a, array $b): int => mb_strlen($b['claim']) <=> mb_strlen($a['claim']));
+
+        $wrapped = [];
+        foreach ($unverifiedClaims as $entry) {
+            $claim = $entry['claim'];
+            // Only wrap claims that are meaningful phrases (4+ chars), not bare numbers
+            if (mb_strlen($claim) < 4 || preg_match('/^\d+(?:\.\d+)?$/', $claim)) {
+                continue;
+            }
+            if (isset($wrapped[$claim])) {
+                continue;
+            }
+            $wrapped[$claim] = true;
+
+            $marker = '[UNVERIFIED: ' . $claim . ']';
+            // Replace first occurrence only
+            $pos = mb_strpos($content, $claim);
+            if ($pos !== false) {
+                $content = mb_substr($content, 0, $pos)
+                    . $marker
+                    . mb_substr($content, $pos + mb_strlen($claim));
+            }
+        }
+
+        return $content;
+    }
+
+    /**
+     * Build citations from the tool index when no specific claim-level citations exist.
+     *
+     * @param list<array{tool_call_id: string, tool_name: string, serialized: string, data: array<string, mixed>}> $toolIndex
+     * @return list<array{id: string, tool: string, snippet: string}>
+     */
+    private function buildCitationsFromToolIndex(array $toolIndex): array
+    {
+        $citations = [];
+        foreach ($toolIndex as $entry) {
+            $citations[] = [
+                'id' => $entry['tool_call_id'],
+                'tool' => $entry['tool_name'],
+                'snippet' => mb_substr($entry['serialized'], 0, 200),
+            ];
+        }
+        return $citations;
     }
 }
