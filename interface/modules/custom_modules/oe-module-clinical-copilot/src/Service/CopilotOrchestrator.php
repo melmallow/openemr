@@ -140,11 +140,12 @@ final class CopilotOrchestrator
             ],
         ];
 
+        $modelName = $this->config->getAnthropicModel();
         $llmRunId = $this->tracer->startRun(
             'llm_inference',
             RunType::Llm,
-            ['iteration' => 1, 'model' => $this->config->getAnthropicModel(), 'prefetched_tools' => count($toolNames)],
-            [],
+            ['iteration' => 1, 'model' => $modelName, 'prefetched_tools' => count($toolNames)],
+            ['ls_model_name' => $modelName, 'ls_provider' => 'anthropic'],
             $parentRunId !== '' ? $parentRunId : null,
         );
 
@@ -279,10 +280,32 @@ final class CopilotOrchestrator
             ['role' => 'user', 'content' => $toolResultContent],
         ];
 
+        $followUpModelName = $this->config->getAnthropicModel();
+        $followUpRunId = $this->tracer->startRun(
+            'llm_inference_followup',
+            RunType::Llm,
+            ['iteration' => 2, 'model' => $followUpModelName],
+            ['ls_model_name' => $followUpModelName, 'ls_provider' => 'anthropic'],
+            $parentRunId !== '' ? $parentRunId : null,
+        );
+
         $r = $this->anthropicClient->createMessage($system, $followUpMessages, []);
+
+        $followUpUsage = isset($r['usage']) && is_array($r['usage']) ? [
+            'input_tokens' => $r['usage']['input_tokens'] ?? 0,
+            'output_tokens' => $r['usage']['output_tokens'] ?? 0,
+            'total_tokens' => ($r['usage']['input_tokens'] ?? 0) + ($r['usage']['output_tokens'] ?? 0),
+        ] : null;
+
         if (isset($r['error'])) {
+            $this->tracer->endRun($followUpRunId, ['error' => $r['error']], $followUpUsage);
             return null;
         }
+
+        $this->tracer->endRun($followUpRunId, [
+            'stop_reason' => $r['stop_reason'] ?? 'unknown',
+            'content_blocks' => count($r['content'] ?? []),
+        ], $followUpUsage);
 
         return [$prefetchedResults, $allToolCallRecords, $r['content'] ?? []];
     }
