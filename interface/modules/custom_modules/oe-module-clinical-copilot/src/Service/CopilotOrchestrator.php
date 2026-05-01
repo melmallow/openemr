@@ -8,6 +8,7 @@ use OpenEMR\Modules\ClinicalCopilot\Briefing\BriefingEnricher;
 use OpenEMR\Modules\ClinicalCopilot\Config\CopilotConfig;
 use OpenEMR\Modules\ClinicalCopilot\Observability\LangSmithTracer;
 use OpenEMR\Modules\ClinicalCopilot\Observability\RunType;
+use OpenEMR\Modules\ClinicalCopilot\Observability\UseCaseClassifier;
 
 final class CopilotOrchestrator
 {
@@ -28,11 +29,22 @@ final class CopilotOrchestrator
     {
         $t0 = microtime(true);
 
+        $environment = isset($requestMetadata['environment']) && is_string($requestMetadata['environment'])
+            ? $requestMetadata['environment']
+            : (getenv('APP_ENV') ?: 'development');
+
+        $tags = [
+            'use_case:' . UseCaseClassifier::classify($message),
+            'env:' . $environment,
+        ];
+
         $parentRunId = $this->tracer->startRun(
             'copilot_request',
             RunType::Chain,
             ['message_length' => strlen($message)],
             $requestMetadata,
+            null,
+            $tags,
         );
 
         try {

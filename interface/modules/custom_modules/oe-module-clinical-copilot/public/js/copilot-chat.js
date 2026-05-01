@@ -1,6 +1,11 @@
 (function () {
     'use strict';
 
+    // Load display-formatting utilities (available via copilot-chat-utils.js)
+    var _utils = (typeof require === 'function') ? require('./copilot-chat-utils') : window.CopilotChatUtils || {};
+    var formatCitationDisplay = _utils.formatCitation || function (c) { return { label: c.tool, body: '' }; };
+    var formatStatusLine = _utils.formatStatusLine || function () { return ''; };
+
     var suggestedPrompts = [
         { label: 'Brief me on this patient', category: 'pre-visit-briefing', autoSubmit: true },
         { label: 'What medications is this patient on?', category: 'medications', autoSubmit: true },
@@ -165,13 +170,15 @@
     }
 
     function createCitationMarker(citation) {
+        var formatted = formatCitationDisplay(citation);
+
         var wrapper = document.createElement('span');
         wrapper.className = 'copilot-citation-wrapper';
 
         var sup = document.createElement('sup');
         sup.className = 'copilot-citation-marker';
         sup.textContent = '\u{1F4CE}';
-        sup.title = 'Source: ' + getToolDisplayName(citation.tool);
+        sup.title = formatted.label;
 
         var popup = document.createElement('div');
         popup.className = 'copilot-citation-popup';
@@ -179,23 +186,13 @@
 
         var toolLabel = document.createElement('div');
         toolLabel.className = 'copilot-citation-tool';
-        toolLabel.textContent = getToolDisplayName(citation.tool);
+        toolLabel.textContent = formatted.label;
         popup.appendChild(toolLabel);
 
-        if (citation.snippet) {
-            var snippetEl = document.createElement('div');
-            snippetEl.className = 'copilot-citation-snippet';
-            var snippetText = typeof citation.snippet === 'string'
-                ? citation.snippet
-                : JSON.stringify(citation.snippet).substring(0, 200);
-            snippetEl.textContent = snippetText;
-            popup.appendChild(snippetEl);
-        }
-
-        var idEl = document.createElement('div');
-        idEl.className = 'copilot-citation-id';
-        idEl.textContent = citation.id || '';
-        popup.appendChild(idEl);
+        var snippetEl = document.createElement('div');
+        snippetEl.className = 'copilot-citation-snippet';
+        snippetEl.textContent = formatted.body;
+        popup.appendChild(snippetEl);
 
         sup.addEventListener('click', function (e) {
             e.stopPropagation();
@@ -407,18 +404,13 @@
 
     function formatHistoryMessage(msg) {
         var role = msg.role === 'user' ? 'You' : 'Copilot';
-        var footer = '';
-        if (msg.role === 'assistant' && msg.verification_status) {
-            footer += 'Verification: ' + String(msg.verification_status);
-        }
-        if (Array.isArray(msg.citations) && msg.citations.length > 0) {
-            footer += (footer ? ' | ' : '') + 'Citations: ' + String(msg.citations.length);
-        }
-        var meta = msg.created_at ? String(msg.created_at) : '';
         var verification = null;
         if (msg.verification_status) {
             verification = { status: msg.verification_status };
         }
+        var citationCount = Array.isArray(msg.citations) ? msg.citations.length : 0;
+        var footer = formatStatusLine(verification, citationCount);
+        var meta = msg.created_at ? String(msg.created_at) : '';
         return {
             role: role,
             content: msg.content != null ? String(msg.content) : '',
@@ -671,17 +663,8 @@
             state.conversationId = data.conversationId || state.conversationId;
             persistConversationId();
             var body = data.content || 'No response content returned.';
-            var footer = '';
-            if (data.verification && data.verification.status) {
-                footer = 'Verification: ' + data.verification.status;
-                if (typeof data.verification.claims_verified === 'number') {
-                    footer += ' (' + data.verification.claims_verified + ' verified';
-                    if (data.verification.claims_flagged > 0) {
-                        footer += ', ' + data.verification.claims_flagged + ' flagged';
-                    }
-                    footer += ')';
-                }
-            }
+            var citationCount = Array.isArray(data.citations) ? data.citations.length : 0;
+            var footer = formatStatusLine(data.verification || null, citationCount);
             renderMessageCard({
                 role: 'Copilot',
                 content: body,

@@ -32,6 +32,7 @@ final class LangSmithTracer
      *
      * @param array<string, mixed> $inputs   Non-PHI input data for the run
      * @param array<string, mixed> $metadata Non-PHI metadata (e.g., hashed user ID, request type)
+     * @param list<string>         $tags     LangSmith tags for filtering (e.g., ["use_case:medications", "env:production"])
      *
      * @return string The generated run ID, or empty string if LangSmith is disabled
      */
@@ -41,6 +42,7 @@ final class LangSmithTracer
         array $inputs = [],
         array $metadata = [],
         ?string $parentRunId = null,
+        array $tags = [],
     ): string {
         if (!$this->config->isLangSmithEnabled()) {
             return '';
@@ -59,6 +61,10 @@ final class LangSmithTracer
             'extra' => ['metadata' => $metadata],
             'start_time' => $now,
         ];
+
+        if ($tags !== []) {
+            $payload['tags'] = $tags;
+        }
 
         if ($parentRunId !== null) {
             $payload['parent_run_id'] = $parentRunId;
@@ -80,6 +86,10 @@ final class LangSmithTracer
     /**
      * End a previously started run by patching it with outputs and timing.
      *
+     * First Token (time-to-first-token) is not reported because the Anthropic
+     * API call uses a synchronous (non-streaming) request. Streaming would be
+     * required to capture the first chunk timestamp.
+     *
      * @param array<string, mixed>      $outputs       Non-PHI output data for the run
      * @param array<string, mixed>|null $usageMetadata Token usage data (e.g., input_tokens, output_tokens, total_tokens)
      */
@@ -98,7 +108,7 @@ final class LangSmithTracer
         ];
 
         if ($usageMetadata !== null) {
-            $payload['extra'] = ['usage_metadata' => $usageMetadata];
+            $payload['usage_metadata'] = $usageMetadata;
         }
 
         try {
