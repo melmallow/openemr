@@ -261,6 +261,24 @@ final class LangSmithTracerTest extends TestCase
         $this->assertArrayNotHasKey('tags', $payload);
     }
 
+    public function testStartRunIncludesLsModelNameInMetadata(): void
+    {
+        $tracer = $this->createTracer();
+
+        $tracer->startRun(
+            'llm_inference',
+            RunType::Llm,
+            ['model' => 'claude-sonnet-4-20250514'],
+            ['ls_model_name' => 'claude-sonnet-4-20250514', 'ls_provider' => 'anthropic'],
+        );
+
+        $payload = $this->lastPayload();
+        $extra = $payload['extra'] ?? [];
+        $metadata = $extra['metadata'] ?? [];
+        $this->assertSame('claude-sonnet-4-20250514', $metadata['ls_model_name']);
+        $this->assertSame('anthropic', $metadata['ls_provider']);
+    }
+
     public function testLegacyTraceStillWorks(): void
     {
         $tracer = $this->createTracer();
