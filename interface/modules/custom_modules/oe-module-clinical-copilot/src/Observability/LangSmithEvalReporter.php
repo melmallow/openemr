@@ -26,11 +26,33 @@ final class LangSmithEvalReporter
      */
     private array $categoryResults = [];
 
+    /**
+     * Maps case IDs to LangSmith dataset example IDs for experiment linking.
+     *
+     * @var array<string, string>
+     */
+    private array $exampleIdMap = [];
+
     public function __construct(
         private readonly LangSmithTracer $tracer,
         ?string $experimentName = null,
     ) {
         $this->experimentName = $experimentName ?? ('eval-run-' . date('Y-m-d'));
+    }
+
+    /**
+     * Set the mapping of case IDs to LangSmith dataset example IDs.
+     *
+     * When set, each eval run will include `reference_example_id` linking it
+     * to the dataset example, and use the experiment name as `session_name`.
+     * This causes LangSmith to group runs into a Datasets & Experiments view
+     * instead of showing them as standalone traces.
+     *
+     * @param array<string, string> $map case_id => example_id
+     */
+    public function setExampleIdMap(array $map): void
+    {
+        $this->exampleIdMap = $map;
     }
 
     /**
@@ -46,6 +68,9 @@ final class LangSmithEvalReporter
         ?string $failureReason,
     ): void {
         try {
+            $referenceExampleId = $this->exampleIdMap[$caseId] ?? null;
+            $sessionName = $referenceExampleId !== null ? $this->experimentName : null;
+
             $runId = $this->tracer->startRun(
                 'eval:' . $caseId,
                 RunType::Chain,
@@ -57,6 +82,8 @@ final class LangSmithEvalReporter
                 ['experiment' => $this->experimentName],
                 null,
                 ['eval', 'category:' . $category],
+                $referenceExampleId,
+                $sessionName,
             );
 
             if ($runId === '') {

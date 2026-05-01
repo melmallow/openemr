@@ -73,6 +73,52 @@ final class LangSmithDatasetUploader
         ];
     }
 
+    /**
+     * Fetch a mapping of case_id → example_id from the LangSmith dataset.
+     *
+     * Returns an empty array if the dataset does not exist or has no examples.
+     *
+     * @return array<string, string>
+     */
+    public function fetchExampleIdMap(): array
+    {
+        $client = $this->http ?? new Client(['timeout' => 10.0]);
+
+        $datasetId = $this->findDataset($client);
+        if ($datasetId === null) {
+            return [];
+        }
+
+        try {
+            $response = $client->get(self::API_BASE . '/examples', [
+                'headers' => $this->getHeaders(),
+                'query' => ['dataset_id' => $datasetId],
+            ]);
+        } catch (\Throwable) {
+            return [];
+        }
+
+        $decoded = json_decode((string) $response->getBody(), true);
+        if (!is_array($decoded)) {
+            return [];
+        }
+
+        $map = [];
+        foreach ($decoded as $example) {
+            if (!is_array($example)) {
+                continue;
+            }
+            $id = $example['id'] ?? null;
+            $inputs = $example['inputs'] ?? [];
+            $caseId = is_array($inputs) ? ($inputs['case_id'] ?? null) : null;
+            if (is_string($id) && is_string($caseId) && $caseId !== '') {
+                $map[$caseId] = $id;
+            }
+        }
+
+        return $map;
+    }
+
     private function findDataset(Client $client): ?string
     {
         $response = $client->get(self::API_BASE . '/datasets', [
