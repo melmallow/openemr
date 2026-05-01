@@ -48,7 +48,7 @@ final class LangSmithTracer
 
         $client = $this->getClient();
         $runId = bin2hex(random_bytes(16));
-        $now = gmdate('c');
+        $now = self::nowWithMicroseconds();
 
         $payload = [
             'id' => $runId,
@@ -90,7 +90,7 @@ final class LangSmithTracer
         }
 
         $client = $this->getClient();
-        $now = gmdate('c');
+        $now = self::nowWithMicroseconds();
 
         $payload = [
             'outputs' => $outputs,
@@ -164,7 +164,7 @@ final class LangSmithTracer
 
         $client = $this->getClient();
         $runId = bin2hex(random_bytes(16));
-        $now = gmdate('c');
+        $now = self::nowWithMicroseconds();
 
         try {
             $client->post(self::API_BASE . '/runs', [
@@ -183,6 +183,18 @@ final class LangSmithTracer
         } catch (\Throwable) {
             // Intentionally silent: telemetry must not break clinical flow.
         }
+    }
+
+    /**
+     * ISO 8601 timestamp with microsecond precision for accurate span duration.
+     */
+    private static function nowWithMicroseconds(): string
+    {
+        $now = \DateTimeImmutable::createFromFormat('U.u', sprintf('%.6F', microtime(true)));
+        if ($now === false) {
+            return gmdate('c');
+        }
+        return $now->setTimezone(new \DateTimeZone('UTC'))->format('Y-m-d\TH:i:s.u\Z');
     }
 
     private function getClient(): Client
