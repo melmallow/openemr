@@ -18,37 +18,56 @@ use PHPUnit\Framework\TestCase;
 
 final class LangSmithTracerTest extends TestCase
 {
-    /**
-     * @return array{LangSmithTracer, array<int, array<string, mixed>>, MockHandler}
-     */
-    private function createTracer(bool $enabled = true): array
+    /** @var array<int, array<string, mixed>> */
+    private array $history;
+    private MockHandler $mockHandler;
+
+    protected function setUp(): void
     {
-        $mock = new MockHandler([
-            new Response(200),
-            new Response(200),
-            new Response(200),
-            new Response(200),
-            new Response(200),
-        ]);
-        $container = [];
-        $history = Middleware::history($container);
-        $handlerStack = HandlerStack::create($mock);
-        $handlerStack->push($history);
+        putenv('COPILOT_LANGSMITH_API_KEY=test-api-key');
+        putenv('COPILOT_LANGSMITH_PROJECT=test-project');
+        $this->history = [];
+        $this->mockHandler = new MockHandler();
+    }
+
+    protected function tearDown(): void
+    {
+        putenv('COPILOT_LANGSMITH_API_KEY');
+        putenv('COPILOT_LANGSMITH_PROJECT');
+    }
+
+    private function createTracer(bool $enabled = true): LangSmithTracer
+    {
+        if (!$enabled) {
+            putenv('COPILOT_LANGSMITH_API_KEY=');
+        }
+
+        for ($i = 0; $i < 5; $i++) {
+            $this->mockHandler->append(new Response(200));
+        }
+
+        $handlerStack = HandlerStack::create($this->mockHandler);
+        $handlerStack->push(Middleware::history($this->history));
         $client = new Client(['handler' => $handlerStack]);
 
-        $config = $this->createMock(CopilotConfig::class);
-        $config->method('isLangSmithEnabled')->willReturn($enabled);
-        $config->method('getLangSmithApiKey')->willReturn('test-api-key');
-        $config->method('getLangSmithProject')->willReturn('test-project');
+        return new LangSmithTracer(new CopilotConfig(), $client);
+    }
 
-        $tracer = new LangSmithTracer($config, $client);
-
-        return [$tracer, &$container, $mock];
+    /**
+     * @return array<string, mixed>
+     */
+    private function lastPayload(int $index = 0): array
+    {
+        $entry = $this->history[$index] ?? null;
+        $this->assertNotNull($entry, "No HTTP request captured at index {$index}");
+        /** @var array<string, mixed> $decoded */
+        $decoded = json_decode((string) $entry['request']->getBody(), true);
+        return $decoded;
     }
 
     public function testStartRunCreatesRunViaPost(): void
     {
-        [$tracer, $container] = $this->createTracer();
+        $tracer = $this->createTracer();
 
         $runId = $tracer->startRun(
             'pre-visit-briefing',
@@ -58,13 +77,13 @@ final class LangSmithTracerTest extends TestCase
         );
 
         $this->assertNotSame('', $runId);
-        $this->assertCount(1, $container);
+        $this->assertCount(1, $this->history);
 
-        $request = $container[0]['request'];
+        $request = $this->history[0]['request'];
         $this->assertSame('POST', $request->getMethod());
         $this->assertStringEndsWith('/runs', (string) $request->getUri());
 
-        $payload = json_decode((string) $request->getBody(), true);
+        $payload = $this->lastPayload();
         $this->assertSame('pre-visit-briefing', $payload['name']);
         $this->assertSame('chain', $payload['run_type']);
         $this->assertSame('test-project', $payload['session_name']);
@@ -76,7 +95,7 @@ final class LangSmithTracerTest extends TestCase
 
     public function testStartRunWithParentIncludesParentRunId(): void
     {
-        [$tracer, $container] = $this->createTracer();
+        $tracer = $this->createTracer();
 
         $tracer->startRun(
             'tool-call',
@@ -86,70 +105,72 @@ final class LangSmithTracerTest extends TestCase
             'parent-run-id-abc',
         );
 
-        $payload = json_decode((string) $container[0]['request']->getBody(), true);
+        $payload = $this->lastPayload();
         $this->assertSame('parent-run-id-abc', $payload['parent_run_id']);
     }
 
     public function testStartRunReturnsEmptyStringWhenDisabled(): void
     {
-        [$tracer, $container] = $this->createTracer(enabled: false);
+        $tracer = $this->createTracer(enabled: false);
 
         $runId = $tracer->startRun('test', RunType::Chain);
 
         $this->assertSame('', $runId);
-        $this->assertCount(0, $container);
+        $this->assertCount(0, $this->history);
     }
 
     public function testEndRunPatchesRunWithOutputs(): void
     {
-        [$tracer, $container] = $this->createTracer();
+        $tracer = $this->createTracer();
 
         $tracer->endRun('run-123', ['result' => 'success']);
 
-        $this->assertCount(1, $container);
+        $this->assertCount(1, $this->history);
 
-        $request = $container[0]['request'];
+        $request = $this->history[0]['request'];
         $this->assertSame('PATCH', $request->getMethod());
         $this->assertStringEndsWith('/runs/run-123', (string) $request->getUri());
 
-        $payload = json_decode((string) $request->getBody(), true);
+        $payload = $this->lastPayload();
         $this->assertSame(['result' => 'success'], $payload['outputs']);
         $this->assertArrayHasKey('end_time', $payload);
     }
 
     public function testEndRunWithUsageMetadata(): void
     {
-        [$tracer, $container] = $this->createTracer();
+        $tracer = $this->createTracer();
 
         $usage = ['input_tokens' => 100, 'output_tokens' => 50, 'total_tokens' => 150];
         $tracer->endRun('run-456', ['answer' => 'done'], $usage);
 
-        $payload = json_decode((string) $container[0]['request']->getBody(), true);
-        $this->assertSame($usage, $payload['extra']['usage_metadata']);
+        $payload = $this->lastPayload();
+        // After the fix, usage_metadata should be at the top level
+        $this->assertArrayHasKey('usage_metadata', $payload);
+        $this->assertSame($usage, $payload['usage_metadata']);
     }
 
     public function testEndRunSkipsWhenRunIdEmpty(): void
     {
-        [$tracer, $container] = $this->createTracer();
+        $tracer = $this->createTracer();
 
         $tracer->endRun('', ['result' => 'should not send']);
 
-        $this->assertCount(0, $container);
+        $this->assertCount(0, $this->history);
     }
 
     public function testCreateFeedbackPostsToFeedbackEndpoint(): void
     {
-        [$tracer, $container] = $this->createTracer();
+        $tracer = $this->createTracer();
 
         $tracer->createFeedback('run-789', 'verification_passed', 0.95, 'All claims verified');
 
-        $this->assertCount(1, $container);
+        $this->assertCount(1, $this->history);
 
-        $request = $container[0]['request'];
+        $request = $this->history[0]['request'];
         $this->assertSame('POST', $request->getMethod());
         $this->assertStringEndsWith('/feedback', (string) $request->getUri());
 
-        $payload = json_decode((string) $request->getBody(), true);
+        $payload = $this->lastPayload();
         $this->assertSame('run-789', $payload['run_id']);
         $this->assertSame('verification_passed', $payload['key']);
         $this->assertSame(0.95, $payload['score']);
@@ -158,42 +179,101 @@ final class LangSmithTracerTest extends TestCase
 
     public function testCreateFeedbackSkipsWhenRunIdEmpty(): void
     {
-        [$tracer, $container] = $this->createTracer();
+        $tracer = $this->createTracer();
 
         $tracer->createFeedback('', 'test_key', 1.0);
 
-        $this->assertCount(0, $container);
+        $this->assertCount(0, $this->history);
     }
 
     public function testSilentFailureOnHttpError(): void
     {
-        [$tracer, , $mock] = $this->createTracer();
-
-        $mock->reset();
-        $mock->append(new ConnectException(
+        $this->mockHandler->reset();
+        $this->mockHandler->append(new ConnectException(
             'Connection refused',
             new Request('POST', '/runs'),
         ));
 
+        $handlerStack = HandlerStack::create($this->mockHandler);
+        $handlerStack->push(Middleware::history($this->history));
+        $client = new Client(['handler' => $handlerStack]);
+        $tracer = new LangSmithTracer(new CopilotConfig(), $client);
+
         $runId = $tracer->startRun('failing-run', RunType::Llm);
 
-        // When the HTTP call fails, empty string is returned so downstream calls are skipped
         $this->assertSame('', $runId);
+    }
+
+    public function testEndRunPlacesUsageMetadataAtTopLevel(): void
+    {
+        $tracer = $this->createTracer();
+
+        $usage = ['input_tokens' => 200, 'output_tokens' => 80, 'total_tokens' => 280];
+        $tracer->endRun('run-usage-top', ['answer' => 'done'], $usage);
+
+        $payload = $this->lastPayload();
+
+        // usage_metadata must be a top-level key so LangSmith populates Tokens/Cost columns
+        $this->assertArrayHasKey('usage_metadata', $payload);
+        $this->assertSame($usage, $payload['usage_metadata']);
+
+        // It must NOT live under extra (the old broken location)
+        $extra = $payload['extra'] ?? [];
+        $this->assertArrayNotHasKey('usage_metadata', $extra);
+    }
+
+    public function testEndRunWithoutUsageMetadataOmitsKey(): void
+    {
+        $tracer = $this->createTracer();
+
+        $tracer->endRun('run-no-usage', ['answer' => 'done']);
+
+        $payload = $this->lastPayload();
+        $this->assertArrayNotHasKey('usage_metadata', $payload);
+    }
+
+    public function testStartRunIncludesTagsWhenProvided(): void
+    {
+        $tracer = $this->createTracer();
+
+        $tags = ['use_case:medications', 'env:development'];
+        $tracer->startRun(
+            'copilot_request',
+            RunType::Chain,
+            ['message_length' => 42],
+            ['source' => 'test'],
+            null,
+            $tags,
+        );
+
+        $payload = $this->lastPayload();
+        $this->assertArrayHasKey('tags', $payload);
+        $this->assertSame($tags, $payload['tags']);
+    }
+
+    public function testStartRunOmitsTagsWhenEmpty(): void
+    {
+        $tracer = $this->createTracer();
+
+        $tracer->startRun('copilot_request', RunType::Chain);
+
+        $payload = $this->lastPayload();
+        $this->assertArrayNotHasKey('tags', $payload);
     }
 
     public function testLegacyTraceStillWorks(): void
     {
-        [$tracer, $container] = $this->createTracer();
+        $tracer = $this->createTracer();
 
         $tracer->trace('legacy-event', ['key' => 'value']);
 
-        $this->assertCount(1, $container);
+        $this->assertCount(1, $this->history);
 
-        $request = $container[0]['request'];
+        $request = $this->history[0]['request'];
         $this->assertSame('POST', $request->getMethod());
         $this->assertStringEndsWith('/runs', (string) $request->getUri());
 
-        $payload = json_decode((string) $request->getBody(), true);
+        $payload = $this->lastPayload();
         $this->assertSame('legacy-event', $payload['name']);
         $this->assertSame('chain', $payload['run_type']);
         $this->assertSame('test-project', $payload['session_name']);
