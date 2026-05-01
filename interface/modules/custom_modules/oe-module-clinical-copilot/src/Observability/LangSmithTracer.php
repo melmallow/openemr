@@ -30,9 +30,11 @@ final class LangSmithTracer
     /**
      * Start a new LangSmith run (span), optionally nested under a parent run.
      *
-     * @param array<string, mixed> $inputs   Non-PHI input data for the run
-     * @param array<string, mixed> $metadata Non-PHI metadata (e.g., hashed user ID, request type)
-     * @param list<string>         $tags     LangSmith tags for filtering (e.g., ["use_case:medications", "env:production"])
+     * @param array<string, mixed> $inputs             Non-PHI input data for the run
+     * @param array<string, mixed> $metadata           Non-PHI metadata (e.g., hashed user ID, request type)
+     * @param list<string>         $tags               LangSmith tags for filtering (e.g., ["use_case:medications", "env:production"])
+     * @param string|null          $referenceExampleId Links run to a dataset Example for Experiments grouping
+     * @param string|null          $sessionName        Overrides the default project as session_name (used for experiment grouping)
      *
      * @return string The generated run ID, or empty string if LangSmith is disabled
      */
@@ -43,6 +45,8 @@ final class LangSmithTracer
         array $metadata = [],
         ?string $parentRunId = null,
         array $tags = [],
+        ?string $referenceExampleId = null,
+        ?string $sessionName = null,
     ): string {
         if (!$this->config->isLangSmithEnabled()) {
             return '';
@@ -56,7 +60,7 @@ final class LangSmithTracer
             'id' => $runId,
             'name' => $name,
             'run_type' => $runType->value,
-            'session_name' => $this->config->getLangSmithProject(),
+            'session_name' => $sessionName ?? $this->config->getLangSmithProject(),
             'inputs' => $inputs !== [] ? $inputs : ['source' => 'openemr_clinical_copilot'],
             'extra' => ['metadata' => $metadata],
             'start_time' => $now,
@@ -68,6 +72,10 @@ final class LangSmithTracer
 
         if ($parentRunId !== null) {
             $payload['parent_run_id'] = $parentRunId;
+        }
+
+        if ($referenceExampleId !== null) {
+            $payload['reference_example_id'] = $referenceExampleId;
         }
 
         try {

@@ -129,6 +129,53 @@ final class LangSmithDatasetUploaderTest extends TestCase
         $this->assertArrayHasKey('category', $exPayload['metadata']);
     }
 
+    public function testFetchExamplesReturnsMapping(): void
+    {
+        // GET /datasets returns existing dataset
+        $this->mockHandler->append(
+            new Response(200, [], (string) json_encode([['id' => 'ds-789', 'name' => 'clinical-copilot-evals']])),
+        );
+        // GET /examples returns examples with inputs containing case_id
+        $this->mockHandler->append(
+            new Response(200, [], (string) json_encode([
+                ['id' => 'ex-aaa', 'inputs' => ['case_id' => 'briefing-001', 'query' => 'test']],
+                ['id' => 'ex-bbb', 'inputs' => ['case_id' => 'medrec-001', 'query' => 'test']],
+                ['id' => 'ex-ccc', 'inputs' => ['case_id' => 'labs-001', 'query' => 'test']],
+            ])),
+        );
+
+        $client = $this->createClient();
+        $uploader = new LangSmithDatasetUploader('test-api-key', $client);
+
+        $map = $uploader->fetchExampleIdMap();
+
+        $this->assertSame('ex-aaa', $map['briefing-001']);
+        $this->assertSame('ex-bbb', $map['medrec-001']);
+        $this->assertSame('ex-ccc', $map['labs-001']);
+        $this->assertCount(3, $map);
+
+        // Verify the examples endpoint was called with the dataset ID
+        $examplesRequest = $this->history[1]['request'];
+        $this->assertSame('GET', $examplesRequest->getMethod());
+        $this->assertStringContainsString('/examples', (string) $examplesRequest->getUri());
+        $this->assertStringContainsString('dataset_id=ds-789', (string) $examplesRequest->getUri());
+    }
+
+    public function testFetchExamplesReturnsEmptyWhenNoDataset(): void
+    {
+        // GET /datasets returns empty list
+        $this->mockHandler->append(
+            new Response(200, [], (string) json_encode([])),
+        );
+
+        $client = $this->createClient();
+        $uploader = new LangSmithDatasetUploader('test-api-key', $client);
+
+        $map = $uploader->fetchExampleIdMap();
+
+        $this->assertSame([], $map);
+    }
+
     private function createClient(): Client
     {
         $handlerStack = HandlerStack::create($this->mockHandler);

@@ -279,6 +279,63 @@ final class LangSmithTracerTest extends TestCase
         $this->assertSame('anthropic', $metadata['ls_provider']);
     }
 
+    public function testStartRunIncludesReferenceExampleIdWhenProvided(): void
+    {
+        $tracer = $this->createTracer();
+
+        $tracer->startRun(
+            'eval:briefing-001',
+            RunType::Chain,
+            ['query' => 'test'],
+            [],
+            null,
+            [],
+            'example-uuid-123',
+        );
+
+        $payload = $this->lastPayload();
+        $this->assertSame('example-uuid-123', $payload['reference_example_id']);
+    }
+
+    public function testStartRunOmitsReferenceExampleIdWhenNull(): void
+    {
+        $tracer = $this->createTracer();
+
+        $tracer->startRun('normal-run', RunType::Chain);
+
+        $payload = $this->lastPayload();
+        $this->assertArrayNotHasKey('reference_example_id', $payload);
+    }
+
+    public function testStartRunUsesSessionNameOverrideWhenProvided(): void
+    {
+        $tracer = $this->createTracer();
+
+        $tracer->startRun(
+            'eval:case-1',
+            RunType::Chain,
+            [],
+            [],
+            null,
+            [],
+            null,
+            'eval-run-2026-04-30',
+        );
+
+        $payload = $this->lastPayload();
+        $this->assertSame('eval-run-2026-04-30', $payload['session_name']);
+    }
+
+    public function testStartRunUsesDefaultSessionNameWhenOverrideNull(): void
+    {
+        $tracer = $this->createTracer();
+
+        $tracer->startRun('normal-run', RunType::Chain);
+
+        $payload = $this->lastPayload();
+        $this->assertSame('test-project', $payload['session_name']);
+    }
+
     public function testLegacyTraceStillWorks(): void
     {
         $tracer = $this->createTracer();
