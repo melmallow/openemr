@@ -105,6 +105,34 @@ final class VerificationServiceTest extends TestCase
         $this->assertStringContainsString('[UNVERIFIED:', $result['content']);
     }
 
+    public function testLlmMedicationListWithHyphenSeparatorsVerifiesAsPassed(): void
+    {
+        $service = new VerificationService();
+        $result = $service->verify([
+            'content' => "The patient is currently on the following active medications:\n\n"
+                . "**Prescribed Medications:**\n"
+                . "- Warfarin 5mg tablet - 5 mg, Oral (started 2022-05-01)\n"
+                . "- Metformin 1000mg tablet - 1000 mg, Oral (started 2018-05-01)\n"
+                . "\n**Additional Active Medication List Entries:**\n"
+                . "- Warfarin 5mg (noted for anticoagulation for A-fib)\n"
+                . "- Metformin 1000mg (noted for T2DM management)",
+            'tool_calls' => [
+                ['id' => 'tc_1', 'name' => 'get_active_medications'],
+            ],
+            'tool_results' => [
+                'get_active_medications' => [
+                    'entries' => [
+                        ['drug' => 'Warfarin 5mg tablet', 'dosage' => '5 mg', 'route' => 'Oral', 'begdate' => '2022-05-01'],
+                        ['drug' => 'Metformin 1000mg tablet', 'dosage' => '1000 mg', 'route' => 'Oral', 'begdate' => '2018-05-01'],
+                    ],
+                ],
+            ],
+        ]);
+
+        $this->assertSame('passed', $result['status'], 'LLM medication list with hyphen separators should verify as passed');
+        $this->assertSame(0, $result['claims_flagged']);
+    }
+
     public function testVerificationStructureKeys(): void
     {
         $service = new VerificationService();

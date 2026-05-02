@@ -213,10 +213,16 @@ final class SourceAttributionChecker
         // Bullet-point items (diagnosis/condition lines): "- Text" or "* Text"
         if (preg_match_all('/^[\x{2022}\-\*]\s+(.{4,})$/mu', $content, $bullets)) {
             foreach ($bullets[1] as $item) {
-                // Take the first significant phrase (before dash/colon separators)
-                $phrase = preg_split('/\s+[\x{2014}\x{2013}\x{2015}:]\s+/u', $item);
+                // Take the first significant phrase (before dash/hyphen/colon separators)
+                $phrase = preg_split('/\s+[\x{2014}\x{2013}\x{2015}\-:]\s+/u', $item);
                 if (is_array($phrase) && $phrase !== []) {
-                    $claims[] = trim($phrase[0]);
+                    $extracted = trim($phrase[0]);
+                    // Strip parenthetical LLM-generated notes that won't appear in tool data
+                    $stripped = preg_replace('/\s*\([^)]*\)\s*$/', '', $extracted);
+                    $extracted = is_string($stripped) ? trim($stripped) : $extracted;
+                    if ($extracted !== '') {
+                        $claims[] = $extracted;
+                    }
                 }
             }
         }
