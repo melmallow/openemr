@@ -5,8 +5,11 @@ declare(strict_types=1);
 namespace OpenEMR\Modules\ClinicalCopilot\Service;
 
 use OpenEMR\Modules\ClinicalCopilot\Briefing\BriefingEnricher;
+use OpenEMR\Modules\ClinicalCopilot\Config\CopilotConfig;
+use OpenEMR\Modules\ClinicalCopilot\Observability\LangFuseTracer;
 use OpenEMR\Modules\ClinicalCopilot\Observability\LangSmithTracer;
 use OpenEMR\Modules\ClinicalCopilot\Observability\RunType;
+use OpenEMR\Modules\ClinicalCopilot\Observability\TracerInterface;
 
 /**
  * Formats clinical tool results into human-readable text for the copilot response.
@@ -17,9 +20,25 @@ use OpenEMR\Modules\ClinicalCopilot\Observability\RunType;
  */
 final class ResponseFormatter
 {
-    public function __construct(
-        private readonly LangSmithTracer $tracer = new LangSmithTracer(),
-    ) {
+    private readonly TracerInterface $tracer;
+
+    /**
+     * @param TracerInterface|null $tracer Inject a specific tracer, or null to auto-select
+     *                                     based on config (LangFuse preferred, LangSmith fallback).
+     */
+    public function __construct(?TracerInterface $tracer = null)
+    {
+        $this->tracer = $tracer ?? $this->createDefaultTracer();
+    }
+
+    private function createDefaultTracer(): TracerInterface
+    {
+        $config = new CopilotConfig();
+        if ($config->isLangFuseEnabled()) {
+            return new LangFuseTracer($config);
+        }
+
+        return new LangSmithTracer($config);
     }
 
     /**

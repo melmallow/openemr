@@ -5,25 +5,48 @@ declare(strict_types=1);
 namespace OpenEMR\Modules\ClinicalCopilot\Service;
 
 use OpenEMR\Modules\ClinicalCopilot\Config\CopilotConfig;
+use OpenEMR\Modules\ClinicalCopilot\Observability\LangFuseTracer;
 use OpenEMR\Modules\ClinicalCopilot\Observability\LangSmithTracer;
 use OpenEMR\Modules\ClinicalCopilot\Observability\RunType;
+use OpenEMR\Modules\ClinicalCopilot\Observability\TracerInterface;
 use OpenEMR\Modules\ClinicalCopilot\Observability\UseCaseClassifier;
 use Psr\Log\LoggerInterface;
 use Psr\Log\NullLogger;
 
 final class CopilotOrchestrator
 {
+    private readonly TracerInterface $tracer;
+
+    /**
+     * @param TracerInterface|null $tracer Inject a specific tracer, or null to auto-select
+     *                                     based on config (LangFuse preferred, LangSmith fallback).
+     */
     public function __construct(
         private readonly ToolExecutor $toolExecutor = new ToolExecutor(),
         private readonly VerificationService $verificationService = new VerificationService(),
         private readonly CopilotConfig $config = new CopilotConfig(),
-        private readonly LangSmithTracer $tracer = new LangSmithTracer(),
+        ?TracerInterface $tracer = null,
         private readonly AnthropicClient $anthropicClient = new AnthropicClient(),
         private readonly RefusalClassifier $refusalClassifier = new RefusalClassifier(),
         private readonly ToolSpecRegistry $toolSpecRegistry = new ToolSpecRegistry(),
         private readonly ResponseFormatter $responseFormatter = new ResponseFormatter(),
         private readonly LoggerInterface $logger = new NullLogger(),
     ) {
+        // Auto-select: LangFuse preferred (self-hostable → better for HIPAA-adjacent data),
+        // LangSmith as fallback, or a no-op LangSmithTracer when neither is configured.
+        $this->tracer = $tracer ?? $this->createDefaultTracer();
+    }
+
+    /**
+     * Pick the appropriate tracing backend from environment config.
+     */
+    private function createDefaultTracer(): TracerInterface
+    {
+        if ($this->config->isLangFuseEnabled()) {
+            return new LangFuseTracer($this->config);
+        }
+
+        return new LangSmithTracer($this->config);
     }
 
     /**

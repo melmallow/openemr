@@ -13,7 +13,7 @@ declare(strict_types=1);
 
 namespace OpenEMR\Modules\ClinicalCopilot\Tests\Eval;
 
-use OpenEMR\Modules\ClinicalCopilot\Observability\LangSmithEvalReporter;
+use OpenEMR\Modules\ClinicalCopilot\Observability\EvalReporterInterface;
 use OpenEMR\Modules\ClinicalCopilot\Service\VerificationService;
 
 final class EvalRunner
@@ -33,11 +33,14 @@ final class EvalRunner
     }
 
     /**
-     * Run all eval cases and report results to LangSmith via the given reporter.
+     * Run all eval cases and report results via the given reporter.
+     *
+     * Accepts any EvalReporterInterface implementation (LangSmith, LangFuse, etc.)
+     * so the eval harness is backend-agnostic.
      *
      * @return array{runner: string, filter: string, all_pass: bool, results: list<array<string, mixed>>}
      */
-    public static function runWithReporter(LangSmithEvalReporter $reporter): array
+    public static function runWithReporter(EvalReporterInterface $reporter): array
     {
         self::registerModuleAutoloader();
 
@@ -56,7 +59,7 @@ final class EvalRunner
      *
      * @return array{runner: string, filter: string, all_pass: bool, results: list<array<string, mixed>>}
      */
-    private static function execute(string $filter, ?LangSmithEvalReporter $reporter = null): array
+    private static function execute(string $filter, ?EvalReporterInterface $reporter = null): array
     {
         $dir = __DIR__ . '/datasets';
         $files = glob($dir . '/*.json') ?: [];

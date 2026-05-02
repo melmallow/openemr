@@ -17,7 +17,7 @@ use OpenEMR\Modules\ClinicalCopilot\Config\CopilotConfig;
  * @link      https://www.open-emr.org
  * @license   https://github.com/openemr/openemr/blob/master/LICENSE GNU General Public License 3
  */
-final class LangSmithTracer
+final class LangSmithTracer implements TracerInterface
 {
     private const string API_BASE = 'https://api.smith.langchain.com';
 

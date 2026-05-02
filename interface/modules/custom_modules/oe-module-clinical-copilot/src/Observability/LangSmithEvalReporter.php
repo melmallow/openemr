@@ -15,7 +15,7 @@ namespace OpenEMR\Modules\ClinicalCopilot\Observability;
  * @link      https://www.open-emr.org
  * @license   https://github.com/openemr/openemr/blob/master/LICENSE GNU General Public License 3
  */
-final class LangSmithEvalReporter
+final class LangSmithEvalReporter implements EvalReporterInterface
 {
     private readonly string $experimentName;
 
