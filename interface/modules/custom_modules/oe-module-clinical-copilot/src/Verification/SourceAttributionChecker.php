@@ -253,11 +253,10 @@ final class SourceAttributionChecker
             $haystackNorm = (string) preg_replace('/\s+/', ' ', $haystack);
 
             if (str_contains($haystackNorm, $needleNorm)) {
-                $snippet = $this->extractSnippet($haystack, $needleNorm);
                 return [
                     'tool_call_id' => $entry['tool_call_id'],
                     'tool_name' => $entry['tool_name'],
-                    'snippet' => $snippet,
+                    'snippet' => $this->buildReadableSnippet($entry['data']),
                 ];
             }
         }
@@ -329,6 +328,57 @@ final class SourceAttributionChecker
     }
 
     /**
+     * Build a human-readable snippet from structured tool data.
+     *
+     * @param array<string, mixed> $data
+     */
+    private function buildReadableSnippet(array $data): string
+    {
+        $entries = $data['entries'] ?? $data;
+        if (!is_array($entries)) {
+            return '';
+        }
+
+        // If the data has an 'entries' key, format each entry
+        if (isset($data['entries']) && is_array($data['entries'])) {
+            $entries = $data['entries'];
+        } else {
+            $entries = [$data];
+        }
+
+        $lines = [];
+        $skipKeys = ['id', 'uuid', 'pid', 'pubpid', 'user', 'groupname', 'authorized', 'activity', 'modifydate', 'table'];
+        foreach (array_slice($entries, 0, 5) as $entry) {
+            if (!is_array($entry)) {
+                continue;
+            }
+            $parts = [];
+            foreach ($entry as $key => $value) {
+                if (!is_string($key) || in_array($key, $skipKeys, true)) {
+                    continue;
+                }
+                if ($value === null || $value === '' || $value === '0000-00-00' || $value === '0000-00-00 00:00:00') {
+                    continue;
+                }
+                if (is_array($value) || is_object($value)) {
+                    continue;
+                }
+                $label = ucwords(str_replace('_', ' ', $key));
+                $parts[] = $label . ': ' . $value;
+            }
+            if ($parts !== []) {
+                $lines[] = implode(', ', $parts);
+            }
+        }
+
+        if (count($entries) > 5) {
+            $lines[] = '... and ' . (count($entries) - 5) . ' more entries';
+        }
+
+        return implode("\n", $lines);
+    }
+
+    /**
      * Build citations from the tool index when no specific claim-level citations exist.
      *
      * @param list<array{tool_call_id: string, tool_name: string, serialized: string, data: array<string, mixed>}> $toolIndex
@@ -341,7 +391,7 @@ final class SourceAttributionChecker
             $citations[] = [
                 'id' => $entry['tool_call_id'],
                 'tool' => $entry['tool_name'],
-                'snippet' => mb_substr($entry['serialized'], 0, 200),
+                'snippet' => $this->buildReadableSnippet($entry['data']),
             ];
         }
         return $citations;
