@@ -213,7 +213,26 @@
     function formatEntry(entry) {
         if (typeof entry !== 'object' || entry === null) { return String(entry); }
         var parts = [];
-        var skipKeys = {'id':1, 'uuid':1, 'pid':1, 'pubpid':1, 'puuid':1, 'user':1, 'groupname':1, 'authorized':1, 'activity':1, 'modifydate':1, 'table':1, 'procedure_result_id':1, 'document_id':1, 'result_status':1, 'range_low':1, 'range_high':1, 'date_report':1, 'result_code':1, 'facility_id':1, 'external_id':1, 'coding':1, 'subtype':1, 'date_ordered':1, 'order_status':1, 'procedure_order_id':1, 'procedure_report_id':1, 'report_status':1};
+        var skipKeys = {
+            'id':1, 'uuid':1, 'pid':1, 'pubpid':1, 'puuid':1, 'user':1, 'groupname':1,
+            'authorized':1, 'activity':1, 'modifydate':1, 'table':1, 'facility_id':1, 'external_id':1,
+            'procedure_result_id':1, 'document_id':1, 'result_status':1, 'range_low':1, 'range_high':1,
+            'date_report':1, 'result_code':1, 'coding':1, 'subtype':1, 'date_ordered':1, 'order_status':1,
+            'procedure_order_id':1, 'procedure_report_id':1, 'report_status':1,
+            'type':1, 'occurrence':1, 'classification':1, 'class':1, 'reinjury_id':1, 'erx_source':1,
+            'uploaded':1, 'patient_id':1, 'referredby':1, 'extrainfo':1, 'reaction':1, 'verification':1,
+            'outcome':1, 'destination':1, 'returndate':1,
+            'ss':1, 'ad_reviewed':1, 'drivers_license':1, 'financial_review':1, 'billing_note':1,
+            'ref_providerID':1, 'providerID':1, 'pharmacy_id':1, 'hipaa_mail':1, 'hipaa_voice':1,
+            'hipaa_notice':1, 'hipaa_message':1, 'hipaa_allowsms':1, 'hipaa_allowemail':1,
+            'regdate':1, 'pricelevel':1, 'care_team_status':1, 'imm_reg_status':1,
+            'imm_reg_stat_effdate':1, 'publ_code_eff':1, 'protect_indicator':1, 'prot_indi_effdate':1,
+            'guardiansname':1, 'allow_imm_reg_use':1, 'allow_imm_info_share':1,
+            'allow_health_info_ex':1, 'allow_patient_portal':1, 'deceased_reason':1,
+            'soap_import_status':1, 'cmsportal_login':1, 'title':1, 'mname':1, 'abook_type':1,
+            'email_direct':1, 'dupscore':1, 'name_history':1, 'suffix':1, 'prefix':1,
+            'publicity_code':1, 'imm_reg_stat_effdate':1
+        };
         for (var key in entry) {
             if (!Object.prototype.hasOwnProperty.call(entry, key)) { continue; }
             if (skipKeys[key]) { continue; }
@@ -362,12 +381,6 @@
                 var label = document.createElement('div');
                 label.className = 'copilot-content-label';
                 label.textContent = labelText;
-
-                // Add citation marker after section header
-                var citation = findCitationForSection(labelText, citations);
-                if (citation) {
-                    label.appendChild(createCitationMarker(citation));
-                }
 
                 div.appendChild(label);
                 if (headerRemainder !== '') {

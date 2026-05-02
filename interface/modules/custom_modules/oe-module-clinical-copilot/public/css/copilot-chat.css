@@ -261,10 +261,11 @@
 }
 .copilot-source-popup {
     position: absolute;
-    top: calc(100% + 4px);
-    left: 0;
-    min-width: 240px;
-    max-width: 360px;
+    bottom: calc(100% + 4px);
+    right: 0;
+    min-width: 200px;
+    max-width: calc(100vw - 2rem);
+    width: max-content;
     background: #fff;
     border: 1px solid #ccc;
     border-radius: 6px;

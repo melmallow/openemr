@@ -334,20 +334,45 @@ final class SourceAttributionChecker
      */
     private function buildReadableSnippet(array $data): string
     {
-        $entries = $data['entries'] ?? $data;
+        // Determine the list of entries to format
+        if (isset($data['entries']) && is_array($data['entries'])) {
+            $entries = $data['entries'];
+        } elseif (array_is_list($data)) {
+            // Already a list of records (e.g. demographics returns [0 => [...]])
+            $entries = $data;
+        } else {
+            // Single flat record
+            $entries = [$data];
+        }
+
         if (!is_array($entries)) {
             return '';
         }
 
-        // If the data has an 'entries' key, format each entry
-        if (isset($data['entries']) && is_array($data['entries'])) {
-            $entries = $data['entries'];
-        } else {
-            $entries = [$data];
-        }
-
         $lines = [];
-        $skipKeys = ['id', 'uuid', 'pid', 'pubpid', 'puuid', 'user', 'groupname', 'authorized', 'activity', 'modifydate', 'table', 'procedure_result_id', 'document_id', 'result_status', 'range_low', 'range_high', 'date_report', 'result_code', 'facility_id', 'external_id', 'coding', 'subtype', 'date_ordered', 'order_status', 'procedure_order_id', 'procedure_report_id', 'report_status'];
+        $skipKeys = [
+            // Universal internal fields
+            'id', 'uuid', 'pid', 'pubpid', 'puuid', 'user', 'groupname', 'authorized',
+            'activity', 'modifydate', 'table', 'facility_id', 'external_id',
+            // Lab/procedure fields
+            'procedure_result_id', 'document_id', 'result_status', 'range_low', 'range_high',
+            'date_report', 'result_code', 'coding', 'subtype', 'date_ordered', 'order_status',
+            'procedure_order_id', 'procedure_report_id', 'report_status',
+            // Problem list fields
+            'type', 'occurrence', 'classification', 'class', 'reinjury_id', 'erx_source',
+            'uploaded', 'patient_id', 'referredby', 'extrainfo', 'reaction', 'verification',
+            'outcome', 'destination', 'returndate',
+            // Demographics internal fields
+            'ss', 'ad_reviewed', 'drivers_license', 'financial_review', 'billing_note',
+            'ref_providerID', 'providerID', 'pharmacy_id', 'hipaa_mail', 'hipaa_voice',
+            'hipaa_notice', 'hipaa_message', 'hipaa_allowsms', 'hipaa_allowemail',
+            'regdate', 'pricelevel', 'care_team_status', 'imm_reg_status',
+            'imm_reg_stat_effdate', 'publicity_code', 'publ_code_eff', 'protect_indicator',
+            'prot_indi_effdate', 'guardiansname', 'allow_imm_reg_use', 'allow_imm_info_share',
+            'allow_health_info_ex', 'allow_patient_portal', 'deceased_reason',
+            'soap_import_status', 'cmsportal_login', 'title', 'mname', 'abook_type',
+            'email_direct', 'dupscore', 'name_history', 'suffix', 'prefix',
+        ];
         foreach (array_slice($entries, 0, 5) as $entry) {
             if (!is_array($entry)) {
                 continue;
