@@ -231,6 +231,7 @@
 }
 
 .copilot-sources {
+    position: relative;
     margin-top: 0.4rem;
     padding: 0.3rem 0.5rem;
     font-size: 0.72rem;
@@ -243,7 +244,7 @@
 }
 .copilot-source-wrapper {
     display: inline-block;
-    position: relative;
+    position: static;
 }
 .copilot-source-tag {
     display: inline-block;
@@ -261,11 +262,10 @@
 }
 .copilot-source-popup {
     position: absolute;
-    bottom: calc(100% + 4px);
-    right: 0;
-    min-width: 200px;
-    max-width: calc(100vw - 2rem);
-    width: max-content;
+    bottom: 100%;
+    left: 0.5rem;
+    right: 0.5rem;
+    margin-bottom: 4px;
     background: #fff;
     border: 1px solid #ccc;
     border-radius: 6px;
@@ -277,6 +277,8 @@
     word-break: break-word;
     box-shadow: 0 4px 12px rgba(0,0,0,0.15);
     z-index: 100;
+    max-height: 200px;
+    overflow-y: auto;
 }
 
 .copilot-message-footer {
