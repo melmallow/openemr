@@ -663,17 +663,7 @@
                 credentials: 'same-origin',
                 headers: { 'APICSRFTOKEN': apiCsrf }
             });
-            const responseText = await response.text();
-            var payload;
-            try {
-                payload = JSON.parse(responseText);
-            } catch (parseErr) {
-                setLoadingState(false);
-                console.error('[ClinicalCopilot] Briefing JSON parse failed. First 300 chars:', responseText.substring(0, 300));
-                renderError(0, { error: 'Invalid JSON from server. First 100 chars: ' + responseText.substring(0, 100) }, {}, true);
-                renderSuggestions();
-                return;
-            }
+            const payload = await response.json().catch(function () { return {}; });
             const raw = unwrapApiPayload(payload);
 
             if (!response.ok) {
@@ -743,17 +733,7 @@
                     conversationId: state.conversationId
                 })
             });
-            const responseText = await response.text();
-            var payload;
-            try {
-                payload = JSON.parse(responseText);
-            } catch (parseErr) {
-                setLoadingState(false);
-                console.error('[ClinicalCopilot] JSON parse failed. First 300 chars:', responseText.substring(0, 300));
-                renderError(0, { error: 'Invalid JSON from server (see browser console for details). First 100 chars: ' + responseText.substring(0, 100) }, {}, true);
-                renderSuggestions();
-                return;
-            }
+            const payload = await response.json().catch(function () { return {}; });
             const raw = unwrapApiPayload(payload);
 
             if (!response.ok) {
