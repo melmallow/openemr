@@ -9,9 +9,9 @@ use OpenEMR\Modules\ClinicalCopilot\Config\CopilotConfig;
 /**
  * Request-scoped memory cache with optional Redis backing (shared).
  */
-final class CacheService
+final class CacheService implements CacheServiceInterface
 {
-    private const TTL_SECONDS = 600;
+    private const TTL_SECONDS = 120;
 
     /** @var array<string, mixed> */
     private array $memory = [];

@@ -149,6 +149,18 @@ final class LangFuseEvalReporter implements EvalReporterInterface
         return array_keys($this->categoryResults);
     }
 
+    /**
+     * Flush buffered traces and dataset-run-items to LangFuse immediately.
+     *
+     * In CLI eval scripts, call this explicitly before exit so that
+     * dataset-run-items (which populate the Experiments tab) are sent
+     * synchronously rather than relying on the shutdown function.
+     */
+    public function flush(): void
+    {
+        $this->tracer->flush();
+    }
+
     private function trackCategory(string $category, bool $passed, string $runId): void
     {
         if (!isset($this->categoryResults[$category])) {

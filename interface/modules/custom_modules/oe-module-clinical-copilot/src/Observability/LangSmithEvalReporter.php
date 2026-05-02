@@ -155,4 +155,15 @@ final class LangSmithEvalReporter implements EvalReporterInterface
     {
         return array_keys($this->categoryResults);
     }
+
+    /**
+     * Flush buffered LangSmith requests immediately.
+     *
+     * Call explicitly before process exit in CLI scripts so queued
+     * feedback and run-patch requests are delivered synchronously.
+     */
+    public function flush(): void
+    {
+        $this->tracer->flush();
+    }
 }
