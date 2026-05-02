@@ -171,6 +171,61 @@
         return toolDisplayNames[toolName] || toolName;
     }
 
+    /**
+     * Convert a raw JSON snippet into readable key-value text.
+     */
+    function formatSnippet(raw) {
+        if (!raw) { return ''; }
+        // Try to parse as JSON and extract meaningful fields
+        try {
+            var trimmed = raw.replace(/^\.{3}/, '').replace(/\.{3}$/, '');
+            var obj = JSON.parse(trimmed);
+            if (obj && typeof obj === 'object') {
+                return formatObject(obj);
+            }
+        } catch (e) {
+            // Not valid JSON — try to clean up the raw string
+        }
+        // Fallback: strip JSON syntax for readability
+        return raw
+            .replace(/[{}\[\]"]/g, '')
+            .replace(/,/g, ', ')
+            .replace(/:/g, ': ')
+            .replace(/\s+/g, ' ')
+            .trim()
+            .substring(0, 300);
+    }
+
+    function formatObject(obj) {
+        var lines = [];
+        var entries = obj.entries || obj;
+        if (Array.isArray(entries)) {
+            for (var i = 0; i < Math.min(entries.length, 5); i++) {
+                lines.push(formatEntry(entries[i]));
+            }
+            if (entries.length > 5) { lines.push('... and ' + (entries.length - 5) + ' more'); }
+        } else {
+            lines.push(formatEntry(entries));
+        }
+        return lines.join('\n');
+    }
+
+    function formatEntry(entry) {
+        if (typeof entry !== 'object' || entry === null) { return String(entry); }
+        var parts = [];
+        var skipKeys = {'id':1, 'uuid':1, 'pid':1, 'pubpid':1, 'user':1, 'groupname':1, 'authorized':1, 'activity':1};
+        for (var key in entry) {
+            if (!Object.prototype.hasOwnProperty.call(entry, key)) { continue; }
+            if (skipKeys[key]) { continue; }
+            var val = entry[key];
+            if (val === null || val === '' || val === '0000-00-00' || val === '0000-00-00 00:00:00') { continue; }
+            if (typeof val === 'object') { continue; }
+            var label = key.replace(/_/g, ' ').replace(/\b\w/g, function(c){ return c.toUpperCase(); });
+            parts.push(label + ': ' + val);
+        }
+        return parts.join(', ');
+    }
+
     function findCitationForSection(sectionLabel, citations) {
         if (!Array.isArray(citations) || citations.length === 0) {
             return null;
@@ -412,14 +467,36 @@
                     continue;
                 }
                 seen[toolName] = true;
-                if (ci > 0 && Object.keys(seen).length > 1) {
-                    sourcesDiv.appendChild(document.createTextNode(', '));
+                if (Object.keys(seen).length > 1) {
+                    sourcesDiv.appendChild(document.createTextNode(' '));
                 }
+                var tagWrapper = document.createElement('span');
+                tagWrapper.className = 'copilot-source-wrapper';
                 var sourceTag = document.createElement('span');
                 sourceTag.className = 'copilot-source-tag';
                 sourceTag.textContent = getToolDisplayName(toolName);
-                sourceTag.title = cit.snippet || '';
-                sourcesDiv.appendChild(sourceTag);
+                tagWrapper.appendChild(sourceTag);
+
+                var snippetText = formatSnippet(cit.snippet || '');
+                if (snippetText) {
+                    var popup = document.createElement('div');
+                    popup.className = 'copilot-source-popup';
+                    popup.style.display = 'none';
+                    popup.textContent = snippetText;
+                    sourceTag.addEventListener('click', (function(p) {
+                        return function(e) {
+                            e.stopPropagation();
+                            // Close any other open popups
+                            var allPopups = sourcesDiv.querySelectorAll('.copilot-source-popup');
+                            for (var pi = 0; pi < allPopups.length; pi++) {
+                                if (allPopups[pi] !== p) { allPopups[pi].style.display = 'none'; }
+                            }
+                            p.style.display = p.style.display === 'none' ? 'block' : 'none';
+                        };
+                    })(popup));
+                    tagWrapper.appendChild(popup);
+                }
+                sourcesDiv.appendChild(tagWrapper);
             }
             card.appendChild(sourcesDiv);
         }
