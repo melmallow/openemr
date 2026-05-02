@@ -347,7 +347,7 @@ final class SourceAttributionChecker
         }
 
         $lines = [];
-        $skipKeys = ['id', 'uuid', 'pid', 'pubpid', 'user', 'groupname', 'authorized', 'activity', 'modifydate', 'table'];
+        $skipKeys = ['id', 'uuid', 'pid', 'pubpid', 'puuid', 'user', 'groupname', 'authorized', 'activity', 'modifydate', 'table', 'procedure_result_id', 'document_id', 'result_status', 'range_low', 'range_high', 'date_report', 'result_code', 'facility_id', 'external_id', 'coding', 'subtype', 'date_ordered', 'order_status', 'procedure_order_id', 'procedure_report_id', 'report_status'];
         foreach (array_slice($entries, 0, 5) as $entry) {
             if (!is_array($entry)) {
                 continue;
@@ -388,6 +388,13 @@ final class SourceAttributionChecker
     {
         $citations = [];
         foreach ($toolIndex as $entry) {
+            // Skip entries that contain error data
+            if (isset($entry['data']['error']) || isset($entry['data']['message'])) {
+                if (str_contains(mb_strtolower($entry['serialized']), 'tool_exception')
+                    || str_contains(mb_strtolower($entry['serialized']), 'failed to fetch')) {
+                    continue;
+                }
+            }
             $citations[] = [
                 'id' => $entry['tool_call_id'],
                 'tool' => $entry['tool_name'],

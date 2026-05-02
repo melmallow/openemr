@@ -213,7 +213,7 @@
     function formatEntry(entry) {
         if (typeof entry !== 'object' || entry === null) { return String(entry); }
         var parts = [];
-        var skipKeys = {'id':1, 'uuid':1, 'pid':1, 'pubpid':1, 'user':1, 'groupname':1, 'authorized':1, 'activity':1};
+        var skipKeys = {'id':1, 'uuid':1, 'pid':1, 'pubpid':1, 'puuid':1, 'user':1, 'groupname':1, 'authorized':1, 'activity':1, 'modifydate':1, 'table':1, 'procedure_result_id':1, 'document_id':1, 'result_status':1, 'range_low':1, 'range_high':1, 'date_report':1, 'result_code':1, 'facility_id':1, 'external_id':1, 'coding':1, 'subtype':1, 'date_ordered':1, 'order_status':1, 'procedure_order_id':1, 'procedure_report_id':1, 'report_status':1};
         for (var key in entry) {
             if (!Object.prototype.hasOwnProperty.call(entry, key)) { continue; }
             if (skipKeys[key]) { continue; }
@@ -466,6 +466,11 @@
                 if (!toolName || seen[toolName]) {
                     continue;
                 }
+                // Skip citations that contain error data
+                var snippet = cit.snippet || '';
+                if (/tool_exception|error/i.test(snippet) && /failed to fetch/i.test(snippet)) {
+                    continue;
+                }
                 seen[toolName] = true;
                 if (Object.keys(seen).length > 1) {
                     sourcesDiv.appendChild(document.createTextNode(' '));
@@ -477,25 +482,23 @@
                 sourceTag.textContent = getToolDisplayName(toolName);
                 tagWrapper.appendChild(sourceTag);
 
-                var snippetText = formatSnippet(cit.snippet || '');
-                if (snippetText) {
-                    var popup = document.createElement('div');
-                    popup.className = 'copilot-source-popup';
-                    popup.style.display = 'none';
-                    popup.textContent = snippetText;
-                    sourceTag.addEventListener('click', (function(p) {
-                        return function(e) {
-                            e.stopPropagation();
-                            // Close any other open popups
-                            var allPopups = sourcesDiv.querySelectorAll('.copilot-source-popup');
-                            for (var pi = 0; pi < allPopups.length; pi++) {
-                                if (allPopups[pi] !== p) { allPopups[pi].style.display = 'none'; }
-                            }
-                            p.style.display = p.style.display === 'none' ? 'block' : 'none';
-                        };
-                    })(popup));
-                    tagWrapper.appendChild(popup);
-                }
+                var snippetText = formatSnippet(snippet);
+                var popup = document.createElement('div');
+                popup.className = 'copilot-source-popup';
+                popup.style.display = 'none';
+                popup.textContent = snippetText || 'Data from ' + getToolDisplayName(toolName);
+                sourceTag.addEventListener('click', (function(p) {
+                    return function(e) {
+                        e.stopPropagation();
+                        // Close any other open popups
+                        var allPopups = root.querySelectorAll('.copilot-source-popup');
+                        for (var pi = 0; pi < allPopups.length; pi++) {
+                            if (allPopups[pi] !== p) { allPopups[pi].style.display = 'none'; }
+                        }
+                        p.style.display = p.style.display === 'none' ? 'block' : 'none';
+                    };
+                })(popup));
+                tagWrapper.appendChild(popup);
                 sourcesDiv.appendChild(tagWrapper);
             }
             card.appendChild(sourcesDiv);
@@ -919,12 +922,18 @@
         });
     }
 
-    // Close citation popups on outside click
+    // Close citation and source popups on outside click
     document.addEventListener('click', function (e) {
         if (!e.target.closest('.copilot-citation-wrapper')) {
             var popups = root.querySelectorAll('.copilot-citation-popup');
             for (var i = 0; i < popups.length; i++) {
                 popups[i].style.display = 'none';
+            }
+        }
+        if (!e.target.closest('.copilot-source-wrapper')) {
+            var sourcePopups = root.querySelectorAll('.copilot-source-popup');
+            for (var j = 0; j < sourcePopups.length; j++) {
+                sourcePopups[j].style.display = 'none';
             }
         }
     });
