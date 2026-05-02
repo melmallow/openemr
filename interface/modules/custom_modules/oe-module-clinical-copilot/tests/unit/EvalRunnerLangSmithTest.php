@@ -20,6 +20,7 @@ final class EvalRunnerLangSmithTest extends TestCase
     /** @var array<int, array<string, mixed>> */
     private array $history;
     private MockHandler $mockHandler;
+    private LangSmithTracer $tracer;
 
     protected function setUp(): void
     {
@@ -44,9 +45,9 @@ final class EvalRunnerLangSmithTest extends TestCase
         $handlerStack = HandlerStack::create($this->mockHandler);
         $handlerStack->push(Middleware::history($this->history));
         $client = new Client(['handler' => $handlerStack]);
-        $tracer = new LangSmithTracer(new CopilotConfig(), $client);
+        $this->tracer = new LangSmithTracer(new CopilotConfig(), $client);
 
-        return new LangSmithEvalReporter($tracer, 'test-experiment');
+        return new LangSmithEvalReporter($this->tracer, 'test-experiment');
     }
 
     public function testRunWithReporterSendsResultsToLangSmith(): void
@@ -62,6 +63,8 @@ final class EvalRunnerLangSmithTest extends TestCase
         $this->assertArrayHasKey('results', $result);
         $this->assertSame('clinical-copilot-eval', $result['runner']);
 
+        $this->tracer->flush();
+
         // LangSmith should have received API calls (at least 3 per case + category summaries)
         $this->assertGreaterThan(0, count($this->history), 'Expected LangSmith API calls');
 
@@ -75,6 +78,8 @@ final class EvalRunnerLangSmithTest extends TestCase
         $reporter = $this->createReporter();
 
         EvalRunner::runWithReporter($reporter);
+
+        $this->tracer->flush();
 
         // Check that category summaries were reported
         $categories = $reporter->getTrackedCategories();

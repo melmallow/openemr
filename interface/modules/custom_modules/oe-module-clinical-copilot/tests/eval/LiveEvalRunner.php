@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace OpenEMR\Modules\ClinicalCopilot\Tests\Eval;
 
-use OpenEMR\Modules\ClinicalCopilot\Observability\LangSmithEvalReporter;
+use OpenEMR\Modules\ClinicalCopilot\Observability\EvalReporterInterface;
 use OpenEMR\Modules\ClinicalCopilot\Service\LiveEvalLlmClient;
 
 /**
@@ -20,7 +20,7 @@ final class LiveEvalRunner
 {
     public function __construct(
         private readonly LiveEvalLlmClient $llmClient,
-        private readonly ?LangSmithEvalReporter $reporter = null,
+        private readonly ?EvalReporterInterface $reporter = null,
     ) {
     }
 

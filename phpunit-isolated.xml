@@ -62,5 +62,10 @@ This file configures the kind that does not require initialization.
       <directory>tests/Tests/Unit/PaymentProcessing</directory>
       <directory>tests/Tests/Unit/library</directory>
     </testsuite>
+
+    <!-- Clinical Co-Pilot module unit tests — fully isolated (MockHandler, no DB) -->
+    <testsuite name="clinical-copilot">
+      <directory>interface/modules/custom_modules/oe-module-clinical-copilot/tests/unit</directory>
+    </testsuite>
   </testsuites>
 </phpunit>

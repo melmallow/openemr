@@ -17,6 +17,8 @@ declare(strict_types=1);
 namespace OpenEMR\Modules\ClinicalCopilot\Service;
 
 use OpenEMR\Modules\ClinicalCopilot\Config\CopilotConfig;
+use Psr\Log\LoggerInterface;
+use Psr\Log\NullLogger;
 
 final class DrugInteractionService
 {
@@ -24,6 +26,7 @@ final class DrugInteractionService
         private readonly ClinicalDataService $clinicalDataService = new ClinicalDataService(),
         private readonly AnthropicClient $anthropicClient = new AnthropicClient(),
         private readonly CopilotConfig $config = new CopilotConfig(),
+        private readonly LoggerInterface $logger = new NullLogger(),
     ) {
     }
 
@@ -83,6 +86,11 @@ final class DrugInteractionService
             : ($this->config->isLlmEnabled() && $this->config->hasAnthropicCredentials());
 
         if (!$useLlm) {
+            $this->logger->info('Drug interaction LLM skipped, using deterministic fallback', [
+                'force_llm' => $forceLlm,
+                'has_credentials' => $this->config->hasAnthropicCredentials(),
+                'llm_enabled' => $this->config->isLlmEnabled(),
+            ]);
             return $this->deterministicFallback($drugName, $currentDrugs);
         }
 
@@ -90,6 +98,10 @@ final class DrugInteractionService
 
         // Fall back to deterministic only if the LLM call itself failed
         if (($result['source'] ?? '') === 'llm_error' || ($result['source'] ?? '') === 'llm_parse_error') {
+            $this->logger->warning('Drug interaction LLM assessment failed, using deterministic fallback', [
+                'source' => $result['source'] ?? 'unknown',
+                'drug' => $drugName,
+            ]);
             return $this->deterministicFallback($drugName, $currentDrugs);
         }
 
@@ -163,7 +175,13 @@ Set "queried_drug_recognized" to false if the queried drug name is not a recogni
 TXT;
 
         $messages = [['role' => 'user', 'content' => $prompt]];
-        $response = $this->anthropicClient->createMessage($system, $messages, []);
+        $response = $this->anthropicClient->createMessage(
+            $system,
+            $messages,
+            [],
+            maxTokens: 1024,
+            model: $this->config->getDrugInteractionModel(),
+        );
 
         if (isset($response['error'])) {
             return [

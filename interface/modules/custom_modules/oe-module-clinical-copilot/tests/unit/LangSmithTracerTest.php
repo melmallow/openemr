@@ -77,6 +77,8 @@ final class LangSmithTracerTest extends TestCase
         );
 
         $this->assertNotSame('', $runId);
+        $this->assertCount(0, $this->history, 'Requests should be deferred until flush');
+        $tracer->flush();
         $this->assertCount(1, $this->history);
 
         $request = $this->history[0]['request'];
@@ -105,6 +107,7 @@ final class LangSmithTracerTest extends TestCase
             'parent-run-id-abc',
         );
 
+        $tracer->flush();
         $payload = $this->lastPayload();
         $this->assertSame('parent-run-id-abc', $payload['parent_run_id']);
     }
@@ -125,6 +128,8 @@ final class LangSmithTracerTest extends TestCase
 
         $tracer->endRun('run-123', ['result' => 'success']);
 
+        $this->assertCount(0, $this->history);
+        $tracer->flush();
         $this->assertCount(1, $this->history);
 
         $request = $this->history[0]['request'];
@@ -143,6 +148,7 @@ final class LangSmithTracerTest extends TestCase
         $usage = ['input_tokens' => 100, 'output_tokens' => 50, 'total_tokens' => 150];
         $tracer->endRun('run-456', ['answer' => 'done'], $usage);
 
+        $tracer->flush();
         $payload = $this->lastPayload();
         // Top-level for forward-compat with newer LangSmith API
         $this->assertArrayHasKey('usage_metadata', $payload);
@@ -166,6 +172,8 @@ final class LangSmithTracerTest extends TestCase
 
         $tracer->createFeedback('run-789', 'verification_passed', 0.95, 'All claims verified');
 
+        $this->assertCount(0, $this->history);
+        $tracer->flush();
         $this->assertCount(1, $this->history);
 
         $request = $this->history[0]['request'];
@@ -203,7 +211,10 @@ final class LangSmithTracerTest extends TestCase
 
         $runId = $tracer->startRun('failing-run', RunType::Llm);
 
-        $this->assertSame('', $runId);
+        // With deferred execution, startRun always returns an ID.
+        // The failure is silently swallowed during flush.
+        $this->assertNotSame('', $runId);
+        $tracer->flush(); // Should not throw
     }
 
     public function testEndRunPlacesUsageInBothTopLevelAndExtra(): void
@@ -213,6 +224,7 @@ final class LangSmithTracerTest extends TestCase
         $usage = ['input_tokens' => 200, 'output_tokens' => 80, 'total_tokens' => 280];
         $tracer->endRun('run-usage-top', ['answer' => 'done'], $usage);
 
+        $tracer->flush();
         $payload = $this->lastPayload();
 
         // Top-level usage_metadata for newer LangSmith API versions
@@ -231,6 +243,7 @@ final class LangSmithTracerTest extends TestCase
         $extraMeta = ['ls_model_name' => 'claude-sonnet-4-20250514', 'ls_provider' => 'anthropic'];
         $tracer->endRun('run-model', ['answer' => 'done'], $usage, $extraMeta);
 
+        $tracer->flush();
         $payload = $this->lastPayload();
 
         $metadata = $payload['extra']['metadata'];
@@ -247,6 +260,7 @@ final class LangSmithTracerTest extends TestCase
 
         $tracer->endRun('run-no-usage', ['answer' => 'done']);
 
+        $tracer->flush();
         $payload = $this->lastPayload();
         $this->assertArrayNotHasKey('usage_metadata', $payload);
         $this->assertArrayNotHasKey('extra', $payload);
@@ -266,6 +280,7 @@ final class LangSmithTracerTest extends TestCase
             $tags,
         );
 
+        $tracer->flush();
         $payload = $this->lastPayload();
         $this->assertArrayHasKey('tags', $payload);
         $this->assertSame($tags, $payload['tags']);
@@ -277,6 +292,7 @@ final class LangSmithTracerTest extends TestCase
 
         $tracer->startRun('copilot_request', RunType::Chain);
 
+        $tracer->flush();
         $payload = $this->lastPayload();
         $this->assertArrayNotHasKey('tags', $payload);
     }
@@ -292,6 +308,7 @@ final class LangSmithTracerTest extends TestCase
             ['ls_model_name' => 'claude-sonnet-4-20250514', 'ls_provider' => 'anthropic'],
         );
 
+        $tracer->flush();
         $payload = $this->lastPayload();
         $extra = $payload['extra'] ?? [];
         $metadata = $extra['metadata'] ?? [];
@@ -313,6 +330,7 @@ final class LangSmithTracerTest extends TestCase
             'example-uuid-123',
         );
 
+        $tracer->flush();
         $payload = $this->lastPayload();
         $this->assertSame('example-uuid-123', $payload['reference_example_id']);
     }
@@ -323,6 +341,7 @@ final class LangSmithTracerTest extends TestCase
 
         $tracer->startRun('normal-run', RunType::Chain);
 
+        $tracer->flush();
         $payload = $this->lastPayload();
         $this->assertArrayNotHasKey('reference_example_id', $payload);
     }
@@ -342,6 +361,7 @@ final class LangSmithTracerTest extends TestCase
             'eval-run-2026-04-30',
         );
 
+        $tracer->flush();
         $payload = $this->lastPayload();
         $this->assertSame('eval-run-2026-04-30', $payload['session_name']);
     }
@@ -352,8 +372,44 @@ final class LangSmithTracerTest extends TestCase
 
         $tracer->startRun('normal-run', RunType::Chain);
 
+        $tracer->flush();
         $payload = $this->lastPayload();
         $this->assertSame('test-project', $payload['session_name']);
+    }
+
+    public function testFlushDrainsAllPendingRequests(): void
+    {
+        // Queue enough mock responses for all expected requests
+        for ($i = 0; $i < 10; $i++) {
+            $this->mockHandler->append(new Response(200));
+        }
+
+        $tracer = $this->createTracer();
+
+        $parentId = $tracer->startRun('parent', RunType::Chain);
+        $childId = $tracer->startRun('child', RunType::Llm, [], [], $parentId);
+        $tracer->endRun($childId, ['result' => 'ok']);
+        $tracer->createFeedback($parentId, 'score', 1.0);
+        $tracer->endRun($parentId, ['done' => true]);
+
+        $this->assertCount(0, $this->history, 'No HTTP calls before flush');
+
+        $tracer->flush();
+
+        $this->assertCount(5, $this->history, 'All 5 queued requests sent after flush');
+    }
+
+    public function testFlushIsIdempotent(): void
+    {
+        $tracer = $this->createTracer();
+
+        $tracer->startRun('test', RunType::Chain);
+
+        $tracer->flush();
+        $this->assertCount(1, $this->history);
+
+        $tracer->flush();
+        $this->assertCount(1, $this->history, 'Second flush sends nothing');
     }
 
     public function testLegacyTraceStillWorks(): void
@@ -362,6 +418,8 @@ final class LangSmithTracerTest extends TestCase
 
         $tracer->trace('legacy-event', ['key' => 'value']);
 
+        $this->assertCount(0, $this->history);
+        $tracer->flush();
         $this->assertCount(1, $this->history);
 
         $request = $this->history[0]['request'];

@@ -7,7 +7,7 @@ namespace OpenEMR\Modules\ClinicalCopilot\Verification\Rules;
 /**
  * Compares ISO dates mentioned in assistant text with patient DOB and "not in the future".
  */
-final class DateConsistencyRule
+final class DateConsistencyRule implements VerificationRuleInterface
 {
     /**
      * @param array<string, mixed> $payload

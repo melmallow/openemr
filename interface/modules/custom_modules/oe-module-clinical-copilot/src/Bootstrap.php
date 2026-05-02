@@ -7,7 +7,7 @@ declare(strict_types=1);
  *
  * @package OpenEMR
  * @link https://www.open-emr.org
- * @author ChatGPT
+ * @author Melissa Hargis
  * @copyright Copyright (c) 2026 OpenEMR
  * @license https://github.com/openemr/openemr/blob/master/LICENSE GNU General Public License 3
  */
@@ -22,7 +22,7 @@ use OpenEMR\Modules\ClinicalCopilot\Service\CacheService;
 use OpenEMR\Services\PatientService;
 use Symfony\Component\EventDispatcher\EventDispatcherInterface;
 
-class Bootstrap
+final class Bootstrap
 {
     public function __construct(private readonly EventDispatcherInterface $eventDispatcher)
     {

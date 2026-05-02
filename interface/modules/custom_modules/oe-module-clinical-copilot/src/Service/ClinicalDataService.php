@@ -136,16 +136,149 @@ final class ClinicalDataService
     }
 
     /**
+     * Aggregate all data needed for preventive-care gap analysis.
+     *
+     * The tool returns structured facts — patient profile, immunizations on record,
+     * active conditions, recent labs, and encounter history — so the LLM can apply
+     * USPSTF / CDC-ACIP / ADA guidelines without having to invent or extrapolate data.
+     *
      * @return array<string, mixed>
      */
     public function getPreventiveCareGaps(string $patientUuid): array
     {
-        $demographics = $this->getPatientDemographics($patientUuid);
-        return [
-            'patient' => $demographics,
-            'gaps' => [],
-            'status' => 'not_configured',
-        ];
+        return $this->cached('preventive:' . $patientUuid, function () use ($patientUuid): array {
+            $demographics = $this->getPatientDemographics($patientUuid);
+            $immunizations = $this->getImmunizations($patientUuid);
+            $conditions    = $this->getProblemList($patientUuid);
+            $labs          = $this->getRecentLabs($patientUuid);
+            $encounters    = $this->getEncounterHistory($patientUuid);
+
+            // Compute age from DOB (field name is 'DOB' — all caps — in patient_data table)
+            $dob      = is_string($demographics['DOB'] ?? null) ? (string) $demographics['DOB'] : null;
+            $sex      = is_string($demographics['sex'] ?? null) ? (string) $demographics['sex'] : null;
+            $ageYears = null;
+
+            if ($dob !== null && $dob !== '') {
+                try {
+                    $ageYears = (int) (new \DateTimeImmutable($dob))
+                        ->diff(new \DateTimeImmutable('today'))
+                        ->y;
+                } catch (\Throwable) {
+                    // Non-parseable DOB — leave age null; LLM will note it's unavailable.
+                }
+            }
+
+            /** @var list<array<string, mixed>> $immunizationRows */
+            $immunizationRows = array_values(array_filter(
+                is_array($immunizations['entries'] ?? null) ? $immunizations['entries'] : [],
+                'is_array'
+            ));
+
+            /** @var list<array<string, mixed>> $conditionRows */
+            $conditionRows = array_values(array_filter(
+                is_array($conditions['entries'] ?? null) ? $conditions['entries'] : [],
+                'is_array'
+            ));
+
+            /** @var list<array<string, mixed>> $labRows */
+            $labRows = array_values(array_filter(
+                is_array($labs['entries'] ?? null) ? $labs['entries'] : [],
+                'is_array'
+            ));
+
+            /** @var list<array<string, mixed>> $encounterRows */
+            $encounterRows = array_values(array_filter(
+                is_array($encounters['entries'] ?? null) ? $encounters['entries'] : [],
+                'is_array'
+            ));
+
+            return [
+                'status'          => 'configured',
+                'patient_profile' => [
+                    'age_years' => $ageYears,
+                    'sex'       => $sex,
+                    'dob'       => $dob,
+                ],
+                // One entry per vaccine administered — LLM checks for gaps vs. age/sex guidelines.
+                'immunizations_on_record' => array_map(
+                    static fn (array $r): array => [
+                        'vaccine'           => $r['cvx_code_text'] ?? null,
+                        'cvx_code'          => $r['cvx_code'] ?? null,
+                        'administered_date' => $r['administered_date'] ?? null,
+                        'completion_status' => $r['completion_status'] ?? null,
+                    ],
+                    $immunizationRows
+                ),
+                // Active problems drive condition-specific monitoring requirements (e.g. ADA labs for DM).
+                'active_conditions' => array_map(
+                    static fn (array $r): array => [
+                        'title'    => $r['title'] ?? $r['condition'] ?? null,
+                        'icd_code' => $r['diagnosis_code'] ?? $r['code'] ?? null,
+                        'onset'    => $r['begdate'] ?? $r['onset_date'] ?? null,
+                        'status'   => $r['clinical_status'] ?? $r['status'] ?? null,
+                    ],
+                    $conditionRows
+                ),
+                // Most-recent result per test within the last 2 years — for lab monitoring gaps.
+                'recent_labs' => self::filterLabsForPreventive($labRows),
+                // Encounter reason/type helps identify prior screenings (e.g. colonoscopy, mammogram).
+                'encounter_history' => array_map(
+                    static fn (array $r): array => [
+                        'date'   => $r['date'] ?? null,
+                        'reason' => $r['reason'] ?? null,
+                        'type'   => $r['pc_catname'] ?? $r['class_title'] ?? null,
+                    ],
+                    array_slice($encounterRows, 0, 50)
+                ),
+                'guideline_sources' => ['USPSTF', 'CDC/ACIP', 'ADA Standards of Care'],
+                'data_scope_note'   => 'Reflects records in this OpenEMR instance only. '
+                    . 'Screenings, immunizations, or labs performed at outside facilities may not appear.',
+            ];
+        });
+    }
+
+    /**
+     * Deduplicate lab entries by test code and keep only the most recent result
+     * within a 2-year window. The wider window (vs. the 50-row limit in getRecentLabs)
+     * is intentional: preventive-care gap analysis needs to know whether an annual
+     * or biennial test has been done at all, not just the latest batch.
+     *
+     * @param list<array<string, mixed>> $entries
+     * @return list<array<string, mixed>>
+     */
+    private static function filterLabsForPreventive(array $entries): array
+    {
+        $cutoff = (new \DateTimeImmutable())->modify('-2 years')->format('Y-m-d');
+        /** @var array<string, array<string, mixed>> $byCode */
+        $byCode = [];
+
+        foreach ($entries as $entry) {
+            $date = (string) ($entry['observation_date'] ?? $entry['date'] ?? '');
+            if ($date !== '' && $date < $cutoff) {
+                continue;
+            }
+
+            // Key by LOINC/order code, falling back to display name.
+            $code = (string) ($entry['code'] ?? $entry['loinc_code'] ?? $entry['name'] ?? '');
+            if ($code === '') {
+                continue;
+            }
+
+            // Retain only the most-recent result for each test code.
+            if (!isset($byCode[$code]) || $date > (string) ($byCode[$code]['date'] ?? '')) {
+                $byCode[$code] = [
+                    'name'   => $entry['code_text'] ?? $entry['name'] ?? $code,
+                    'code'   => $code,
+                    'value'  => $entry['value'] ?? $entry['result_value'] ?? null,
+                    'units'  => $entry['units'] ?? $entry['unit'] ?? null,
+                    'date'   => $date !== '' ? $date : null,
+                    'range'  => $entry['reference_range'] ?? $entry['range'] ?? null,
+                    'status' => $entry['result_status'] ?? $entry['status'] ?? null,
+                ];
+            }
+        }
+
+        return array_values($byCode);
     }
 
     /**

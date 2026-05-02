@@ -205,18 +205,21 @@ function formatStatusLine(verification, citationCount) {
         return '';
     }
 
-    var passed = verification.status === 'passed';
+    var status = verification.status;
+    var noun = citationCount === 1 ? 'source' : 'sources';
 
-    if (passed) {
+    if (status === 'passed') {
         if (citationCount === 0) {
             return '\u2713 Verified \u00b7 no sources on file';
         }
-        var noun = citationCount === 1 ? 'source' : 'sources';
         return '\u2713 Verified \u00b7 ' + citationCount + ' ' + noun;
     }
 
-    var failNoun = citationCount === 1 ? 'source' : 'sources';
-    return '\u2717 Verification failed \u00b7 ' + citationCount + ' ' + failNoun;
+    if (status === 'partial') {
+        return '\u26A0 Partially verified \u00b7 ' + citationCount + ' ' + noun;
+    }
+
+    return '\u2717 Verification failed \u00b7 ' + citationCount + ' ' + noun;
 }
 
 if (typeof module !== 'undefined' && module.exports) {

@@ -322,9 +322,9 @@ describe('formatStatusLine', function () {
         expect(result).toBe('\u2717 Verification failed \u00b7 3 sources');
     });
 
-    it('treats partial as failure', function () {
+    it('shows partial verification status', function () {
         var result = formatStatusLine({ status: 'partial' }, 2);
-        expect(result).toBe('\u2717 Verification failed \u00b7 2 sources');
+        expect(result).toBe('\u26A0 Partially verified \u00b7 2 sources');
     });
 
     it('returns empty string when verification is null', function () {

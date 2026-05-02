@@ -47,6 +47,8 @@ final class VerificationService
             $status = 'passed';
         }
 
+        $warnings = $rules['warnings'] ?? [];
+
         return [
             'status' => $status,
             'claims_verified' => $source['claims_verified'] ?? 0,
@@ -58,6 +60,7 @@ final class VerificationService
             'rules_checked' => $rules['rules_checked'] ?? 0,
             'rules_violated' => $rulesViolated,
             'violations' => $rules['violations'] ?? [],
+            'warnings' => $warnings,
         ];
     }
 }
