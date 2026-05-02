@@ -230,6 +230,28 @@
     font-weight: 500;
 }
 
+.copilot-sources {
+    margin-top: 0.4rem;
+    padding: 0.3rem 0.5rem;
+    font-size: 0.72rem;
+    color: #555;
+    border-top: 1px solid #e8e8e8;
+}
+.copilot-sources-label {
+    font-weight: 600;
+    color: #444;
+}
+.copilot-source-tag {
+    display: inline-block;
+    background: #e9f2f0;
+    color: #2a7d6a;
+    padding: 0.1rem 0.4rem;
+    border-radius: 3px;
+    font-size: 0.68rem;
+    font-weight: 500;
+    cursor: help;
+}
+
 .copilot-message-footer {
     margin-top: 0.2rem;
     font-size: 0.67rem;

@@ -395,6 +395,35 @@
         }
         card.appendChild(topRow);
         card.appendChild(body);
+
+        // Render source attribution list for assistant messages with citations
+        if (isAssistant && Array.isArray(message.citations) && message.citations.length > 0) {
+            var sourcesDiv = document.createElement('div');
+            sourcesDiv.className = 'copilot-sources';
+            var sourcesLabel = document.createElement('span');
+            sourcesLabel.className = 'copilot-sources-label';
+            sourcesLabel.textContent = 'Sources: ';
+            sourcesDiv.appendChild(sourcesLabel);
+            var seen = {};
+            for (var ci = 0; ci < message.citations.length; ci++) {
+                var cit = message.citations[ci];
+                var toolName = cit.tool || cit.name || '';
+                if (!toolName || seen[toolName]) {
+                    continue;
+                }
+                seen[toolName] = true;
+                if (ci > 0 && Object.keys(seen).length > 1) {
+                    sourcesDiv.appendChild(document.createTextNode(', '));
+                }
+                var sourceTag = document.createElement('span');
+                sourceTag.className = 'copilot-source-tag';
+                sourceTag.textContent = getToolDisplayName(toolName);
+                sourceTag.title = cit.snippet || '';
+                sourcesDiv.appendChild(sourceTag);
+            }
+            card.appendChild(sourcesDiv);
+        }
+
         if (message.footer) {
             var footer = document.createElement('div');
             footer.className = 'copilot-message-footer';
