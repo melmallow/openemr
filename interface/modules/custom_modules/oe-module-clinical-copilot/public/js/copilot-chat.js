@@ -733,12 +733,20 @@
                     conversationId: state.conversationId
                 })
             });
-            const payload = await response.json().catch(function () { return {}; });
+            var jsonParseFailed = false;
+            const payload = await response.json().catch(function () { jsonParseFailed = true; return {}; });
             const raw = unwrapApiPayload(payload);
 
             if (!response.ok) {
                 setLoadingState(false);
                 renderError(response.status, raw || {}, payload || {}, response.status >= 500 || response.status === 0);
+                renderSuggestions();
+                return;
+            }
+
+            if (jsonParseFailed) {
+                setLoadingState(false);
+                renderError(0, { error: 'Invalid response from server. Please try again.' }, {}, true);
                 renderSuggestions();
                 return;
             }

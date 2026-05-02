@@ -91,6 +91,10 @@ final class CopilotController
             (string) $session->get('authProvider', ''),
         );
 
+        // Strip tool_results from client response — frontend doesn't use it,
+        // and large patient data payloads can cause JSON parse issues.
+        unset($result['tool_results']);
+
         return RestControllerHelper::responseHandler($result + ['conversationId' => $conversationUuid], null, 200);
     }
 
@@ -143,6 +147,8 @@ final class CopilotController
             (string) $session->get('authUser', ''),
             (string) $session->get('authProvider', ''),
         );
+
+        unset($result['tool_results']);
 
         return RestControllerHelper::responseHandler($result + ['conversationId' => $conversationUuid], null, 200);
     }
