@@ -101,6 +101,20 @@ final class CopilotConfig
             && class_exists(\Redis::class);
     }
 
+    /**
+     * Faster/cheaper model for focused single-tool queries (pre-fetch path).
+     * These are simple data-formatting tasks — Haiku is more than capable
+     * and responds ~3-5x faster than Sonnet.
+     */
+    public function getAnthropicFocusedModel(): string
+    {
+        $fromEnv = getenv('COPILOT_ANTHROPIC_FOCUSED_MODEL');
+        if (is_string($fromEnv) && $fromEnv !== '') {
+            return $fromEnv;
+        }
+        return 'claude-haiku-4-5-20251001';
+    }
+
     public function getDrugInteractionModel(): string
     {
         $fromEnv = getenv('COPILOT_DRUG_INTERACTION_MODEL');

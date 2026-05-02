@@ -164,7 +164,7 @@ final class CopilotOrchestrator
         string $parentRunId,
         array $conversationHistory = [],
     ): ?array {
-        $tools = $this->buildRelevantToolSpecs($message);
+        $tools = $this->buildPermittedToolSpecs();
         if ($tools === []) {
             // No tools permitted for this user — fall back to deterministic
             return null;
@@ -173,6 +173,7 @@ final class CopilotOrchestrator
         // Build message list: trimmed prior turns + current user message
         $messages   = $this->buildMessageHistory($conversationHistory);
         $messages[] = ['role' => 'user', 'content' => $message];
+        $system     = $this->buildSystemPrompt();
 
         /** @var array<string, array<string, mixed>> $allToolResults */
         $allToolResults = [];
@@ -180,8 +181,13 @@ final class CopilotOrchestrator
         $allToolCallRecords   = [];
         $finalContentBlocks   = [];
         $maxIterations        = $this->config->getMaxToolIterations();
-        $modelName            = $this->config->getAnthropicModel();
-        $system               = $this->buildSystemPrompt();
+        // Focused queries (single topic, keyword-matched) use Haiku — they are
+        // simple data-presentation tasks and Haiku is ~3-5x faster than Sonnet.
+        // Broad queries (briefings, summaries, unknown intent) use Sonnet for
+        // stronger multi-step reasoning across many tools.
+        $modelName            = $this->isFocusedQuery($message)
+            ? $this->config->getAnthropicFocusedModel()
+            : $this->config->getAnthropicModel();
         $totalInputTokens     = 0;
         $totalOutputTokens    = 0;
 
@@ -360,6 +366,63 @@ final class CopilotOrchestrator
     }
 
     // =========================================================================
+    // Model selection
+    // =========================================================================
+
+    /**
+     * Returns true when the query clearly targets a single clinical topic
+     * (medications, labs, vitals, etc.) via keyword matching.
+     *
+     * Focused queries use Haiku — they are simple data-presentation tasks.
+     * Broad queries (briefings, summaries, unknown intent) use Sonnet for
+     * stronger multi-step reasoning across many tools.
+     *
+     * The LLM is still fully in charge of tool selection in both cases;
+     * this only governs which model handles the conversation.
+     */
+    private function isFocusedQuery(string $message): bool
+    {
+        $n = strtolower($message);
+
+        // Broad intents → Sonnet
+        foreach (['brief', 'summary', 'overview'] as $term) {
+            if (str_contains($n, $term)) {
+                return false;
+            }
+        }
+
+        // Any recognised clinical keyword → Haiku
+        $focusedTerms = [
+            // Labs
+            'lab', 'a1c', 'result', 'blood test', 'panel', 'cbc', 'bmp', 'cmp',
+            'lipid', 'cholesterol', 'glucose', 'creatinine', 'potassium', 'sodium',
+            'hemoglobin', 'abnormal',
+            // Medications & interactions
+            'medication', 'prescription', 'drug', 'medicine', 'dose', 'dosage',
+            'taking', 'rx', 'interaction', 'interact', 'safe to take',
+            'safe to prescribe', 'can they take',
+            // Vitals
+            'vital', 'blood pressure', 'bp', 'weight', 'bmi', 'temperature',
+            'pulse', 'heart rate', 'spo2', 'oxygen',
+            // Other clinical topics
+            'allerg', 'reaction',
+            'problem', 'diagnosis', 'diagnoses', 'condition', 'disease',
+            'visit', 'encounter', 'last time', 'seen in', 'appointment',
+            'immuniz', 'vaccin', 'shot',
+            'due', 'preventive', 'screening', 'overdue',
+        ];
+
+        foreach ($focusedTerms as $term) {
+            if (str_contains($n, $term)) {
+                return true;
+            }
+        }
+
+        // No recognised keyword → ambiguous; let Sonnet reason broadly
+        return false;
+    }
+
+    // =========================================================================
     // Tool specs & execution
     // =========================================================================
 
@@ -442,72 +505,14 @@ final class CopilotOrchestrator
     }
 
     /**
-     * Return a filtered subset of tool specs relevant to the user's query.
-     * Reduces input token count for focused queries while still sending all
-     * tools for broad queries like briefings.
+     * Return all tool specs the current user is permitted to call.
+     * ACL is the only filter — the LLM decides which tools to invoke.
      *
      * @return list<array<string, mixed>>
      */
-    private function buildRelevantToolSpecs(string $message): array
+    private function buildPermittedToolSpecs(): array
     {
-        $allTools = $this->buildAllToolSpecs();
-        $n = strtolower($message);
-
-        // Broad queries: send everything
-        if (str_contains($n, 'brief') || str_contains($n, 'summary') || str_contains($n, 'overview')) {
-            return $allTools;
-        }
-
-        /** @var array<string, list<string>> $toolGroups */
-        $toolGroups = [
-            'labs' => ['get_recent_labs', 'get_patient_demographics'],
-            'medications' => ['get_active_medications', 'get_patient_demographics', 'check_drug_interactions'],
-            'vitals' => ['get_vital_signs', 'get_patient_demographics'],
-            'allergies' => ['get_allergies', 'get_patient_demographics'],
-            'problems' => ['get_problem_list', 'get_patient_demographics'],
-            'encounters' => ['get_encounter_history', 'get_patient_demographics'],
-            'immunizations' => ['get_immunizations', 'get_patient_demographics'],
-            'preventive' => ['get_preventive_care_gaps', 'get_patient_demographics'],
-            'interactions' => ['get_active_medications', 'check_drug_interactions', 'get_patient_demographics'],
-        ];
-
-        /** @var array<string, list<string>> $keywords */
-        $keywords = [
-            'labs' => ['lab', 'a1c', 'result', 'blood test', 'panel', 'cbc', 'bmp', 'cmp', 'lipid', 'cholesterol', 'glucose', 'creatinine', 'potassium', 'sodium', 'hemoglobin', 'abnormal'],
-            'medications' => ['medication', 'prescription', 'drug', 'medicine', 'dose', 'dosage', 'taking', 'rx'],
-            'vitals' => ['vital', 'blood pressure', 'bp', 'weight', 'bmi', 'temperature', 'pulse', 'heart rate', 'spo2', 'oxygen'],
-            'allergies' => ['allerg', 'reaction'],
-            'problems' => ['problem', 'diagnosis', 'diagnoses', 'condition', 'disease'],
-            'encounters' => ['visit', 'encounter', 'last time', 'seen in', 'appointment'],
-            'immunizations' => ['immuniz', 'vaccin', 'shot'],
-            'preventive' => ['due', 'preventive', 'screening', 'overdue'],
-            'interactions' => ['interaction', 'interact', 'safe to take', 'safe to prescribe', 'can they take'],
-        ];
-
-        $relevantNames = [];
-        foreach ($keywords as $group => $terms) {
-            foreach ($terms as $term) {
-                if (str_contains($n, $term)) {
-                    $relevantNames = array_merge($relevantNames, $toolGroups[$group]);
-                    break;
-                }
-            }
-        }
-
-        // No keywords matched — send all tools so the LLM can decide
-        if ($relevantNames === []) {
-            return $allTools;
-        }
-
-        $relevantNames = array_unique($relevantNames);
-
-        $filtered = array_values(array_filter(
-            $allTools,
-            static fn (array $spec): bool => in_array($spec['name'], $relevantNames, true),
-        ));
-
-        // Safety: if filtering removed everything, return all
-        return $filtered !== [] ? $filtered : $allTools;
+        return $this->buildAllToolSpecs();
     }
 
     /**
