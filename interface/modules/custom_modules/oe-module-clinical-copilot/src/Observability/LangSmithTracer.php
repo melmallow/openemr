@@ -21,6 +21,11 @@ final class LangSmithTracer
 {
     private const string API_BASE = 'https://api.smith.langchain.com';
 
+    /** @var list<array{method: string, url: string, json: array<string, mixed>}> */
+    private array $pendingRequests = [];
+
+    private bool $shutdownRegistered = false;
+
     public function __construct(
         private readonly CopilotConfig $config = new CopilotConfig(),
         private readonly ?Client $http = null,
@@ -52,7 +57,6 @@ final class LangSmithTracer
             return '';
         }
 
-        $client = $this->getClient();
         $runId = bin2hex(random_bytes(16));
         $now = self::nowWithMicroseconds();
 
@@ -78,15 +82,7 @@ final class LangSmithTracer
             $payload['reference_example_id'] = $referenceExampleId;
         }
 
-        try {
-            $client->post(self::API_BASE . '/runs', [
-                'headers' => $this->getHeaders(),
-                'json' => $payload,
-            ]);
-        } catch (\Throwable) {
-            // Run was never created; return empty to skip downstream endRun/createFeedback calls.
-            return '';
-        }
+        $this->enqueue('POST', self::API_BASE . '/runs', $payload);
 
         return $runId;
     }
@@ -113,7 +109,6 @@ final class LangSmithTracer
             return;
         }
 
-        $client = $this->getClient();
         $now = self::nowWithMicroseconds();
 
         $payload = [
@@ -135,14 +130,7 @@ final class LangSmithTracer
             $payload['extra'] = ['metadata' => $extraMetadata];
         }
 
-        try {
-            $client->patch(self::API_BASE . '/runs/' . $runId, [
-                'headers' => $this->getHeaders(),
-                'json' => $payload,
-            ]);
-        } catch (\Throwable) {
-            // Intentionally silent: telemetry must not break clinical flow.
-        }
+        $this->enqueue('PATCH', self::API_BASE . '/runs/' . $runId, $payload);
     }
 
     /**
@@ -159,8 +147,6 @@ final class LangSmithTracer
             return;
         }
 
-        $client = $this->getClient();
-
         $payload = [
             'run_id' => $runId,
             'key' => $key,
@@ -171,14 +157,7 @@ final class LangSmithTracer
             $payload['comment'] = $comment;
         }
 
-        try {
-            $client->post(self::API_BASE . '/feedback', [
-                'headers' => $this->getHeaders(),
-                'json' => $payload,
-            ]);
-        } catch (\Throwable) {
-            // Intentionally silent: telemetry must not break clinical flow.
-        }
+        $this->enqueue('POST', self::API_BASE . '/feedback', $payload);
     }
 
     /**
@@ -196,26 +175,61 @@ final class LangSmithTracer
             return;
         }
 
-        $client = $this->getClient();
         $runId = bin2hex(random_bytes(16));
         $now = self::nowWithMicroseconds();
 
-        try {
-            $client->post(self::API_BASE . '/runs', [
-                'headers' => $this->getHeaders(),
-                'json' => [
-                    'id' => $runId,
-                    'name' => $name,
-                    'run_type' => 'chain',
-                    'session_name' => $this->config->getLangSmithProject(),
-                    'inputs' => ['source' => 'openemr_clinical_copilot'],
-                    'outputs' => $metadata,
-                    'start_time' => $now,
-                    'end_time' => $now,
-                ],
-            ]);
-        } catch (\Throwable) {
-            // Intentionally silent: telemetry must not break clinical flow.
+        $this->enqueue('POST', self::API_BASE . '/runs', [
+            'id' => $runId,
+            'name' => $name,
+            'run_type' => 'chain',
+            'session_name' => $this->config->getLangSmithProject(),
+            'inputs' => ['source' => 'openemr_clinical_copilot'],
+            'outputs' => $metadata,
+            'start_time' => $now,
+            'end_time' => $now,
+        ]);
+    }
+
+    /**
+     * Drain the pending request queue, sending each to LangSmith.
+     *
+     * Called automatically via register_shutdown_function so that tracing
+     * HTTP calls happen after the response has been sent to the client.
+     * Tests call this explicitly instead of relying on shutdown.
+     */
+    public function flush(): void
+    {
+        if ($this->pendingRequests === []) {
+            return;
+        }
+
+        $client = $this->getClient();
+        $headers = $this->getHeaders();
+        $queue = $this->pendingRequests;
+        $this->pendingRequests = [];
+
+        foreach ($queue as $entry) {
+            try {
+                $client->request($entry['method'], $entry['url'], [
+                    'headers' => $headers,
+                    'json' => $entry['json'],
+                ]);
+            } catch (\Throwable) {
+                // Intentionally silent: telemetry must not break clinical flow.
+            }
+        }
+    }
+
+    /**
+     * @param array<string, mixed> $json
+     */
+    private function enqueue(string $method, string $url, array $json): void
+    {
+        $this->pendingRequests[] = ['method' => $method, 'url' => $url, 'json' => $json];
+
+        if (!$this->shutdownRegistered) {
+            $this->shutdownRegistered = true;
+            register_shutdown_function($this->flush(...));
         }
     }
 

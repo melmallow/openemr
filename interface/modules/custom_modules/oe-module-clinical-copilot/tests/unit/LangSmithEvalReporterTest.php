@@ -19,6 +19,7 @@ final class LangSmithEvalReporterTest extends TestCase
     /** @var array<int, array<string, mixed>> */
     private array $history;
     private MockHandler $mockHandler;
+    private LangSmithTracer $tracer;
 
     protected function setUp(): void
     {
@@ -44,9 +45,9 @@ final class LangSmithEvalReporterTest extends TestCase
         $handlerStack = HandlerStack::create($this->mockHandler);
         $handlerStack->push(Middleware::history($this->history));
         $client = new Client(['handler' => $handlerStack]);
-        $tracer = new LangSmithTracer(new CopilotConfig(), $client);
+        $this->tracer = new LangSmithTracer(new CopilotConfig(), $client);
 
-        return new LangSmithEvalReporter($tracer, $experimentName);
+        return new LangSmithEvalReporter($this->tracer, $experimentName);
     }
 
     /**
@@ -72,6 +73,8 @@ final class LangSmithEvalReporterTest extends TestCase
             passed: true,
             failureReason: null,
         );
+
+        $this->tracer->flush();
 
         // Expect 3 API calls: startRun (POST /runs), endRun (PATCH /runs/{id}), createFeedback (POST /feedback)
         $this->assertCount(3, $this->history);
@@ -110,6 +113,8 @@ final class LangSmithEvalReporterTest extends TestCase
             failureReason: 'missing_substring:Aspirin',
         );
 
+        $this->tracer->flush();
+
         // Check feedback has score 0.0 and failure reason
         $fbPayload = $this->payloadAt(2);
         $this->assertEquals(0.0, $fbPayload['score']);
@@ -126,6 +131,8 @@ final class LangSmithEvalReporterTest extends TestCase
 
         // Now report summary — should create one more feedback call
         $reporter->reportCategorySummary('labs');
+
+        $this->tracer->flush();
 
         // 6 calls for cases + 1 for summary feedback = 7
         $this->assertCount(7, $this->history);
@@ -145,6 +152,8 @@ final class LangSmithEvalReporterTest extends TestCase
         $reporter->reportCaseResult('c3', 'preventive', 'q3', true, null);
 
         $reporter->reportCategorySummary('preventive');
+
+        $this->tracer->flush();
 
         // 9 calls for cases + 1 summary = 10
         $summaryPayload = $this->payloadAt(9);
@@ -176,6 +185,8 @@ final class LangSmithEvalReporterTest extends TestCase
             failureReason: null,
         );
 
+        $this->tracer->flush();
+
         // startRun payload should include reference_example_id
         $startPayload = $this->payloadAt(0);
         $this->assertSame('example-uuid-abc', $startPayload['reference_example_id']);
@@ -194,6 +205,8 @@ final class LangSmithEvalReporterTest extends TestCase
             failureReason: null,
         );
 
+        $this->tracer->flush();
+
         $startPayload = $this->payloadAt(0);
         $this->assertArrayNotHasKey('reference_example_id', $startPayload);
     }
@@ -211,6 +224,8 @@ final class LangSmithEvalReporterTest extends TestCase
             failureReason: null,
         );
 
+        $this->tracer->flush();
+
         $startPayload = $this->payloadAt(0);
         $this->assertSame('eval-run-2026-04-30', $startPayload['session_name']);
     }
@@ -220,6 +235,8 @@ final class LangSmithEvalReporterTest extends TestCase
         $reporter = $this->createReporter(null);
 
         $reporter->reportCaseResult('case-1', 'labs', 'query', true, null);
+
+        $this->tracer->flush();
 
         $startPayload = $this->payloadAt(0);
         $experiment = $startPayload['extra']['metadata']['experiment'];
