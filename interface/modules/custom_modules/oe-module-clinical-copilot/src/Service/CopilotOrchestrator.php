@@ -250,6 +250,12 @@ final class CopilotOrchestrator
 
         $verification = $this->runVerificationSpan($payload, $parentRunId);
 
+        // Citations from the SourceAttributionChecker — maps claims to their
+        // source tools with snippets for the frontend citation UI.
+        $verificationCitations = isset($verification['citations']) && is_array($verification['citations'])
+            ? $verification['citations']
+            : [];
+
         // 7. If failed → block response
         $rawStatus = $verification['status'] ?? 'passed';
         $verificationStatus = is_string($rawStatus) ? $rawStatus : 'passed';
@@ -295,7 +301,7 @@ final class CopilotOrchestrator
 
         return [
             'content'      => $citationResult->cleanContent,
-            'citations'    => [],
+            'citations'    => $verificationCitations,
             'tool_results' => $toolResults,
             'tool_calls'   => $citationResult->toolCalls,
             'verification' => [

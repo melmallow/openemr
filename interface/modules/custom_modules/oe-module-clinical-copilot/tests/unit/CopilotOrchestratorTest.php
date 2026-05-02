@@ -134,6 +134,10 @@ final class CopilotOrchestratorTest extends TestCase
         $sources = array_column($result['tool_calls'], 'source');
         self::assertContains('llm_citation', $sources);
 
+        // citations populated from verification (source attribution)
+        self::assertIsArray($result['citations']);
+        self::assertNotEmpty($result['citations']);
+
         // verification status is 'passed'
         self::assertIsArray($result['verification']);
         self::assertSame('passed', $result['verification']['status']);
