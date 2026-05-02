@@ -101,6 +101,16 @@ final class CopilotConfig
             && class_exists(\Redis::class);
     }
 
+    public function getDrugInteractionModel(): string
+    {
+        $fromEnv = getenv('COPILOT_DRUG_INTERACTION_MODEL');
+        if (is_string($fromEnv) && $fromEnv !== '') {
+            return $fromEnv;
+        }
+
+        return 'claude-haiku-4-5-20251001';
+    }
+
     public function getEvalJudgeModel(): string
     {
         $fromEnv = getenv('COPILOT_EVAL_JUDGE_MODEL');

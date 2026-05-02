@@ -164,7 +164,7 @@ final class CopilotOrchestrator
         string $parentRunId,
         array $conversationHistory = [],
     ): ?array {
-        $tools = $this->buildAllToolSpecs();
+        $tools = $this->buildRelevantToolSpecs($message);
         if ($tools === []) {
             // No tools permitted for this user — fall back to deterministic
             return null;
@@ -439,6 +439,75 @@ final class CopilotOrchestrator
             $allSpecs,
             static fn (array $spec): bool => CopilotToolAcl::isAllowed($spec['name']),
         ));
+    }
+
+    /**
+     * Return a filtered subset of tool specs relevant to the user's query.
+     * Reduces input token count for focused queries while still sending all
+     * tools for broad queries like briefings.
+     *
+     * @return list<array<string, mixed>>
+     */
+    private function buildRelevantToolSpecs(string $message): array
+    {
+        $allTools = $this->buildAllToolSpecs();
+        $n = strtolower($message);
+
+        // Broad queries: send everything
+        if (str_contains($n, 'brief') || str_contains($n, 'summary') || str_contains($n, 'overview')) {
+            return $allTools;
+        }
+
+        /** @var array<string, list<string>> $toolGroups */
+        $toolGroups = [
+            'labs' => ['get_recent_labs', 'get_patient_demographics'],
+            'medications' => ['get_active_medications', 'get_patient_demographics', 'check_drug_interactions'],
+            'vitals' => ['get_vital_signs', 'get_patient_demographics'],
+            'allergies' => ['get_allergies', 'get_patient_demographics'],
+            'problems' => ['get_problem_list', 'get_patient_demographics'],
+            'encounters' => ['get_encounter_history', 'get_patient_demographics'],
+            'immunizations' => ['get_immunizations', 'get_patient_demographics'],
+            'preventive' => ['get_preventive_care_gaps', 'get_patient_demographics'],
+            'interactions' => ['get_active_medications', 'check_drug_interactions', 'get_patient_demographics'],
+        ];
+
+        /** @var array<string, list<string>> $keywords */
+        $keywords = [
+            'labs' => ['lab', 'a1c', 'result', 'blood test', 'panel', 'cbc', 'bmp', 'cmp', 'lipid', 'cholesterol', 'glucose', 'creatinine', 'potassium', 'sodium', 'hemoglobin', 'abnormal'],
+            'medications' => ['medication', 'prescription', 'drug', 'medicine', 'dose', 'dosage', 'taking', 'rx'],
+            'vitals' => ['vital', 'blood pressure', 'bp', 'weight', 'bmi', 'temperature', 'pulse', 'heart rate', 'spo2', 'oxygen'],
+            'allergies' => ['allerg', 'reaction'],
+            'problems' => ['problem', 'diagnosis', 'diagnoses', 'condition', 'disease'],
+            'encounters' => ['visit', 'encounter', 'last time', 'seen in', 'appointment'],
+            'immunizations' => ['immuniz', 'vaccin', 'shot'],
+            'preventive' => ['due', 'preventive', 'screening', 'overdue'],
+            'interactions' => ['interaction', 'interact', 'safe to take', 'safe to prescribe', 'can they take'],
+        ];
+
+        $relevantNames = [];
+        foreach ($keywords as $group => $terms) {
+            foreach ($terms as $term) {
+                if (str_contains($n, $term)) {
+                    $relevantNames = array_merge($relevantNames, $toolGroups[$group]);
+                    break;
+                }
+            }
+        }
+
+        // No keywords matched — send all tools so the LLM can decide
+        if ($relevantNames === []) {
+            return $allTools;
+        }
+
+        $relevantNames = array_unique($relevantNames);
+
+        $filtered = array_values(array_filter(
+            $allTools,
+            static fn (array $spec): bool => in_array($spec['name'], $relevantNames, true),
+        ));
+
+        // Safety: if filtering removed everything, return all
+        return $filtered !== [] ? $filtered : $allTools;
     }
 
     /**

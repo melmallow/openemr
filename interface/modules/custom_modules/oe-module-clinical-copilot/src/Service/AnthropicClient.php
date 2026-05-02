@@ -27,13 +27,18 @@ final class AnthropicClient
      * @param list<array<string, mixed>> $tools
      * @return array<string, mixed>
      */
-    public function createMessage(string $system, array $messages, array $tools): array
-    {
+    public function createMessage(
+        string $system,
+        array $messages,
+        array $tools,
+        int $maxTokens = 1024,
+        ?string $model = null,
+    ): array {
         $client = $this->http ?? new Client(['timeout' => max(5, (int) ($this->config->getResponseTimeoutMs() / 1000))]);
 
         $body = [
-            'model' => $this->config->getAnthropicModel(),
-            'max_tokens' => 4096,
+            'model' => $model ?? $this->config->getAnthropicModel(),
+            'max_tokens' => $maxTokens,
             'system' => $system,
             'messages' => $messages,
         ];

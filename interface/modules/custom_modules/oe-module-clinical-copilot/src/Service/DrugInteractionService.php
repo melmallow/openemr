@@ -173,7 +173,13 @@ Set "queried_drug_recognized" to false if the queried drug name is not a recogni
 TXT;
 
         $messages = [['role' => 'user', 'content' => $prompt]];
-        $response = $this->anthropicClient->createMessage($system, $messages, []);
+        $response = $this->anthropicClient->createMessage(
+            $system,
+            $messages,
+            [],
+            maxTokens: 1024,
+            model: $this->config->getDrugInteractionModel(),
+        );
 
         if (isset($response['error'])) {
             return [
