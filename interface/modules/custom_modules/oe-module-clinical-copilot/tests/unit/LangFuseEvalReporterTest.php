@@ -232,7 +232,7 @@ final class LangFuseEvalReporterTest extends TestCase
 
         $payload = json_decode((string) $datasetRequest->getBody(), true);
         $this->assertSame('langfuse-item-id-xyz', $payload['datasetItemId']);
-        $this->assertSame('eval-run-2026-05-01', $payload['datasetRunName']);
+        $this->assertSame('eval-run-2026-05-01', $payload['runName']);
     }
 
     public function testNoDatasetRunItemWhenCaseIdNotMapped(): void

@@ -395,7 +395,7 @@ final class LangFuseTracerTest extends TestCase
 
         $datasetPayload = json_decode((string) $datasetReq->getBody(), true);
         $this->assertSame('dataset-item-uuid-abc', $datasetPayload['datasetItemId']);
-        $this->assertSame('eval-run-2026-05-01', $datasetPayload['datasetRunName']);
+        $this->assertSame('eval-run-2026-05-01', $datasetPayload['runName']);
         $this->assertSame($runId, $datasetPayload['traceId']);
     }
 
