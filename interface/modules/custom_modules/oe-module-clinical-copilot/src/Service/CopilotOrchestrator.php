@@ -639,7 +639,10 @@ final class CopilotOrchestrator
             config: $this->config,
         );
 
-        $result = $service->check($drugName, $patientUuid);
+        // forceLlm=true: use LLM pharmacology assessment whenever credentials
+        // are present, even in the deterministic fallback path, since there
+        // is no meaningful deterministic alternative for drug interactions.
+        $result = $service->check($drugName, $patientUuid, forceLlm: true);
 
         $this->tracer->endRun($toolRunId, $this->sanitizeToolOutput('check_drug_interactions', $result));
 
