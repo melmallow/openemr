@@ -36,14 +36,32 @@ final class AnthropicClient
     ): array {
         $client = $this->http ?? new Client(['timeout' => max(5, (int) ($this->config->getResponseTimeoutMs() / 1000))]);
 
-        $body = [
-            'model' => $model ?? $this->config->getAnthropicModel(),
-            'max_tokens' => $maxTokens,
-            'system' => $system,
-            'messages' => $messages,
+        // System prompt as a structured block so Anthropic can cache it.
+        // The cache_control marker tells the API this content is stable across
+        // requests — it is processed at full speed on the first call and served
+        // from cache (~10x faster input processing) on subsequent calls.
+        $systemBlock = [
+            [
+                'type'          => 'text',
+                'text'          => $system,
+                'cache_control' => ['type' => 'ephemeral'],
+            ],
         ];
+
+        $body = [
+            'model'      => $model ?? $this->config->getAnthropicModel(),
+            'max_tokens' => $maxTokens,
+            'system'     => $systemBlock,
+            'messages'   => $messages,
+        ];
+
         if ($tools !== []) {
-            $body['tools'] = $tools;
+            // Mark the last tool so Anthropic caches the entire tools array.
+            // Tool specs are constant per user (ACL-filtered only) — safe to cache.
+            $cachedTools = $tools;
+            $lastIdx = count($cachedTools) - 1;
+            $cachedTools[$lastIdx]['cache_control'] = ['type' => 'ephemeral'];
+            $body['tools'] = $cachedTools;
         }
 
         $maxAttempts = 3;
@@ -53,9 +71,10 @@ final class AnthropicClient
             try {
                 $response = $client->post(self::API_URL, [
                     'headers' => [
-                        'x-api-key' => $this->config->getAnthropicApiKey(),
+                        'x-api-key'         => $this->config->getAnthropicApiKey(),
                         'anthropic-version' => '2023-06-01',
-                        'content-type' => 'application/json',
+                        'anthropic-beta'    => 'prompt-caching-2024-07-31',
+                        'content-type'      => 'application/json',
                     ],
                     'json' => $body,
                 ]);
