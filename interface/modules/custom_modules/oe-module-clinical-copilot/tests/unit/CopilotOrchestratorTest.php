@@ -184,17 +184,17 @@ final class CopilotOrchestratorTest extends TestCase
                 'usage' => ['input_tokens' => 500, 'output_tokens' => 80],
             ]);
 
-        // Force verification to fail by injecting a mock
+        // Force verification to fail via domain rule violation (e.g., impossible vital sign)
         $mockVerification = $this->createMock(VerificationServiceInterface::class);
         $mockVerification->method('verify')->willReturn([
             'status' => 'failed',
             'claims_verified' => 0,
-            'claims_flagged' => 1,
+            'claims_flagged' => 0,
             'content' => '',
             'citations' => [],
-            'rules_checked' => 0,
-            'rules_violated' => 0,
-            'violations' => [],
+            'rules_checked' => 1,
+            'rules_violated' => 1,
+            'violations' => ['Vital sign out of plausible range'],
         ]);
 
         putenv('COPILOT_LLM_ENABLED=1');

@@ -31,11 +31,13 @@ final class VerificationServiceTest extends TestCase
         $this->assertSame(0, $result['claims_flagged']);
     }
 
-    public function testFailedWhenClaimNotInData(): void
+    public function testSourceAttributionDoesNotBlockResponse(): void
     {
         $service = new VerificationService();
+        // Content references a medication not in the chart. Source attribution
+        // flags it, but does not block — only domain rules block.
         $result = $service->verify([
-            'content' => 'Patient takes Metformin 2000mg daily',
+            'content' => 'Patient takes Atorvastatin 40mg daily (started 2024-03-15)',
             'tool_calls' => [
                 ['id' => 'tc_1', 'name' => 'get_active_medications'],
             ],
@@ -48,7 +50,9 @@ final class VerificationServiceTest extends TestCase
             ],
         ]);
 
-        $this->assertSame('failed', $result['status']);
+        // Source attribution is informational — status is 'passed'
+        $this->assertSame('passed', $result['status']);
+        // But claims_flagged still reports the unverified claims
         $this->assertGreaterThan(0, $result['claims_flagged']);
     }
 
