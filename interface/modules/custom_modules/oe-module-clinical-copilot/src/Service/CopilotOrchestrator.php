@@ -215,6 +215,11 @@ final class CopilotOrchestrator
             $llmExtraMeta = ['ls_model_name' => $modelName, 'ls_provider' => 'anthropic'];
 
             if (isset($r['error'])) {
+                error_log(sprintf(
+                    'CopilotOrchestrator: LLM call failed on iteration=%d error=%s — falling back to deterministic',
+                    $iteration,
+                    json_encode($r['error']),
+                ));
                 $this->tracer->endRun($llmRunId, ['error' => $r['error']], $usageMetadata, $llmExtraMeta);
                 return null; // Fall back to deterministic
             }
@@ -288,8 +293,18 @@ final class CopilotOrchestrator
                 break;
             }
 
+            // Normalize tool_use input fields: the API requires `input` to be an
+            // object ({}), but the LLM sometimes returns null or [] for no-parameter
+            // tools. Sending these back in the next turn causes a 400 error.
+            $normalizedBlocks = array_map(static function (array $block): array {
+                if (($block['type'] ?? '') === 'tool_use' && !is_object($block['input'] ?? null) && (!is_array($block['input'] ?? null) || $block['input'] === [])) {
+                    $block['input'] = new \stdClass();
+                }
+                return $block;
+            }, $contentBlocks);
+
             // Append assistant's tool-use turn + our tool results for the next call
-            $messages[] = ['role' => 'assistant', 'content' => $contentBlocks];
+            $messages[] = ['role' => 'assistant', 'content' => $normalizedBlocks];
             $messages[] = ['role' => 'user',      'content' => $toolResultContent];
 
             // At max iterations, make one final call (without tools) to force a text answer
@@ -804,7 +819,13 @@ INSTRUCTIONS:
 - Never invent, guess, or extrapolate clinical facts. Only report what the tools return.
 - Do not diagnose, prescribe, or make treatment decisions.
 - If a query is not about this patient's clinical record, politely decline to answer.
-- Keep answers concise, clinically actionable, and well-organised.
+- Keep answers concise and well-organised.
+
+DATA PRESENTATION RULES:
+- Present lab values, vitals, and findings factually. State the value and whether it falls outside the reference range (e.g. "Potassium: 6.7 mEq/L (H, ref 3.5–5.0)").
+- Do NOT add urgency language such as "requires immediate attention", "critically elevated", "dangerously low", or similar phrases. The clinician determines urgency.
+- Do NOT characterise trends with interpretive adjectives such as "concerning", "worrying", or "alarming". State the direction and magnitude of change only (e.g. "Creatinine has risen from 1.9 → 2.1 → 2.3 mg/dL over the past six months").
+- Do NOT include a "Clinical Note" or "Assessment" section that renders a clinical opinion. If a summary is needed, limit it to objective facts drawn directly from the data.
 TXT;
     }
 

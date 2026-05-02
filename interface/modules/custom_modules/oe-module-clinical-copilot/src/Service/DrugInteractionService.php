@@ -83,6 +83,12 @@ final class DrugInteractionService
             : ($this->config->isLlmEnabled() && $this->config->hasAnthropicCredentials());
 
         if (!$useLlm) {
+            error_log(sprintf(
+                'DrugInteractionService: LLM skipped — forceLlm=%s hasCredentials=%s isLlmEnabled=%s',
+                $forceLlm ? 'true' : 'false',
+                $this->config->hasAnthropicCredentials() ? 'true' : 'false',
+                $this->config->isLlmEnabled() ? 'true' : 'false',
+            ));
             return $this->deterministicFallback($drugName, $currentDrugs);
         }
 
@@ -90,6 +96,10 @@ final class DrugInteractionService
 
         // Fall back to deterministic only if the LLM call itself failed
         if (($result['source'] ?? '') === 'llm_error' || ($result['source'] ?? '') === 'llm_parse_error') {
+            error_log(sprintf(
+                'DrugInteractionService: LLM assessment failed source=%s — falling back to deterministic',
+                $result['source'] ?? 'unknown',
+            ));
             return $this->deterministicFallback($drugName, $currentDrugs);
         }
 

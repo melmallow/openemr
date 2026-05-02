@@ -8,8 +8,9 @@ namespace OpenEMR\Modules\ClinicalCopilot\Verification\Rules;
  * Flags major drug interactions in the response payload.
  *
  * When the check_drug_interactions tool returns results containing a "major"
- * severity interaction, this rule fires a violation so the VerificationService
- * marks the response as "partial" — surfacing a prominent warning to the user.
+ * severity interaction, this rule fires a non-blocking warning (not a
+ * violation). The response is NOT blocked — major interactions are expected
+ * clinical content that should be surfaced, not suppressed.
  */
 final class MedicationInteractionRule
 {

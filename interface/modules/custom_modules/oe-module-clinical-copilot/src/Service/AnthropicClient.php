@@ -56,12 +56,25 @@ final class AnthropicClient
                 ]);
             } catch (RequestException $e) {
                 $code = $e->hasResponse() ? $e->getResponse()->getStatusCode() : 0;
+                $responseBody = $e->hasResponse() ? (string) $e->getResponse()->getBody() : '';
+                error_log(sprintf(
+                    'CopilotAnthropicClient: RequestException attempt=%d code=%d model=%s body=%s',
+                    $attempt,
+                    $code,
+                    $body['model'],
+                    substr($responseBody, 0, 500),
+                ));
                 if ($attempt < $maxAttempts && ($code === 429 || $code >= 500)) {
                     usleep(200000 * $attempt);
                     continue;
                 }
                 return $lastError;
             } catch (GuzzleException $e) {
+                error_log(sprintf(
+                    'CopilotAnthropicClient: GuzzleException attempt=%d message=%s',
+                    $attempt,
+                    substr($e->getMessage(), 0, 300),
+                ));
                 if ($attempt < $maxAttempts) {
                     usleep(150000 * $attempt);
                     continue;

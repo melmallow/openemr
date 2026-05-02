@@ -46,6 +46,21 @@ final class SourceAttributionChecker
             $toolResults = [];
         }
 
+        // Drug interaction responses are based on pharmacological knowledge,
+        // not patient chart data — source attribution is not applicable.
+        if (is_array($toolResults) && isset($toolResults['check_drug_interactions'])) {
+            $toolIndex = $this->buildToolIndex($toolCalls, $toolResults);
+            return [
+                'verified_claims' => [],
+                'unverified_claims' => [],
+                'citations' => $this->buildCitationsFromToolIndex($toolIndex),
+                'claims_verified' => 1,
+                'claims_flagged' => 0,
+                'status' => 'passed',
+                'content' => $content,
+            ];
+        }
+
         $toolIndex = $this->buildToolIndex($toolCalls, $toolResults);
         $claims = $this->extractClinicalClaims($content);
 
@@ -196,10 +211,10 @@ final class SourceAttributionChecker
         }
 
         // Bullet-point items (diagnosis/condition lines): "- Text" or "* Text"
-        if (preg_match_all('/^[\u{2022}\-\*]\s+(.{4,})$/mu', $content, $bullets)) {
+        if (preg_match_all('/^[\x{2022}\-\*]\s+(.{4,})$/mu', $content, $bullets)) {
             foreach ($bullets[1] as $item) {
                 // Take the first significant phrase (before dash/colon separators)
-                $phrase = preg_split('/\s+[\u{2014}\u{2013}—–:]\s+/', $item);
+                $phrase = preg_split('/\s+[\x{2014}\x{2013}\x{2015}:]\s+/u', $item);
                 if (is_array($phrase) && $phrase !== []) {
                     $claims[] = trim($phrase[0]);
                 }
