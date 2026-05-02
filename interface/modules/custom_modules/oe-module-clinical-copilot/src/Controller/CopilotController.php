@@ -85,7 +85,11 @@ final class CopilotController
             $result
         );
 
-        $this->auditLogger->logQuery((int) $session->get('pid', 0));
+        $this->auditLogger->logQuery(
+            (int) $session->get('pid', 0),
+            (string) $session->get('authUser', ''),
+            (string) $session->get('authProvider', ''),
+        );
 
         return RestControllerHelper::responseHandler($result + ['conversationId' => $conversationUuid], null, 200);
     }
@@ -134,7 +138,11 @@ final class CopilotController
             $result
         );
 
-        $this->auditLogger->logQuery((int) $session->get('pid', 0));
+        $this->auditLogger->logQuery(
+            (int) $session->get('pid', 0),
+            (string) $session->get('authUser', ''),
+            (string) $session->get('authProvider', ''),
+        );
 
         return RestControllerHelper::responseHandler($result + ['conversationId' => $conversationUuid], null, 200);
     }

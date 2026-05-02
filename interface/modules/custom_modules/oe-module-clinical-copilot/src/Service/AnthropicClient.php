@@ -8,6 +8,8 @@ use GuzzleHttp\Client;
 use GuzzleHttp\Exception\GuzzleException;
 use GuzzleHttp\Exception\RequestException;
 use OpenEMR\Modules\ClinicalCopilot\Config\CopilotConfig;
+use Psr\Log\LoggerInterface;
+use Psr\Log\NullLogger;
 
 /**
  * Minimal Anthropic Messages API client (tool-capable).
@@ -19,6 +21,7 @@ final class AnthropicClient
     public function __construct(
         private readonly CopilotConfig $config = new CopilotConfig(),
         private readonly ?Client $http = null,
+        private readonly LoggerInterface $logger = new NullLogger(),
     ) {
     }
 
@@ -80,25 +83,22 @@ final class AnthropicClient
                 ]);
             } catch (RequestException $e) {
                 $code = $e->hasResponse() ? $e->getResponse()->getStatusCode() : 0;
-                $responseBody = $e->hasResponse() ? (string) $e->getResponse()->getBody() : '';
-                error_log(sprintf(
-                    'CopilotAnthropicClient: RequestException attempt=%d code=%d model=%s body=%s',
-                    $attempt,
-                    $code,
-                    $body['model'],
-                    substr($responseBody, 0, 500),
-                ));
+                $this->logger->warning('Anthropic API request failed', [
+                    'attempt' => $attempt,
+                    'status_code' => $code,
+                    'model' => $body['model'],
+                    'exception' => $e,
+                ]);
                 if ($attempt < $maxAttempts && ($code === 429 || $code >= 500)) {
                     usleep(200000 * $attempt);
                     continue;
                 }
                 return $lastError;
             } catch (GuzzleException $e) {
-                error_log(sprintf(
-                    'CopilotAnthropicClient: GuzzleException attempt=%d message=%s',
-                    $attempt,
-                    substr($e->getMessage(), 0, 300),
-                ));
+                $this->logger->warning('Anthropic API connection error', [
+                    'attempt' => $attempt,
+                    'exception' => $e,
+                ]);
                 if ($attempt < $maxAttempts) {
                     usleep(150000 * $attempt);
                     continue;

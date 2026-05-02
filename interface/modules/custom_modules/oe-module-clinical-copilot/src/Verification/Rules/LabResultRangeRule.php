@@ -7,7 +7,7 @@ namespace OpenEMR\Modules\ClinicalCopilot\Verification\Rules;
 /**
  * Flags extreme numeric lab values when parsable (LOINC-specific rules can be added later).
  */
-final class LabResultRangeRule
+final class LabResultRangeRule implements VerificationRuleInterface
 {
     /**
      * @param array<string, mixed> $payload
@@ -32,7 +32,7 @@ final class LabResultRangeRule
                 continue;
             }
             $val = $row['value_quantity'] ?? $row['value_string'] ?? null;
-            $num = self::toFloat($val);
+            $num = NumericParser::toFloat($val);
             if ($num === null) {
                 continue;
             }
@@ -47,24 +47,6 @@ final class LabResultRangeRule
             if ($num > 1e6 || $num < -1e6) {
                 return 'A lab numeric value is outside an extreme guard band.';
             }
-        }
-
-        return null;
-    }
-
-    private static function toFloat(mixed $v): ?float
-    {
-        if ($v === null || $v === '') {
-            return null;
-        }
-        if (is_numeric($v)) {
-            return (float) $v;
-        }
-        if (!is_string($v)) {
-            return null;
-        }
-        if (preg_match('/-?\d+(?:\.\d+)?/', $v, $m)) {
-            return (float) $m[0];
         }
 
         return null;

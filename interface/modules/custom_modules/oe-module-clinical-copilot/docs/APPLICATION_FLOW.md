@@ -264,7 +264,7 @@ Returns `{status, claims_verified, claims_flagged, verified_claims, unverified_c
 ### 8.1 Conversation Service (`src/Service/ConversationService.php`)
 Dual-path storage:
 - **Database** (primary) - if `copilot_conversations` / `copilot_messages` tables exist
-- **Session** (fallback) - `$_SESSION['conversation:{uuid}']`
+- **Session** (fallback) - `SessionInterface::get('conversation:{uuid}')` via `SessionWrapperFactory`
 
 ### 8.2 Conversation Repository (`src/Repository/ConversationRepository.php`)
 - `ensureConversation()` - upsert conversation row (binary UUID)

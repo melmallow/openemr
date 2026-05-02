@@ -7,6 +7,7 @@ namespace OpenEMR\Modules\ClinicalCopilot\Verification;
 use OpenEMR\Modules\ClinicalCopilot\Verification\Rules\DateConsistencyRule;
 use OpenEMR\Modules\ClinicalCopilot\Verification\Rules\LabResultRangeRule;
 use OpenEMR\Modules\ClinicalCopilot\Verification\Rules\MedicationInteractionRule;
+use OpenEMR\Modules\ClinicalCopilot\Verification\Rules\VerificationRuleInterface;
 use OpenEMR\Modules\ClinicalCopilot\Verification\Rules\VitalSignRangeRule;
 
 final class DomainRulesEngine
@@ -14,7 +15,7 @@ final class DomainRulesEngine
     /**
      * Rules whose violations block the response (fail-closed).
      *
-     * @var list<class-string>
+     * @var list<class-string<VerificationRuleInterface>>
      */
     private const BLOCKING_RULES = [
         VitalSignRangeRule::class,
@@ -28,6 +29,7 @@ final class DomainRulesEngine
      */
     public function evaluate(array $payload): array
     {
+        /** @var list<VerificationRuleInterface> $rules */
         $rules = [
             new VitalSignRangeRule(),
             new LabResultRangeRule(),

@@ -4,13 +4,21 @@ declare(strict_types=1);
 
 namespace OpenEMR\Modules\ClinicalCopilot\Service;
 
+use OpenEMR\Common\Session\SessionWrapperFactory;
 use OpenEMR\Modules\ClinicalCopilot\Repository\ConversationRepository;
+use Symfony\Component\HttpFoundation\Session\SessionInterface;
 
 final class ConversationService
 {
     public function __construct(
         private readonly ConversationRepository $repository = new ConversationRepository(),
+        private readonly ?SessionInterface $session = null,
     ) {
+    }
+
+    private function getSession(): SessionInterface
+    {
+        return $this->session ?? SessionWrapperFactory::getInstance()->getActiveSession();
     }
 
     /**
@@ -49,7 +57,8 @@ final class ConversationService
         }
 
         $key = 'conversation:' . $conversationUuid;
-        $messages = $_SESSION[$key] ?? [];
+        $session = $this->getSession();
+        $messages = $session->get($key, []);
         if (!is_array($messages)) {
             $messages = [];
         }
@@ -61,7 +70,7 @@ final class ConversationService
             'tool_calls' => $assistantPayload['tool_calls'] ?? [],
             'tool_results' => $assistantPayload['tool_results'] ?? [],
         ];
-        $_SESSION[$key] = $messages;
+        $session->set($key, $messages);
     }
 
     /**
@@ -73,7 +82,7 @@ final class ConversationService
         if ($db !== []) {
             return $db;
         }
-        $messages = $_SESSION['conversation:' . $conversationUuid] ?? [];
+        $messages = $this->getSession()->get('conversation:' . $conversationUuid, []);
         return is_array($messages) ? $messages : [];
     }
 }

@@ -12,7 +12,7 @@ namespace OpenEMR\Modules\ClinicalCopilot\Verification\Rules;
  * violation). The response is NOT blocked — major interactions are expected
  * clinical content that should be surfaced, not suppressed.
  */
-final class MedicationInteractionRule
+final class MedicationInteractionRule implements VerificationRuleInterface
 {
     /**
      * @param array<string, mixed> $payload
