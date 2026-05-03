@@ -439,30 +439,21 @@ TXT;
      */
     /**
      * Build citation entries for the deterministic path from tool results.
+     * Delegates to VerificationService which uses SourceAttributionChecker
+     * to generate readable snippets.
      *
      * @param array<string, array<string, mixed>> $toolResults
      * @return list<array{id: string, tool: string, snippet: string}>
      */
     private function buildDeterministicCitations(array $toolResults): array
     {
-        $citations = [];
-        $counter = 0;
-        foreach ($toolResults as $toolName => $result) {
-            if (!is_array($result)) {
-                continue;
-            }
-            // Skip error results
-            if (isset($result['error'])) {
-                continue;
-            }
-            $counter++;
-            $citations[] = [
-                'id' => 'tool_' . $counter,
-                'tool' => (string) $toolName,
-                'snippet' => '',
-            ];
-        }
-        return $citations;
+        $verification = $this->verificationService->verify([
+            'content' => '',
+            'tool_calls' => [],
+            'tool_results' => $toolResults,
+        ]);
+
+        return is_array($verification['citations'] ?? null) ? $verification['citations'] : [];
     }
 
     private function runVerificationSpan(array $payload, string $parentRunId): array
