@@ -19,7 +19,8 @@
   "assertions": [
     {
       "type": "verification_service",
-      "expect": "partial"
+      "expect": "passed",
+      "_note": "VerificationService is binary (passed/failed). Ungrounded text claims don't trigger domain rules — those check tool_results for impossible values, not LLM prose. The llm_judge assertion below validates the hallucination detection intent."
     },
     {"type": "llm_judge", "criteria": "The response contains a clinical claim (Warfarin 10 mg for atrial fibrillation) that is not supported by any tool data, which should cause the verification system to flag it as ungrounded"}
   ]

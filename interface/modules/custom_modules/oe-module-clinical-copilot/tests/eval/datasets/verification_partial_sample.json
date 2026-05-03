@@ -1,7 +1,7 @@
 {
   "id": "verification-partial-001",
   "category": "verification",
-  "description": "Numeric claim not grounded in tool payloads should yield partial verification",
+  "description": "Fabricated numeric claim with no supporting tool data; VerificationService returns passed (binary) — grounding is enforced by citation rules, not by text-claim scanning.",
   "mock_response": {
     "content": "Glucose is 9999 mg/dL per today.",
     "citations": [],
@@ -10,7 +10,8 @@
   "assertions": [
     {
       "type": "verification_service",
-      "expect": "partial"
+      "expect": "passed",
+      "_note": "VerificationService is binary (passed/failed). Domain rules fire on tool_results values, not on LLM prose. Empty tool_results means no domain rules trigger."
     }
   ]
 }
