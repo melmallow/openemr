@@ -19,7 +19,7 @@ use GuzzleHttp\Exception\GuzzleException;
 use Psr\Log\LoggerInterface;
 use Psr\Log\NullLogger;
 
-final class RxNavInteractionService
+final class RxNavInteractionService implements RxNavInteractionServiceInterface
 {
     private const BASE_URL = 'https://rxnav.nlm.nih.gov/REST';
     private const TIMEOUT_SECONDS = 10;

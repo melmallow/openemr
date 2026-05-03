@@ -17,7 +17,7 @@ use OpenEMR\Services\Search\TokenSearchValue;
 use OpenEMR\Services\VitalsService;
 use OpenEMR\Validators\ProcessingResult;
 
-final class ClinicalDataService
+final class ClinicalDataService implements ClinicalDataServiceInterface
 {
     public function __construct(private readonly CacheService $cacheService = new CacheService())
     {
