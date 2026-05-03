@@ -17,6 +17,15 @@ final class EncounterHistoryTool implements ClinicalToolInterface
         return 'get_encounter_history';
     }
 
+    public function getSchema(): array
+    {
+        return [
+            'name'         => 'get_encounter_history',
+            'description'  => 'Retrieve the encounter history for the current patient, including visit dates, providers, chief complaints, and encounter summaries.',
+            'input_schema' => ['type' => 'object', 'properties' => new \stdClass(), 'required' => []],
+        ];
+    }
+
     public function execute(string $patientUuid): array
     {
         return $this->dataService->getEncounterHistory($patientUuid);

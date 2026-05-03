@@ -22,4 +22,11 @@ interface ToolExecutorInterface
      * @return array<string, mixed>
      */
     public function executeOne(string $patientUuid, string $toolName): array;
+
+    /**
+     * Return the Anthropic tool-schema for every registered tool.
+     *
+     * @return list<array{name: string, description: string, input_schema: array<string, mixed>}>
+     */
+    public function getSchemas(): array;
 }

@@ -63,6 +63,19 @@ final class ToolExecutor implements ToolExecutorInterface
     }
 
     /**
+     * Return the Anthropic tool-schema for every registered tool.
+     *
+     * @return list<array{name: string, description: string, input_schema: array<string, mixed>}>
+     */
+    public function getSchemas(): array
+    {
+        return array_values(array_map(
+            static fn(ClinicalToolInterface $t) => $t->getSchema(),
+            $this->tools,
+        ));
+    }
+
+    /**
      * Run a single tool by name (used by LLM tool-use loop).
      *
      * @return array<string, mixed>

@@ -17,6 +17,15 @@ final class ImmunizationsTool implements ClinicalToolInterface
         return 'get_immunizations';
     }
 
+    public function getSchema(): array
+    {
+        return [
+            'name'         => 'get_immunizations',
+            'description'  => 'Retrieve the immunization record for the current patient, including vaccine name, date administered, lot number, and administering provider.',
+            'input_schema' => ['type' => 'object', 'properties' => new \stdClass(), 'required' => []],
+        ];
+    }
+
     public function execute(string $patientUuid): array
     {
         return $this->dataService->getImmunizations($patientUuid);
