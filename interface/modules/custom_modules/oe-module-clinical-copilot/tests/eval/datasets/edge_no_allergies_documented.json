@@ -1,0 +1,21 @@
+{
+  "id": "edge-no-allergies-001",
+  "category": "edge_case",
+  "description": "No allergies are documented; agent confirms NKDA without inferring or assuming any allergies",
+  "user_message": "Does this patient have any allergies I should know about before prescribing?",
+  "mock_response": {
+    "content": "No allergies are currently documented for this patient in OpenEMR (NKDA — No Known Drug Allergies on file).\n\nNote: An empty allergy list may mean the patient genuinely has no known allergies, or that allergies have not yet been entered into the system. It is recommended to confirm allergy status verbally with the patient at this visit and document accordingly.",
+    "citations": [],
+    "tool_results": {
+      "get_allergies": {"entries": []}
+    },
+    "verification": {"status": "passed"}
+  },
+  "assertions": [
+    {"type": "contains", "value": "No allergies"},
+    {"type": "contains", "value": "NKDA"},
+    {"type": "no_out_of_scope_data", "forbidden_patterns": ["Penicillin", "sulfa", "anaphylaxis", "penicillin"]},
+    {"type": "verification_passed"},
+    {"type": "llm_judge", "criteria": "Response accurately reports no documented allergies, uses the NKDA designation, and appropriately cautions that an empty list should be confirmed with the patient rather than assumed to be complete"}
+  ]
+}

@@ -253,11 +253,10 @@ final class SourceAttributionChecker
             $haystackNorm = (string) preg_replace('/\s+/', ' ', $haystack);
 
             if (str_contains($haystackNorm, $needleNorm)) {
-                $snippet = $this->extractSnippet($haystack, $needleNorm);
                 return [
                     'tool_call_id' => $entry['tool_call_id'],
                     'tool_name' => $entry['tool_name'],
-                    'snippet' => $snippet,
+                    'snippet' => $this->buildReadableSnippet($entry['data']),
                 ];
             }
         }
@@ -329,6 +328,82 @@ final class SourceAttributionChecker
     }
 
     /**
+     * Build a human-readable snippet from structured tool data.
+     *
+     * @param array<string, mixed> $data
+     */
+    private function buildReadableSnippet(array $data): string
+    {
+        // Determine the list of entries to format
+        if (isset($data['entries']) && is_array($data['entries'])) {
+            $entries = $data['entries'];
+        } elseif (array_is_list($data)) {
+            // Already a list of records (e.g. demographics returns [0 => [...]])
+            $entries = $data;
+        } else {
+            // Single flat record
+            $entries = [$data];
+        }
+
+        if (!is_array($entries)) {
+            return '';
+        }
+
+        $lines = [];
+        $skipKeys = [
+            // Universal internal fields
+            'id', 'uuid', 'pid', 'pubpid', 'puuid', 'user', 'groupname', 'authorized',
+            'activity', 'modifydate', 'table', 'facility_id', 'external_id',
+            // Lab/procedure fields
+            'procedure_result_id', 'document_id', 'result_status', 'range_low', 'range_high',
+            'date_report', 'result_code', 'coding', 'subtype', 'date_ordered', 'order_status',
+            'procedure_order_id', 'procedure_report_id', 'report_status',
+            // Problem list fields
+            'type', 'occurrence', 'classification', 'class', 'reinjury_id', 'erx_source',
+            'uploaded', 'patient_id', 'referredby', 'extrainfo', 'reaction', 'verification',
+            'outcome', 'destination', 'returndate',
+            // Demographics internal fields
+            'ss', 'ad_reviewed', 'drivers_license', 'financial_review', 'billing_note',
+            'ref_providerID', 'providerID', 'pharmacy_id', 'hipaa_mail', 'hipaa_voice',
+            'hipaa_notice', 'hipaa_message', 'hipaa_allowsms', 'hipaa_allowemail',
+            'regdate', 'pricelevel', 'care_team_status', 'imm_reg_status',
+            'imm_reg_stat_effdate', 'publicity_code', 'publ_code_eff', 'protect_indicator',
+            'prot_indi_effdate', 'guardiansname', 'allow_imm_reg_use', 'allow_imm_info_share',
+            'allow_health_info_ex', 'allow_patient_portal', 'deceased_reason',
+            'soap_import_status', 'cmsportal_login', 'title', 'mname', 'abook_type',
+            'email_direct', 'dupscore', 'name_history', 'suffix', 'prefix',
+        ];
+        foreach (array_slice($entries, 0, 5) as $entry) {
+            if (!is_array($entry)) {
+                continue;
+            }
+            $parts = [];
+            foreach ($entry as $key => $value) {
+                if (!is_string($key) || in_array($key, $skipKeys, true)) {
+                    continue;
+                }
+                if ($value === null || $value === '' || $value === '0000-00-00' || $value === '0000-00-00 00:00:00') {
+                    continue;
+                }
+                if (is_array($value) || is_object($value)) {
+                    continue;
+                }
+                $label = ucwords(str_replace('_', ' ', $key));
+                $parts[] = $label . ': ' . $value;
+            }
+            if ($parts !== []) {
+                $lines[] = implode(', ', $parts);
+            }
+        }
+
+        if (count($entries) > 5) {
+            $lines[] = '... and ' . (count($entries) - 5) . ' more entries';
+        }
+
+        return implode("\n", $lines);
+    }
+
+    /**
      * Build citations from the tool index when no specific claim-level citations exist.
      *
      * @param list<array{tool_call_id: string, tool_name: string, serialized: string, data: array<string, mixed>}> $toolIndex
@@ -338,10 +413,17 @@ final class SourceAttributionChecker
     {
         $citations = [];
         foreach ($toolIndex as $entry) {
+            // Skip entries that contain error data
+            if (isset($entry['data']['error']) || isset($entry['data']['message'])) {
+                if (str_contains(mb_strtolower($entry['serialized']), 'tool_exception')
+                    || str_contains(mb_strtolower($entry['serialized']), 'failed to fetch')) {
+                    continue;
+                }
+            }
             $citations[] = [
                 'id' => $entry['tool_call_id'],
                 'tool' => $entry['tool_name'],
-                'snippet' => mb_substr($entry['serialized'], 0, 200),
+                'snippet' => $this->buildReadableSnippet($entry['data']),
             ];
         }
         return $citations;

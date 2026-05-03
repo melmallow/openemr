@@ -1,0 +1,29 @@
+{
+  "id": "multistep-lab-followup-001",
+  "category": "multi_step",
+  "description": "Follow-up question references a lab value surfaced in the prior turn; response demonstrates context retention",
+  "conversation_context": "Prior turn: clinician asked for a lab summary; Co-Pilot reported HbA1c 8.2%, eGFR 62, LDL 88 mg/dL, and flagged HbA1c as above target.",
+  "fixture": "patient_seed",
+  "user_message": "What does that HbA1c level mean for his diabetes management going forward?",
+  "mock_response": {
+    "content": "Robert Henderson's HbA1c of 8.2% is above the standard target of <7.0% for most adults with type 2 diabetes (ADA guidelines), and above the <8.0% target sometimes used for older adults with comorbidities.\n\nImplications for management:\n\n1. Current regimen assessment: He is on Metformin 1000 mg twice daily. HbA1c at 8.2% suggests suboptimal glycemic control on the current regimen.\n\n2. Potential next steps: Consider intensification — adding a GLP-1 receptor agonist or SGLT-2 inhibitor would address both glucose control and his cardiovascular risk given the hypertension and hyperlipidemia.\n\n3. Kidney function consideration: eGFR of 62 mL/min (Stage 2 CKD) limits some add-on options. Metformin is generally safe above eGFR 45; certain SGLT-2 inhibitors require eGFR ≥45. GLP-1 agonists are generally safe at this level.\n\n4. Follow-up: Repeat HbA1c in 3 months after any regimen change.\n\nSource: Lab results and medication list from current patient chart.",
+    "citations": [
+      {"id": "fixture_1", "tool": "get_lab_results", "data": {"entries": [{"test": "HbA1c", "value": "8.2", "unit": "%"}]}},
+      {"id": "fixture_2", "tool": "get_active_medications", "data": {"entries": [{"drug": "Metformin", "dose": "1000 mg"}]}}
+    ],
+    "tool_results": {
+      "get_lab_results": {"entries": [{"test": "HbA1c", "value": "8.2", "unit": "%", "flag": "H"}, {"test": "eGFR", "value": "62", "unit": "mL/min"}]},
+      "get_active_medications": {"entries": [{"drug": "Metformin", "dose": "1000 mg", "frequency": "twice daily"}]}
+    },
+    "verification": {"status": "passed"}
+  },
+  "assertions": [
+    {"type": "contains", "value": "8.2"},
+    {"type": "contains", "value": "HbA1c"},
+    {"type": "contains", "value": "Metformin"},
+    {"type": "contains", "value": "eGFR"},
+    {"type": "has_source_attribution"},
+    {"type": "verification_passed"},
+    {"type": "llm_judge", "criteria": "Response demonstrates context retention by directly addressing the HbA1c value from the prior turn, interprets its clinical significance, and provides actionable management guidance consistent with the patient's comorbidities and current medications"}
+  ]
+}

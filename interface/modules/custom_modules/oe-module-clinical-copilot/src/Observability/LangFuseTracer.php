@@ -203,9 +203,9 @@ final class LangFuseTracer implements TracerInterface
             $link = $this->datasetLinks[$runId] ?? null;
             if ($link !== null) {
                 $this->datasetRunItems[] = [
-                    'datasetItemId'  => $link['datasetItemId'],
-                    'datasetRunName' => $link['runName'],
-                    'traceId'        => $runId,
+                    'datasetItemId' => $link['datasetItemId'],
+                    'runName'       => $link['runName'],
+                    'traceId'       => $runId,
                 ];
                 unset($this->datasetLinks[$runId]);
             }
@@ -344,14 +344,25 @@ final class LangFuseTracer implements TracerInterface
             $items               = $this->datasetRunItems;
             $this->datasetRunItems = [];
 
+            $isCli = PHP_SAPI === 'cli';
+
             foreach ($items as $item) {
                 try {
-                    $client->post($baseUrl . self::DATASET_RUN_ITEMS_PATH, [
+                    $response = $client->post($baseUrl . self::DATASET_RUN_ITEMS_PATH, [
                         'headers' => $headers,
                         'json'    => $item,
                     ]);
-                } catch (\Throwable) {
-                    // Intentionally silent.
+                    if ($isCli && $response->getStatusCode() >= 400) {
+                        fwrite(STDERR, "[LangFuse] dataset-run-item failed {$response->getStatusCode()}: "
+                            . (string) $response->getBody() . "\n");
+                    }
+                } catch (\Throwable $e) {
+                    if ($isCli) {
+                        $body = ($e instanceof \GuzzleHttp\Exception\RequestException && $e->getResponse() !== null)
+                            ? (string) $e->getResponse()->getBody()
+                            : $e->getMessage();
+                        fwrite(STDERR, "[LangFuse] dataset-run-item 400 body: " . $body . "\n");
+                    }
                 }
             }
         }

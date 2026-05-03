@@ -15,7 +15,7 @@ use OpenEMR\Modules\ClinicalCopilot\Tool\PreventiveCareGapsTool;
 use OpenEMR\Modules\ClinicalCopilot\Tool\ProblemListTool;
 use OpenEMR\Modules\ClinicalCopilot\Tool\VitalSignsTool;
 
-final class ToolExecutor
+final class ToolExecutor implements ToolExecutorInterface
 {
     /** @var array<string, ClinicalToolInterface> */
     private array $tools = [];

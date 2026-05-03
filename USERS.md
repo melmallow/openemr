@@ -130,6 +130,73 @@ This takes 2–4 minutes when done properly. In practice, she skips steps or rel
 
 ---
 
+### Use Case 6: Vital Signs & Chronic Disease Trend Review
+
+**Trigger**: Dr. Mitchell asks "How has the blood pressure been tracking?" or "Show me the weight trend over the last year" or "Has the BMI changed since we started the medication?"
+
+**What the agent does**:
+- Pulls vital sign readings across all encounters and presents them as a longitudinal series: "BP readings over 12 months: 148/94 → 145/92 → 142/90 → 138/88 — gradual improvement"
+- Contextualizes the trend against the patient's current medications and any dose changes in the same period: "Amlodipine added January 2026 — BP has trended down in the two readings since"
+- Surfaces the most recent reading alongside the patient's target range for the relevant condition (e.g., <130/80 for a diabetic patient per ADA guidelines)
+- Flags when a trend is moving in the wrong direction despite an active treatment
+
+**What the agent does NOT do**:
+- Attribute causality — the agent states the timeline, not why the trend occurred
+- Recommend medication changes based on the trend
+- Replace the provider's clinical interpretation of the data
+
+**Why an agent, not a vitals flowsheet**: OpenEMR's vitals flowsheet shows a table of readings, but it has no awareness of what medications the patient was on at each measurement, what the clinical target is for this specific patient, or whether the trend represents improvement or deterioration against that target. Dr. Mitchell would have to cross-reference the medication list, look up the guideline target for this patient's risk profile, and manually compare the readings. The agent connects all three in a single response. Multi-turn lets her follow up: "When was the lisinopril increased?" → "What was the BP at the next visit after that?"
+
+**Performance Targets**:
+
+| Metric | Target | Rationale |
+|--------|--------|-----------|
+| Response latency (p95) | < 3 seconds | Often requested during the visit transition — speed matters |
+| Reading accuracy | 100% | Vitals must be reported exactly as stored; no rounding or silent averaging |
+| Outlier surfacing | Any reading >2 SD from patient's own mean flagged explicitly | A single dramatically abnormal reading can be the most important data point |
+| Gap disclosure | Required when readings span >6 months apart | A trend across a multi-year gap is misleading without disclosure |
+
+**Edge Cases**:
+
+- Requested vital type was never measured — patient has BP and HR on file but weight was never recorded; agent must distinguish "no vitals" from "this specific vital not captured" and not conflate them
+- Single outlier amid otherwise stable readings — one dramatically elevated reading surrounded by normal values; agent must surface it explicitly rather than averaging it away or burying it in a trend summary
+- Trend with a long gap — only two readings exist, separated by 3+ years; agent must flag that a meaningful trend cannot be drawn across the gap rather than presenting the comparison as if it were continuous data
+
+---
+
+### Use Case 7: Allergy & Contraindication Check Before Prescribing
+
+**Trigger**: Dr. Mitchell is about to prescribe a new medication mid-visit and asks "Any allergies I should know about?" or "Is this patient allergic to penicillin?" or "Is there anything in the allergy list that's relevant to sulfa drugs?"
+
+**What the agent does**:
+- Returns the complete allergy list with reaction type, severity, and date documented: "Penicillin — anaphylaxis (severe) — documented 2019-04-11"
+- When asked about a specific drug or drug class: checks whether the patient has a documented allergy to that drug or a related class (e.g., cephalosporin cross-reactivity with penicillin allergy)
+- Cross-references the allergy list against the active medication list to surface any existing medications that share a class with a documented allergen — a potential reconciliation gap
+- Flags allergies that were documented without a reaction type, which may indicate an intolerance rather than a true allergy
+
+**What the agent does NOT do**:
+- Make prescribing decisions or block orders — flags are informational
+- Provide exhaustive drug interaction data beyond what is in the patient's chart
+- Replace a full pharmacist review for high-risk prescribing scenarios
+
+**Why an agent, not an allergy banner**: OpenEMR displays a static allergy banner at the top of the chart, but it is a flat list with no clinical reasoning. It cannot tell Dr. Mitchell whether a penicillin allergy is relevant to the amoxicillin she is considering, whether the documented reaction was anaphylaxis or a rash (which changes the clinical calculus entirely), or whether a current medication in the patient's list already shares a class with a documented allergen. The agent surfaces the right information for the prescribing decision in front of her — not a generic list she has memorized from the banner.
+
+**Performance Targets**:
+
+| Metric | Target | Rationale |
+|--------|--------|-----------|
+| Response latency (p95) | < 2 seconds | Prescribing decisions happen in real-time mid-visit; any lag breaks the workflow |
+| Allergy recall completeness | 100% | Missing a documented allergy is a patient safety failure — no tolerance for false negatives |
+| Incomplete record flagging | 100% of allergies missing reaction type must be flagged | An intolerance and anaphylaxis carry entirely different clinical weight |
+| Out-of-scope data | 0% — no data from other patients may appear in the response | Allergy queries must be strictly scoped to the open chart |
+
+**Edge Cases**:
+
+- No allergies documented (NKDA) — agent must confirm the list is empty and explicitly note that an empty allergy list should be verified verbally with the patient, not assumed to be complete
+- Allergy documented without reaction type or severity — agent must flag the incomplete record and decline to characterize severity rather than assuming the worst or best case; clinician should confirm with the patient before prescribing
+
+---
+
 ## User Permissions & Access Boundaries
 
 Dr. Mitchell should only be able to query data for:

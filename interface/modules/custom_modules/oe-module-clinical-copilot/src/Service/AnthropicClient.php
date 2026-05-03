@@ -14,7 +14,7 @@ use Psr\Log\NullLogger;
 /**
  * Minimal Anthropic Messages API client (tool-capable).
  */
-final class AnthropicClient
+final class AnthropicClient implements AnthropicClientInterface
 {
     private const API_URL = 'https://api.anthropic.com/v1/messages';
 

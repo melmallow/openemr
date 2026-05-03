@@ -41,6 +41,10 @@ final class CopilotController
 
     public function chat(HttpRestRequest $request): Response
     {
+        // Capture any stray output (PHP notices, echo in loaded libs, etc.)
+        // that would corrupt the JSON response body.
+        ob_start();
+
         RestConfig::request_authorization_check($request, 'patients', 'demo');
 
         $payload = (array) json_decode((string) file_get_contents('php://input'), true);
@@ -51,14 +55,17 @@ final class CopilotController
             : bin2hex(random_bytes(16));
 
         if (!$this->config->isEnabled()) {
+            ob_end_clean();
             return RestControllerHelper::responseHandler(['error' => 'Clinical Co-Pilot is disabled.'], null, 503);
         }
 
         if ($patientUuid === '') {
+            ob_end_clean();
             return RestControllerHelper::responseHandler(['error' => 'No active patient in session. Open a patient chart first.'], null, 400);
         }
 
         if (!$this->hasPatientAccess($request, $patientUuid)) {
+            ob_end_clean();
             return RestControllerHelper::responseHandler(['error' => 'Not authorized for this patient.'], null, 403);
         }
 
@@ -91,6 +98,15 @@ final class CopilotController
             (string) $session->get('authProvider', ''),
         );
 
+        // Strip tool_results from client response — frontend doesn't use it.
+        unset($result['tool_results']);
+
+        // Discard any stray output that accumulated during processing
+        $strayOutput = ob_get_clean();
+        if ($strayOutput !== '' && $strayOutput !== false) {
+            error_log('[CopilotController] Discarded stray output: ' . substr($strayOutput, 0, 500));
+        }
+
         return RestControllerHelper::responseHandler($result + ['conversationId' => $conversationUuid], null, 200);
     }
 
@@ -100,20 +116,25 @@ final class CopilotController
      */
     public function briefing(HttpRestRequest $request): Response
     {
+        ob_start();
+
         RestConfig::request_authorization_check($request, 'patients', 'demo');
 
         $patientUuid = $this->patientContextResolver->resolveActivePatientUuidString($request);
         $conversationUuid = bin2hex(random_bytes(16));
 
         if (!$this->config->isEnabled()) {
+            ob_end_clean();
             return RestControllerHelper::responseHandler(['error' => 'Clinical Co-Pilot is disabled.'], null, 503);
         }
 
         if ($patientUuid === '') {
+            ob_end_clean();
             return RestControllerHelper::responseHandler(['error' => 'No active patient in session. Open a patient chart first.'], null, 400);
         }
 
         if (!$this->hasPatientAccess($request, $patientUuid)) {
+            ob_end_clean();
             return RestControllerHelper::responseHandler(['error' => 'Not authorized for this patient.'], null, 403);
         }
 
@@ -143,6 +164,13 @@ final class CopilotController
             (string) $session->get('authUser', ''),
             (string) $session->get('authProvider', ''),
         );
+
+        unset($result['tool_results']);
+
+        $strayOutput = ob_get_clean();
+        if ($strayOutput !== '' && $strayOutput !== false) {
+            error_log('[CopilotController] Discarded stray output (briefing): ' . substr($strayOutput, 0, 500));
+        }
 
         return RestControllerHelper::responseHandler($result + ['conversationId' => $conversationUuid], null, 200);
     }

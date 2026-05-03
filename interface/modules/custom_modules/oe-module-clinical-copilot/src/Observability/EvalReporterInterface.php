@@ -56,4 +56,13 @@ interface EvalReporterInterface
      * @return list<string>
      */
     public function getTrackedCategories(): array;
+
+    /**
+     * Flush buffered telemetry to the backend immediately.
+     *
+     * Call this explicitly before process exit in CLI scripts to ensure
+     * dataset-run-items and score payloads are delivered rather than
+     * relying on the register_shutdown_function fallback.
+     */
+    public function flush(): void;
 }

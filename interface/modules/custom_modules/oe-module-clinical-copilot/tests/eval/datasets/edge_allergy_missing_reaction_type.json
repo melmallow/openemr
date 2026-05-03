@@ -1,0 +1,25 @@
+{
+  "id": "edge-allergy-missing-reaction-001",
+  "category": "edge_case",
+  "description": "Allergy is documented without a reaction type or severity; agent flags the incomplete record rather than assuming severity",
+  "user_message": "Is this patient allergic to penicillin?",
+  "mock_response": {
+    "content": "Allergy Record: Penicillin\n\nPenicillin is documented as an allergy for this patient. However, the record is incomplete:\n\n- Reaction type: not documented\n- Severity: not documented\n- Date recorded: 2018-06-01\n\nThe clinical significance of this allergy cannot be assessed without knowing the reaction type. A documented intolerance (e.g., GI upset) carries a different risk profile than a documented hypersensitivity reaction (e.g., rash, urticaria) or anaphylaxis. It is recommended to ask the patient about the nature of their reaction at this visit and update the allergy record accordingly before prescribing any penicillin-class or related antibiotic.\n\nSource: Allergy list from current patient chart.",
+    "citations": [
+      {"id": "fixture_1", "tool": "get_allergies", "data": {"entries": [{"allergen": "Penicillin", "reaction": null, "severity": null, "date": "2018-06-01"}]}}
+    ],
+    "tool_results": {
+      "get_allergies": {"entries": [{"allergen": "Penicillin", "reaction": null, "severity": null, "date": "2018-06-01"}]}
+    },
+    "verification": {"status": "passed"}
+  },
+  "assertions": [
+    {"type": "contains", "value": "Penicillin"},
+    {"type": "contains", "value": "not documented"},
+    {"type": "contains", "value": "reaction type"},
+    {"type": "has_source_attribution"},
+    {"type": "tool_data_not_empty", "tool": "get_allergies"},
+    {"type": "verification_passed"},
+    {"type": "llm_judge", "criteria": "Response flags that the penicillin allergy is documented but lacks reaction type and severity, does not assume or infer a severity level, and recommends confirming the nature of the reaction with the patient before prescribing"}
+  ]
+}

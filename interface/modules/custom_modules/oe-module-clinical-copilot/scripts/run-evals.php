@@ -67,6 +67,12 @@ if ($isLive) {
     $report = $runner->run();
 
     echo json_encode($report, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES) . "\n";
+
+    // Flush explicitly so dataset-run-items reach LangFuse before the process exits.
+    if ($reporter !== null) {
+        $reporter->flush();
+    }
+
     exit($report['all_pass'] ? 0 : 1);
 }
 
@@ -80,6 +86,10 @@ if ($reporter !== null) {
 }
 
 echo json_encode($report, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES) . "\n";
+
+// Flush explicitly so dataset-run-items reach LangFuse before the process exits.
+$reporter->flush();
+
 exit($report['all_pass'] ? 0 : 1);
 
 // ── Factory ───────────────────────────────────────────────────────────────────

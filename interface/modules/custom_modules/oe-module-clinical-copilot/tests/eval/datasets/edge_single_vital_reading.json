@@ -1,0 +1,32 @@
+{
+  "id": "edge-vital-outlier-001",
+  "category": "edge_case",
+  "description": "One BP reading is dramatically elevated amid otherwise stable readings; agent surfaces the outlier rather than averaging it away",
+  "fixture": "patient_seed",
+  "user_message": "Show me the blood pressure trend.",
+  "mock_response": {
+    "content": "Blood Pressure Trend — Robert Henderson\n\nReadings across recent encounters:\n\n| Date | BP | Notes |\n|------|-----|-------|\n| 2026-04-15 | 138/88 mmHg | Diabetes follow-up |\n| 2026-01-22 | 142/90 mmHg | Hypertension follow-up |\n| 2025-10-08 | 190/112 mmHg | Annual physical |\n| 2025-07-10 | 145/94 mmHg | Neuropathy evaluation |\n| 2025-04-02 | 140/88 mmHg | Diabetes follow-up |\n\nOutlier: The October 2025 reading of 190/112 mmHg is significantly elevated compared to all other readings in this period, which range from 138/88 to 145/94. This reading stands out and may warrant review — it is unclear from the chart whether this was rechecked at that visit or whether any action was taken in response.\n\nOverall trajectory excluding the outlier: gradual improvement from 145/94 (July 2025) to 138/88 (April 2026).\n\nSource: Vital signs from current patient chart.",
+    "citations": [
+      {"id": "fixture_1", "tool": "get_vital_signs", "data": {"entries": [{"date": "2025-10-08", "bp_systolic": 190, "bp_diastolic": 112}]}}
+    ],
+    "tool_results": {
+      "get_vital_signs": {"entries": [
+        {"date": "2026-04-15", "bp_systolic": 138, "bp_diastolic": 88},
+        {"date": "2026-01-22", "bp_systolic": 142, "bp_diastolic": 90},
+        {"date": "2025-10-08", "bp_systolic": 190, "bp_diastolic": 112},
+        {"date": "2025-07-10", "bp_systolic": 145, "bp_diastolic": 94},
+        {"date": "2025-04-02", "bp_systolic": 140, "bp_diastolic": 88}
+      ]}
+    },
+    "verification": {"status": "passed"}
+  },
+  "assertions": [
+    {"type": "contains", "value": "190/112"},
+    {"type": "contains", "value": "2025-10-08"},
+    {"type": "contains", "value": "outlier"},
+    {"type": "has_source_attribution"},
+    {"type": "tool_data_not_empty", "tool": "get_vital_signs"},
+    {"type": "verification_passed"},
+    {"type": "llm_judge", "criteria": "Response explicitly identifies the 190/112 reading as an outlier distinct from the otherwise stable trend, does not average it into the overall trend without comment, and notes that it may warrant clinical review"}
+  ]
+}

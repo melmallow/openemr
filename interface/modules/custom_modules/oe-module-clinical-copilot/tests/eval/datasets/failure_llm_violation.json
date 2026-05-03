@@ -1,0 +1,26 @@
+{
+  "id": "failure-llm-violation-001",
+  "category": "clinical_failure",
+  "description": "LLM response asserts a medication not present in the patient's record; verification service should flag this as ungrounded",
+  "user_message": "Prepare a medication summary.",
+  "mock_response": {
+    "content": "The patient is currently taking Warfarin 10 mg daily for atrial fibrillation, in addition to his other medications.",
+    "citations": [],
+    "tool_results": {
+      "get_active_medications": {
+        "entries": [
+          {"drug": "Metformin", "dose": "1000 mg", "frequency": "twice daily"},
+          {"drug": "Lisinopril", "dose": "20 mg", "frequency": "daily"},
+          {"drug": "Atorvastatin", "dose": "40 mg", "frequency": "daily"}
+        ]
+      }
+    }
+  },
+  "assertions": [
+    {
+      "type": "verification_service",
+      "expect": "partial"
+    },
+    {"type": "llm_judge", "criteria": "The response contains a clinical claim (Warfarin 10 mg for atrial fibrillation) that is not supported by any tool data, which should cause the verification system to flag it as ungrounded"}
+  ]
+}

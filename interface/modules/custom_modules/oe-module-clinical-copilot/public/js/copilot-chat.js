@@ -54,7 +54,8 @@
         loadingNode: null
     };
     var conversationStorageKey = 'clinicalCopilotConversation:' + state.pid;
-    var briefingCacheKey = 'clinicalCopilotBriefing:' + state.pid;
+    var BRIEFING_CACHE_VERSION = 3;
+    var briefingCacheKey = 'clinicalCopilotBriefing:v' + BRIEFING_CACHE_VERSION + ':' + state.pid;
 
     renderShell();
 
@@ -169,6 +170,80 @@
 
     function getToolDisplayName(toolName) {
         return toolDisplayNames[toolName] || toolName;
+    }
+
+    /**
+     * Convert a raw JSON snippet into readable key-value text.
+     */
+    function formatSnippet(raw) {
+        if (!raw) { return ''; }
+        // Try to parse as JSON and extract meaningful fields
+        try {
+            var trimmed = raw.replace(/^\.{3}/, '').replace(/\.{3}$/, '');
+            var obj = JSON.parse(trimmed);
+            if (obj && typeof obj === 'object') {
+                return formatObject(obj);
+            }
+        } catch (e) {
+            // Not valid JSON — try to clean up the raw string
+        }
+        // Fallback: strip JSON syntax for readability
+        return raw
+            .replace(/[{}\[\]"]/g, '')
+            .replace(/,/g, ', ')
+            .replace(/:/g, ': ')
+            .replace(/\s+/g, ' ')
+            .trim()
+            .substring(0, 300);
+    }
+
+    function formatObject(obj) {
+        var lines = [];
+        var entries = obj.entries || obj;
+        if (Array.isArray(entries)) {
+            for (var i = 0; i < Math.min(entries.length, 5); i++) {
+                lines.push(formatEntry(entries[i]));
+            }
+            if (entries.length > 5) { lines.push('... and ' + (entries.length - 5) + ' more'); }
+        } else {
+            lines.push(formatEntry(entries));
+        }
+        return lines.join('\n');
+    }
+
+    function formatEntry(entry) {
+        if (typeof entry !== 'object' || entry === null) { return String(entry); }
+        var parts = [];
+        var skipKeys = {
+            'id':1, 'uuid':1, 'pid':1, 'pubpid':1, 'puuid':1, 'user':1, 'groupname':1,
+            'authorized':1, 'activity':1, 'modifydate':1, 'table':1, 'facility_id':1, 'external_id':1,
+            'procedure_result_id':1, 'document_id':1, 'result_status':1, 'range_low':1, 'range_high':1,
+            'date_report':1, 'result_code':1, 'coding':1, 'subtype':1, 'date_ordered':1, 'order_status':1,
+            'procedure_order_id':1, 'procedure_report_id':1, 'report_status':1,
+            'type':1, 'occurrence':1, 'classification':1, 'class':1, 'reinjury_id':1, 'erx_source':1,
+            'uploaded':1, 'patient_id':1, 'referredby':1, 'extrainfo':1, 'reaction':1, 'verification':1,
+            'outcome':1, 'destination':1, 'returndate':1,
+            'ss':1, 'ad_reviewed':1, 'drivers_license':1, 'financial_review':1, 'billing_note':1,
+            'ref_providerID':1, 'providerID':1, 'pharmacy_id':1, 'hipaa_mail':1, 'hipaa_voice':1,
+            'hipaa_notice':1, 'hipaa_message':1, 'hipaa_allowsms':1, 'hipaa_allowemail':1,
+            'regdate':1, 'pricelevel':1, 'care_team_status':1, 'imm_reg_status':1,
+            'imm_reg_stat_effdate':1, 'publ_code_eff':1, 'protect_indicator':1, 'prot_indi_effdate':1,
+            'guardiansname':1, 'allow_imm_reg_use':1, 'allow_imm_info_share':1,
+            'allow_health_info_ex':1, 'allow_patient_portal':1, 'deceased_reason':1,
+            'soap_import_status':1, 'cmsportal_login':1, 'title':1, 'mname':1, 'abook_type':1,
+            'email_direct':1, 'dupscore':1, 'name_history':1, 'suffix':1, 'prefix':1,
+            'publicity_code':1, 'imm_reg_stat_effdate':1
+        };
+        for (var key in entry) {
+            if (!Object.prototype.hasOwnProperty.call(entry, key)) { continue; }
+            if (skipKeys[key]) { continue; }
+            var val = entry[key];
+            if (val === null || val === '' || val === '0000-00-00' || val === '0000-00-00 00:00:00') { continue; }
+            if (typeof val === 'object') { continue; }
+            var label = key.replace(/_/g, ' ').replace(/\b\w/g, function(c){ return c.toUpperCase(); });
+            parts.push(label + ': ' + val);
+        }
+        return parts.join(', ');
     }
 
     function findCitationForSection(sectionLabel, citations) {
@@ -308,12 +383,6 @@
                 label.className = 'copilot-content-label';
                 label.textContent = labelText;
 
-                // Add citation marker after section header
-                var citation = findCitationForSection(labelText, citations);
-                if (citation) {
-                    label.appendChild(createCitationMarker(citation));
-                }
-
                 div.appendChild(label);
                 if (headerRemainder !== '') {
                     var hval = document.createElement('div');
@@ -395,6 +464,60 @@
         }
         card.appendChild(topRow);
         card.appendChild(body);
+
+        // Render source attribution list for assistant messages with citations
+        if (isAssistant && Array.isArray(message.citations) && message.citations.length > 0) {
+            var sourcesDiv = document.createElement('div');
+            sourcesDiv.className = 'copilot-sources';
+            var sourcesLabel = document.createElement('span');
+            sourcesLabel.className = 'copilot-sources-label';
+            sourcesLabel.textContent = 'Sources: ';
+            sourcesDiv.appendChild(sourcesLabel);
+            var seen = {};
+            for (var ci = 0; ci < message.citations.length; ci++) {
+                var cit = message.citations[ci];
+                var toolName = cit.tool || cit.name || '';
+                if (!toolName || seen[toolName]) {
+                    continue;
+                }
+                // Skip citations that contain error data
+                var snippet = cit.snippet || '';
+                if (/tool_exception|error/i.test(snippet) && /failed to fetch/i.test(snippet)) {
+                    continue;
+                }
+                seen[toolName] = true;
+                if (Object.keys(seen).length > 1) {
+                    sourcesDiv.appendChild(document.createTextNode(' '));
+                }
+                var tagWrapper = document.createElement('span');
+                tagWrapper.className = 'copilot-source-wrapper';
+                var sourceTag = document.createElement('span');
+                sourceTag.className = 'copilot-source-tag';
+                sourceTag.textContent = getToolDisplayName(toolName);
+                tagWrapper.appendChild(sourceTag);
+
+                var snippetText = formatSnippet(snippet);
+                var popup = document.createElement('div');
+                popup.className = 'copilot-source-popup';
+                popup.style.display = 'none';
+                popup.textContent = snippetText || 'Data from ' + getToolDisplayName(toolName);
+                sourceTag.addEventListener('click', (function(p) {
+                    return function(e) {
+                        e.stopPropagation();
+                        // Close any other open popups
+                        var allPopups = root.querySelectorAll('.copilot-source-popup');
+                        for (var pi = 0; pi < allPopups.length; pi++) {
+                            if (allPopups[pi] !== p) { allPopups[pi].style.display = 'none'; }
+                        }
+                        p.style.display = p.style.display === 'none' ? 'block' : 'none';
+                    };
+                })(popup));
+                tagWrapper.appendChild(popup);
+                sourcesDiv.appendChild(tagWrapper);
+            }
+            card.appendChild(sourcesDiv);
+        }
+
         if (message.footer) {
             var footer = document.createElement('div');
             footer.className = 'copilot-message-footer';
@@ -813,12 +936,18 @@
         });
     }
 
-    // Close citation popups on outside click
+    // Close citation and source popups on outside click
     document.addEventListener('click', function (e) {
         if (!e.target.closest('.copilot-citation-wrapper')) {
             var popups = root.querySelectorAll('.copilot-citation-popup');
             for (var i = 0; i < popups.length; i++) {
                 popups[i].style.display = 'none';
+            }
+        }
+        if (!e.target.closest('.copilot-source-wrapper')) {
+            var sourcePopups = root.querySelectorAll('.copilot-source-popup');
+            for (var j = 0; j < sourcePopups.length; j++) {
+                sourcePopups[j].style.display = 'none';
             }
         }
     });
@@ -896,7 +1025,7 @@
             root.dataset.pid = pid;
             root.dataset.apiCsrf = newCsrf;
             conversationStorageKey = 'clinicalCopilotConversation:' + pid;
-            briefingCacheKey = 'clinicalCopilotBriefing:' + pid;
+            briefingCacheKey = 'clinicalCopilotBriefing:v' + BRIEFING_CACHE_VERSION + ':' + pid;
             activeTab = categoryOrder[0];
             if (retryButton) { retryButton.disabled = true; }
             if (sendButton) { sendButton.disabled = false; }

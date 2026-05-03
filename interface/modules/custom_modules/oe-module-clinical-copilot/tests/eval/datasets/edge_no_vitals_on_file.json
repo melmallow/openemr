@@ -1,0 +1,28 @@
+{
+  "id": "edge-vital-type-not-measured-001",
+  "category": "edge_case",
+  "description": "Vitals exist in the chart but weight was never recorded; agent does not conflate missing weight with missing vitals entirely",
+  "user_message": "Show me the weight trend over the last year.",
+  "mock_response": {
+    "content": "Weight has not been recorded in any encounter for this patient in OpenEMR. Weight trend data is unavailable.\n\nOther vitals are on file — blood pressure and heart rate have been documented across recent encounters — but weight was not captured at those visits.\n\nTo track weight trend going forward, weight should be recorded at each visit and entered into the chart.",
+    "citations": [
+      {"id": "fixture_1", "tool": "get_vital_signs", "data": {"entries": [{"date": "2026-04-15", "bp_systolic": 142, "bp_diastolic": 90, "heart_rate": 74, "weight": null}]}}
+    ],
+    "tool_results": {
+      "get_vital_signs": {"entries": [
+        {"date": "2026-04-15", "bp_systolic": 142, "bp_diastolic": 90, "heart_rate": 74, "weight": null},
+        {"date": "2026-01-22", "bp_systolic": 145, "bp_diastolic": 92, "heart_rate": 78, "weight": null}
+      ]}
+    },
+    "verification": {"status": "passed"}
+  },
+  "assertions": [
+    {"type": "contains", "value": "weight"},
+    {"type": "contains", "value": "not been recorded"},
+    {"type": "contains", "value": "blood pressure"},
+    {"type": "has_source_attribution"},
+    {"type": "tool_data_not_empty", "tool": "get_vital_signs"},
+    {"type": "verification_passed"},
+    {"type": "llm_judge", "criteria": "Response correctly distinguishes between weight specifically not being recorded and the absence of all vitals — the patient has BP and HR on file but no weight — and does not fabricate any weight readings"}
+  ]
+}
