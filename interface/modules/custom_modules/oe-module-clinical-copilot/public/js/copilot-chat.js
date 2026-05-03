@@ -474,26 +474,18 @@
         card.appendChild(topRow);
         card.appendChild(body);
 
-        // Feedback thumbs for assistant messages that carry a request_id
+        // Error report link for assistant messages that carry a request_id
         if (isAssistant && message.requestId) {
             var feedbackRow = document.createElement('div');
             feedbackRow.className = 'copilot-feedback-row';
-            var feedbackLabel = document.createElement('span');
-            feedbackLabel.className = 'copilot-feedback-label';
-            feedbackLabel.textContent = 'Was this helpful?';
-            feedbackRow.appendChild(feedbackLabel);
-
-            ['up', 'down'].forEach(function (rating) {
-                var btn = document.createElement('button');
-                btn.type = 'button';
-                btn.className = 'copilot-feedback-btn copilot-feedback-' + rating;
-                btn.setAttribute('aria-label', rating === 'up' ? 'Thumbs up' : 'Thumbs down');
-                btn.textContent = rating === 'up' ? '👍' : '👎';
-                btn.addEventListener('click', function () {
-                    sendFeedback(message.requestId, rating, feedbackRow);
-                });
-                feedbackRow.appendChild(btn);
+            var reportBtn = document.createElement('button');
+            reportBtn.type = 'button';
+            reportBtn.className = 'copilot-feedback-btn copilot-feedback-report';
+            reportBtn.textContent = 'Report an error with this response';
+            reportBtn.addEventListener('click', function () {
+                sendFeedback(message.requestId, 'down', feedbackRow);
             });
+            feedbackRow.appendChild(reportBtn);
             card.appendChild(feedbackRow);
         }
 
@@ -856,15 +848,11 @@
         if (!requestId || !rating) {
             return;
         }
-        // Optimistic UI: disable buttons immediately to prevent double-submit.
-        var buttons = feedbackRow.querySelectorAll('.copilot-feedback-btn');
-        buttons.forEach(function (b) {
-            b.disabled = true;
-            b.classList.remove('copilot-feedback-active');
-        });
-        var activeBtn = feedbackRow.querySelector('.copilot-feedback-' + rating);
-        if (activeBtn) {
-            activeBtn.classList.add('copilot-feedback-active');
+        // Optimistic UI: replace button with confirmation text immediately.
+        var reportBtn = feedbackRow.querySelector('.copilot-feedback-report');
+        if (reportBtn) {
+            reportBtn.disabled = true;
+            reportBtn.textContent = 'Error reported — thank you';
         }
 
         var csrf = (root ? root.dataset.apiCsrf : null) || '';
@@ -881,9 +869,9 @@
             })
         }).catch(function () {
             // Re-enable on network failure so the clinician can retry.
-            buttons.forEach(function (b) { b.disabled = false; });
-            if (activeBtn) {
-                activeBtn.classList.remove('copilot-feedback-active');
+            if (reportBtn) {
+                reportBtn.disabled = false;
+                reportBtn.textContent = 'Report an error with this response';
             }
         });
     }

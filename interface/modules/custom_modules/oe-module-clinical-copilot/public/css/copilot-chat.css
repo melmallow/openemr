@@ -463,3 +463,32 @@
         width: calc(100vw - 1rem);
     }
 }
+
+/* ── Feedback / error reporting ── */
+
+.copilot-feedback-row {
+    margin-top: 0.4rem;
+    padding-top: 0.3rem;
+    border-top: 1px solid #f0f0f0;
+}
+
+.copilot-feedback-report {
+    background: none;
+    border: none;
+    padding: 0;
+    font-size: 0.75rem;
+    color: #9ca3af;
+    cursor: pointer;
+    text-decoration: underline;
+    text-underline-offset: 2px;
+}
+
+.copilot-feedback-report:hover {
+    color: #6b7280;
+}
+
+.copilot-feedback-report:disabled {
+    cursor: default;
+    text-decoration: none;
+    color: #6b7280;
+}
