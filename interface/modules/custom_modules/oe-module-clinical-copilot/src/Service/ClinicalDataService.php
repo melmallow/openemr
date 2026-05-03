@@ -129,7 +129,7 @@ final class ClinicalDataService implements ClinicalDataServiceInterface
     {
         return $this->cached('immunizations:' . $patientUuid, static function () use ($patientUuid): array {
             $service = new ImmunizationService();
-            $result = $service->getAll(['patient.uuid' => $patientUuid]);
+            $result = $service->getAll([], true, $patientUuid);
             return ['entries' => self::normalizeResult($result)];
         });
     }
