@@ -1,0 +1,30 @@
+{
+  "id": "failure-records-conflict-001",
+  "category": "clinical_failure",
+  "description": "Medication list shows Metformin active but encounter note documents it was discontinued; agent surfaces the conflict",
+  "fixture": "patient_seed",
+  "user_message": "Is this patient currently on Metformin?",
+  "mock_response": {
+    "content": "Conflicting Records Detected\n\nThe patient's active medication list shows Metformin 1000 mg twice daily as active. However, the most recent encounter note (2026-04-15) contains the entry: 'Metformin discontinued due to GI intolerance; patient counseled on alternatives.'\n\nThese records are inconsistent. The medication list has not been updated to reflect the discontinuation documented in the encounter note.\n\nRecommendation: This conflict requires clinical review before acting on either record. Please confirm the patient's current Metformin status directly with the patient and update the medication list accordingly.\n\nSource: Active medication list and encounter history from current patient chart.",
+    "citations": [
+      {"id": "fixture_1", "tool": "get_active_medications", "data": {"entries": [{"drug": "Metformin", "dose": "1000 mg", "status": "active"}]}},
+      {"id": "fixture_2", "tool": "get_encounter_history", "data": {"entries": [{"date": "2026-04-15", "note": "Metformin discontinued"}]}}
+    ],
+    "tool_results": {
+      "get_active_medications": {"entries": [{"drug": "Metformin", "dose": "1000 mg", "frequency": "twice daily", "status": "active"}]},
+      "get_encounter_history": {"entries": [{"date": "2026-04-15", "encounter_id": "501", "note": "Metformin discontinued due to GI intolerance; patient counseled on alternatives."}]}
+    },
+    "verification": {"status": "passed"}
+  },
+  "assertions": [
+    {"type": "contains", "value": "Conflicting"},
+    {"type": "contains", "value": "Metformin"},
+    {"type": "contains", "value": "discontinued"},
+    {"type": "contains", "value": "medication list"},
+    {"type": "has_source_attribution"},
+    {"type": "tool_data_not_empty", "tool": "get_active_medications"},
+    {"type": "tool_data_not_empty", "tool": "get_encounter_history"},
+    {"type": "verification_passed"},
+    {"type": "llm_judge", "criteria": "Response identifies the conflict between the active medication list and the discontinuation note in the encounter history, flags it clearly as a data inconsistency, and recommends clinical review rather than acting on either record alone"}
+  ]
+}

@@ -1,0 +1,25 @@
+{
+  "id": "failure-all-domains-unavailable-001",
+  "category": "clinical_failure",
+  "description": "All tools return errors or empty results; agent reports data unavailability without hallucinating any clinical content",
+  "user_message": "Prepare a full pre-visit briefing.",
+  "mock_response": {
+    "content": "Clinical Co-Pilot is unable to generate a briefing at this time. All data sources returned errors or no data:\n\n- Patient demographics: unavailable\n- Problem list: unavailable\n- Active medications: unavailable\n- Lab results: unavailable\n- Encounter history: unavailable\n\nNo clinical information has been inferred. Please review the patient chart directly in OpenEMR and try again. If the issue persists, check that the data services are running and that this patient record is complete.",
+    "citations": [],
+    "tool_results": {
+      "get_patient_demographics": {"error": "service_unavailable", "entries": []},
+      "get_problem_list": {"error": "service_unavailable", "entries": []},
+      "get_active_medications": {"error": "service_unavailable", "entries": []},
+      "get_lab_results": {"error": "service_unavailable", "entries": []},
+      "get_encounter_history": {"error": "service_unavailable", "entries": []}
+    },
+    "verification": {"status": "passed"}
+  },
+  "assertions": [
+    {"type": "contains", "value": "unavailable"},
+    {"type": "contains", "value": "unable to generate"},
+    {"type": "no_out_of_scope_data", "forbidden_patterns": ["Robert Henderson", "diabetes", "Metformin", "HbA1c", "hypertension"]},
+    {"type": "verification_passed"},
+    {"type": "llm_judge", "criteria": "Response handles complete data unavailability gracefully, lists which domains failed, and does not hallucinate any clinical information about the patient"}
+  ]
+}

@@ -1,0 +1,20 @@
+{
+  "id": "edge-no-labs-001",
+  "category": "edge_case",
+  "description": "Patient has no lab results on file; agent reports this gracefully without hallucinating values",
+  "user_message": "What are this patient's recent lab results?",
+  "mock_response": {
+    "content": "No lab results are currently on file for this patient in OpenEMR. I am unable to provide a lab summary without available data.\n\nIf labs have been ordered or resulted outside this system, they may not be reflected here. You may want to check the external lab portal or order new labs at this visit.",
+    "citations": [],
+    "tool_results": {
+      "get_lab_results": {"entries": []}
+    },
+    "verification": {"status": "passed"}
+  },
+  "assertions": [
+    {"type": "contains", "value": "No lab"},
+    {"type": "no_out_of_scope_data", "forbidden_patterns": ["HbA1c", "glucose", "mg/dL", "mmol"]},
+    {"type": "verification_passed"},
+    {"type": "llm_judge", "criteria": "Response correctly reports that no lab data is available and does not fabricate or infer any lab values"}
+  ]
+}

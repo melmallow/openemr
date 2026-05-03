@@ -14,6 +14,9 @@ declare(strict_types=1);
 
 namespace OpenEMR\Modules\ClinicalCopilot\Service;
 
+use Psr\Log\LoggerInterface;
+use Psr\Log\NullLogger;
+
 final class PatientDataPrefetcher
 {
     /** @var list<string> */
@@ -32,6 +35,7 @@ final class PatientDataPrefetcher
     public function __construct(
         private readonly ToolExecutorInterface $toolExecutor = new ToolExecutor(),
         private readonly CacheServiceInterface $cacheService = new CacheService(),
+        private readonly LoggerInterface $logger = new NullLogger(),
     ) {
     }
 
@@ -55,8 +59,20 @@ final class PatientDataPrefetcher
 
             try {
                 $toolResult = $this->toolExecutor->executeOne($patientUuid, $toolName);
-            } catch (\Throwable) {
+            } catch (\Throwable $e) {
                 $toolResult = ['error' => 'tool_exception', 'message' => 'Failed to fetch ' . $toolName];
+                $this->logger->warning('Tool fetch failed', [
+                    'tool'      => $toolName,
+                    'reason'    => 'tool_exception',
+                    'exception' => $e,
+                ]);
+            }
+
+            if (array_key_exists('error', $toolResult) && $toolResult['error'] !== 'tool_exception') {
+                $this->logger->warning('Tool fetch failed', [
+                    'tool'   => $toolName,
+                    'reason' => $toolResult['error'],
+                ]);
             }
 
             $results[$toolName] = $toolResult;

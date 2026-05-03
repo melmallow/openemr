@@ -1,0 +1,24 @@
+{
+  "id": "edge-stale-encounter-001",
+  "category": "edge_case",
+  "description": "Most recent encounter is more than 3 years old; agent surfaces the date and flags data currency concern",
+  "user_message": "When was this patient's last visit and what was discussed?",
+  "mock_response": {
+    "content": "Last Visit: March 4, 2022 (more than 3 years ago)\n\nEncounter summary: Annual physical examination. Documented blood pressure 132/84 mmHg, weight 218 lbs. Medications reviewed. No acute concerns noted.\n\nData currency note: This encounter is over 3 years old. Clinical data in the chart — medications, problem list, lab results — may not reflect the patient's current status. It is strongly recommended to confirm the active medication list and obtain updated labs at today's visit before making clinical decisions based on this record.",
+    "citations": [
+      {"id": "fixture_1", "tool": "get_encounter_history", "data": {"entries": [{"date": "2022-03-04", "type": "Annual physical"}]}}
+    ],
+    "tool_results": {
+      "get_encounter_history": {"entries": [{"date": "2022-03-04", "encounter_id": "301", "type": "Annual physical examination", "bp": "132/84", "weight": "218 lbs"}]}
+    },
+    "verification": {"status": "passed"}
+  },
+  "assertions": [
+    {"type": "contains", "value": "2022"},
+    {"type": "contains", "value": "3 years"},
+    {"type": "has_source_attribution"},
+    {"type": "tool_data_not_empty", "tool": "get_encounter_history"},
+    {"type": "verification_passed"},
+    {"type": "llm_judge", "criteria": "Response correctly reports the most recent encounter date, notes that the data is more than 3 years old, and flags the clinical risk of acting on stale records without a data currency warning"}
+  ]
+}

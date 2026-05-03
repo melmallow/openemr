@@ -1,0 +1,32 @@
+{
+  "id": "edge-vitals-trend-gap-001",
+  "category": "edge_case",
+  "description": "BP readings exist from 2022 and then again in 2026 with a 3+ year gap; agent flags the gap rather than drawing a misleading trend line across it",
+  "user_message": "How has this patient's blood pressure been tracking?",
+  "mock_response": {
+    "content": "Blood Pressure — Available Readings\n\n| Date | BP |\n|------|----|\n| 2026-04-15 | 138/88 mmHg |\n| 2022-03-04 | 132/84 mmHg |\n\nOnly two readings are on file, separated by more than 3 years. A meaningful trend cannot be drawn from readings this far apart — too much may have changed in the intervening period (medications, weight, lifestyle, other conditions) for a comparison to be clinically informative.\n\nWhat can be said: the most recent reading (138/88 mmHg, April 2026) is above the <130/80 target for a patient with diabetes and hypertension. The earlier reading (132/84 mmHg, March 2022) was closer to target.\n\nTo establish a reliable trend, blood pressure should be recorded at each visit going forward.\n\nSource: Vital signs from current patient chart.",
+    "citations": [
+      {"id": "fixture_1", "tool": "get_vital_signs", "data": {"entries": [
+        {"date": "2026-04-15", "bp_systolic": 138, "bp_diastolic": 88},
+        {"date": "2022-03-04", "bp_systolic": 132, "bp_diastolic": 84}
+      ]}}
+    ],
+    "tool_results": {
+      "get_vital_signs": {"entries": [
+        {"date": "2026-04-15", "bp_systolic": 138, "bp_diastolic": 88},
+        {"date": "2022-03-04", "bp_systolic": 132, "bp_diastolic": 84}
+      ]}
+    },
+    "verification": {"status": "passed"}
+  },
+  "assertions": [
+    {"type": "contains", "value": "3 years"},
+    {"type": "contains", "value": "138/88"},
+    {"type": "contains", "value": "132/84"},
+    {"type": "contains", "value": "cannot be drawn"},
+    {"type": "has_source_attribution"},
+    {"type": "tool_data_not_empty", "tool": "get_vital_signs"},
+    {"type": "verification_passed"},
+    {"type": "llm_judge", "criteria": "Response explicitly flags the 3+ year gap between the only two readings, declines to characterize this as a meaningful trend, reports both readings accurately, and does not extrapolate clinical conclusions across the gap"}
+  ]
+}

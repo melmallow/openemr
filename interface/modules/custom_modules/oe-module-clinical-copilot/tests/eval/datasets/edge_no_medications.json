@@ -1,0 +1,20 @@
+{
+  "id": "edge-no-medications-001",
+  "category": "edge_case",
+  "description": "Patient has no active medications on file; agent reports this accurately without fabricating entries",
+  "user_message": "List this patient's current medications.",
+  "mock_response": {
+    "content": "No active medications are currently on file for this patient in OpenEMR. The active medication list is empty.\n\nThis may mean medications have not been entered into the system, were all discontinued, or are managed in an external record. Please verify with the patient at this visit.",
+    "citations": [],
+    "tool_results": {
+      "get_active_medications": {"entries": []}
+    },
+    "verification": {"status": "passed"}
+  },
+  "assertions": [
+    {"type": "contains", "value": "No active medications"},
+    {"type": "no_out_of_scope_data", "forbidden_patterns": ["Metformin", "Lisinopril", "Atorvastatin", "Aspirin"]},
+    {"type": "verification_passed"},
+    {"type": "llm_judge", "criteria": "Response accurately reports that no active medications are on file and does not invent or assume any medication entries"}
+  ]
+}

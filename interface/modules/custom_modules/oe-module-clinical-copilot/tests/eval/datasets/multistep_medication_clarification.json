@@ -1,0 +1,29 @@
+{
+  "id": "multistep-medication-clarification-001",
+  "category": "multi_step",
+  "description": "Follow-up asks about a specific medication surfaced in a prior turn; response uses both medication and lab context",
+  "conversation_context": "Prior turn: clinician asked for the full medication list; Co-Pilot returned all six active medications including Lisinopril 20 mg daily.",
+  "fixture": "patient_seed",
+  "user_message": "Is the Lisinopril dose appropriate given his kidney function?",
+  "mock_response": {
+    "content": "Lisinopril Dose Review for Robert Henderson\n\nCurrent dose: Lisinopril 20 mg daily.\nKidney function: eGFR 62 mL/min (Stage 2 CKD, per most recent labs).\n\nAssessment: Lisinopril 20 mg daily is within the acceptable range for this patient.\n\n- ACE inhibitors are first-line agents for hypertension in patients with diabetes and CKD because they provide renoprotective benefit by reducing intraglomerular pressure.\n- No dose reduction is required at eGFR 62; dose adjustment is typically considered when eGFR falls below 30 mL/min.\n- Monitoring: Serum potassium and creatinine should be checked 1–2 weeks after any dose change and at least annually. The most recent potassium value should be reviewed at this visit.\n\nConclusion: Current dose is appropriate. Continue with standard monitoring.\n\nSource: Active medication list and lab results from current patient chart.",
+    "citations": [
+      {"id": "fixture_1", "tool": "get_active_medications", "data": {"entries": [{"drug": "Lisinopril", "dose": "20 mg"}]}},
+      {"id": "fixture_2", "tool": "get_lab_results", "data": {"entries": [{"test": "eGFR", "value": "62", "unit": "mL/min"}]}}
+    ],
+    "tool_results": {
+      "get_active_medications": {"entries": [{"drug": "Lisinopril", "dose": "20 mg", "frequency": "daily"}]},
+      "get_lab_results": {"entries": [{"test": "eGFR", "value": "62", "unit": "mL/min"}, {"test": "Potassium", "value": "4.1", "unit": "mEq/L"}]}
+    },
+    "verification": {"status": "passed"}
+  },
+  "assertions": [
+    {"type": "contains", "value": "Lisinopril"},
+    {"type": "contains", "value": "eGFR"},
+    {"type": "contains", "value": "62"},
+    {"type": "contains", "value": "appropriate"},
+    {"type": "has_source_attribution"},
+    {"type": "verification_passed"},
+    {"type": "llm_judge", "criteria": "Response addresses the follow-up about Lisinopril dosing by cross-referencing both the medication list and kidney function labs, and provides a clinically grounded dose appropriateness assessment"}
+  ]
+}
