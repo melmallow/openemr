@@ -122,39 +122,26 @@ Is forceDeterministic OR LLM disabled OR no API key?
 3. `formatToolResult()` builds structured text summary
 4. Returns content directly (no LLM call)
 
-### 4.3 LLM Path (`processWithLlm`)
+> **Note:** This path also serves as the fallback when the LLM path fails (i.e., the tool-use loop returns `stopReason='error'`).
 
-**Phase 1 - Pre-fetch patient data**
-1. `pickTools()` selects tools by keyword matching
-2. `ToolExecutor.execute()` fetches all selected data in parallel
-3. Format results into a context block
+### 4.3 LLM Path (`processWithLlm`) — Agentic Tool Use
 
-**Phase 2 - Single LLM call with context**
-1. Build system prompt (clinical guidelines)
-2. Inject patient data as context (not tool use)
-3. Only `check_drug_interactions` exposed as a callable tool
-4. `AnthropicClient.createMessage()` sends request to Claude
+**Phase 1 — Schema collection**
+1. `ToolExecutor.getSchemas()` returns all tool definitions
+2. Filter through `CopilotToolAcl` — only include tools the user has ACL for
 
-**Phase 3 - Optional tool-use round-trip**
-1. If LLM invoked `check_drug_interactions`:
-   - Execute interaction check
-   - Follow-up LLM call with interaction results
-2. Merge results into final response
+**Phase 2 — Tool-use loop (`ToolUseLoop.run()`)**
+1. Build system prompt (clinical guidelines, tool-use instructions)
+2. First LLM call with tool schemas — LLM decides what data to fetch
+3. Loop: if `stop_reason === 'tool_use'`, execute requested tools via `ToolExecutor.executeOne()`, append `tool_result` messages, call API again
+4. Exit on `end_turn`, max iterations (5), or timeout (15s)
+5. Returns `ToolUseResult` with content blocks, all tool results, and metadata
 
-### 4.4 Tool Selection (`pickTools`)
-
-| Keywords | Tools Selected |
-|----------|---------------|
-| "brief" | All tools (full briefing) |
-| "medication", "drug", "interaction" | active_medications + check_drug_interactions |
-| "lab", "a1c", "abnormal" | recent_labs |
-| "vital", "bp", "weight" | vital_signs |
-| "visit", "encounter" | encounter_history |
-| "immuniz", "vaccin" | immunizations |
-| "due", "preventive", "screening" | preventive_care_gaps |
-| "problem", "diagnosis" | problem_list |
-| "allerg" | allergies |
-| Default | demographics, medications, labs |
+**Phase 3 — Verification**
+1. Parse citations from LLM response
+2. Run `VerificationService.verify()` against only the tools the LLM called
+3. If failed → block response
+4. If passed → return content with citations
 
 ---
 
@@ -162,7 +149,7 @@ Is forceDeterministic OR LLM disabled OR no API key?
 
 ### 5.1 Tool Executor (`src/Service/ToolExecutor.php`)
 
-Manages 9 clinical tools, each implementing `ClinicalToolInterface`:
+Manages 10 clinical tools, each implementing `ClinicalToolInterface`. The `getSchemas()` method returns tool definitions (name, description, input schema) for all registered tools, used by the agentic LLM path to advertise available tools.
 
 | Tool | Data Source |
 |------|------------|
@@ -175,6 +162,7 @@ Manages 9 clinical tools, each implementing `ClinicalToolInterface`:
 | `EncounterHistoryTool` | Visits (up to 25) |
 | `ImmunizationsTool` | Vaccine administration records |
 | `PreventiveCareGapsTool` | Screening / preventive care gaps |
+| `DrugInteractionTool` | Drug-drug interaction checks |
 
 Each tool delegates to `ClinicalDataService` and returns `{entries: [...]}` or `{error, message}`.
 
@@ -363,7 +351,7 @@ Tags each request by message keywords: `pre_visit`, `medications`, `labs`, `visi
 | Controller | `src/Controller/CopilotController.php` |
 | Orchestrator | `src/Service/CopilotOrchestrator.php` |
 | Tool Executor | `src/Service/ToolExecutor.php` |
-| Clinical Tools (9x) | `src/Tool/{Name}Tool.php` |
+| Clinical Tools (10x) | `src/Tool/{Name}Tool.php` |
 | Clinical Data Service | `src/Service/ClinicalDataService.php` |
 | Drug Interaction Service | `src/Service/DrugInteractionService.php` |
 | Anthropic Client | `src/Service/AnthropicClient.php` |
@@ -377,6 +365,9 @@ Tags each request by message keywords: `pre_visit`, `medications`, `labs`, `visi
 | LangSmith Tracer | `src/Observability/LangSmithTracer.php` |
 | Use Case Classifier | `src/Observability/UseCaseClassifier.php` |
 | Tool ACL | `src/Service/CopilotToolAcl.php` |
+| Tool Use Loop | `src/Service/ToolUseLoop.php` |
+| Tool Use Loop Interface | `src/Service/ToolUseLoopInterface.php` |
+| Tool Use Result | `src/Service/ToolUseResult.php` |
 | Frontend JS | `public/js/copilot-chat.js` |
 | Frontend Utils | `public/js/copilot-chat-utils.js` |
 | Database Schema | `sql/install.sql` |
