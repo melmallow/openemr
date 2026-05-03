@@ -24,7 +24,7 @@ use OpenEMR\Modules\ClinicalCopilot\Observability\TracerInterface;
 use Psr\Log\LoggerInterface;
 use Psr\Log\NullLogger;
 
-final class ToolUseLoop
+final class ToolUseLoop implements ToolUseLoopInterface
 {
     public function __construct(
         private readonly AnthropicClientInterface $anthropicClient,

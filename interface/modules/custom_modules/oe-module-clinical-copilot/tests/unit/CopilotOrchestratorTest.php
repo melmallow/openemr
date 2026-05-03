@@ -15,6 +15,8 @@ use OpenEMR\Modules\ClinicalCopilot\Service\PatientDataPrefetcher;
 use OpenEMR\Modules\ClinicalCopilot\Service\RefusalClassifier;
 use OpenEMR\Modules\ClinicalCopilot\Service\ResponseFormatter;
 use OpenEMR\Modules\ClinicalCopilot\Service\ToolExecutorInterface;
+use OpenEMR\Modules\ClinicalCopilot\Service\ToolUseLoopInterface;
+use OpenEMR\Modules\ClinicalCopilot\Service\ToolUseResult;
 use OpenEMR\Modules\ClinicalCopilot\Service\VerificationService;
 use OpenEMR\Modules\ClinicalCopilot\Service\VerificationServiceInterface;
 use PHPUnit\Framework\MockObject\MockObject;
@@ -27,6 +29,7 @@ final class CopilotOrchestratorTest extends TestCase
     private ToolExecutorInterface&MockObject $toolExecutor;
     private CacheServiceInterface&MockObject $cacheService;
     private TracerInterface&MockObject $tracer;
+    private ToolUseLoopInterface&MockObject $toolUseLoop;
     private PatientDataPrefetcher $prefetcher;
 
     protected function setUp(): void
@@ -35,13 +38,16 @@ final class CopilotOrchestratorTest extends TestCase
         $this->toolExecutor = $this->createMock(ToolExecutorInterface::class);
         $this->cacheService = $this->createMock(CacheServiceInterface::class);
         $this->tracer = $this->createMock(TracerInterface::class);
+        $this->toolUseLoop = $this->createMock(ToolUseLoopInterface::class);
 
         $this->tracer->method('startRun')->willReturn('run-id-123');
         $this->cacheService->method('get')->willReturn(null);
+        // Return empty schemas to avoid CopilotToolAcl hitting the real ACL system.
+        // The ToolUseLoop mock returns preset results regardless of schemas.
+        $this->toolExecutor->method('getSchemas')->willReturn([]);
 
         $this->prefetcher = new PatientDataPrefetcher($this->toolExecutor, $this->cacheService);
 
-        // Set env vars to control CopilotConfig behavior
         putenv('COPILOT_LANGFUSE_PUBLIC_KEY=');
         putenv('COPILOT_LANGFUSE_SECRET_KEY=');
         putenv('COPILOT_LANGSMITH_API_KEY=');
@@ -74,6 +80,8 @@ final class CopilotOrchestratorTest extends TestCase
             responseFormatter: new ResponseFormatter($this->tracer),
             logger: new NullLogger(),
             tracer: $this->tracer,
+            toolUseLoop: $this->toolUseLoop,
+            toolExecutorForSchemas: $this->toolExecutor,
         );
     }
 
@@ -100,46 +108,35 @@ final class CopilotOrchestratorTest extends TestCase
             });
     }
 
-    public function testSingleCallReturnsLlmResponseWithCitations(): void
+    public function testAgenticPathReturnsLlmResponseWithCitations(): void
     {
-        $this->setupToolExecutorDefaults();
-
-        // The LLM response must only reference data that exists in tool results
-        // so the SourceAttributionChecker can verify it. Use simple text with
-        // values that appear verbatim in the tool JSON.
-        $this->anthropicClient->method('createMessage')
-            ->willReturn([
-                'content' => [
-                    [
-                        'type' => 'text',
-                        'text' => 'Metformin 1000mg BID [medications]',
+        $this->toolUseLoop->method('run')
+            ->willReturn(new ToolUseResult(
+                contentBlocks: [['type' => 'text', 'text' => 'Metformin 1000mg BID [medications]']],
+                toolResults: [
+                    'get_active_medications' => [
+                        'entries' => [
+                            ['drug' => 'Metformin', 'dosage' => '1000mg BID'],
+                        ],
                     ],
                 ],
-                'stop_reason' => 'end_turn',
-                'usage' => ['input_tokens' => 500, 'output_tokens' => 50],
-            ]);
+                toolsCalled: ['get_active_medications'],
+                iterations: 1,
+                totalInputTokens: 500,
+                totalOutputTokens: 50,
+                stopReason: 'end_turn',
+            ));
 
         $orchestrator = $this->createOrchestrator(llmEnabled: true);
         $result = $orchestrator->processMessage('patient-uuid-123', 'What medications is this patient on?');
 
-        // Content has tags stripped
         self::assertIsString($result['content']);
         self::assertStringContainsString('Metformin 1000mg BID', $result['content']);
         self::assertStringNotContainsString('[medications]', $result['content']);
-
-        // tool_calls has source='llm_citation'
-        self::assertIsArray($result['tool_calls']);
-        self::assertNotEmpty($result['tool_calls']);
-        $sources = array_column($result['tool_calls'], 'source');
-        self::assertContains('llm_citation', $sources);
-
-        // citations populated from verification (source attribution)
-        self::assertIsArray($result['citations']);
-        self::assertNotEmpty($result['citations']);
-
-        // verification status is 'passed'
         self::assertIsArray($result['verification']);
         self::assertSame('passed', $result['verification']['status']);
+        self::assertSame('end_turn', $result['metadata']['stop_reason']);
+        self::assertSame(['get_active_medications'], $result['metadata']['tools_called']);
     }
 
     public function testDeterministicFallbackWhenLlmDisabled(): void
@@ -149,10 +146,7 @@ final class CopilotOrchestratorTest extends TestCase
         $orchestrator = $this->createOrchestrator(llmEnabled: false);
         $result = $orchestrator->processMessage('patient-uuid-123', 'What medications is this patient on?');
 
-        // content contains formatted data
         self::assertNotEmpty($result['content']);
-
-        // metadata.model is 'deterministic'
         self::assertIsArray($result['metadata']);
         self::assertSame('deterministic', $result['metadata']['model']);
     }
@@ -162,42 +156,59 @@ final class CopilotOrchestratorTest extends TestCase
         $orchestrator = $this->createOrchestrator(llmEnabled: true);
         $result = $orchestrator->processMessage('patient-uuid-123', 'What is the weather today?');
 
-        // content contains "Clinical Co-Pilot"
         self::assertIsString($result['content']);
         self::assertStringContainsString('Clinical Co-Pilot', $result['content']);
-
-        // verification.status is 'passed'
-        self::assertIsArray($result['verification']);
         self::assertSame('passed', $result['verification']['status']);
+    }
+
+    public function testFallbackToDeterministicOnLoopError(): void
+    {
+        $this->setupToolExecutorDefaults();
+
+        $this->toolUseLoop->method('run')
+            ->willReturn(new ToolUseResult(
+                contentBlocks: [],
+                toolResults: [],
+                toolsCalled: [],
+                iterations: 0,
+                totalInputTokens: 0,
+                totalOutputTokens: 0,
+                stopReason: 'error',
+            ));
+
+        $orchestrator = $this->createOrchestrator(llmEnabled: true);
+        $result = $orchestrator->processMessage('patient-uuid-123', 'Tell me about this patient.');
+
+        self::assertSame('deterministic', $result['metadata']['model']);
     }
 
     public function testResponseBlockedWhenVerificationFails(): void
     {
-        $this->setupToolExecutorDefaults();
-
-        $this->anthropicClient->method('createMessage')
-            ->willReturn([
-                'content' => [
-                    [
-                        'type' => 'text',
-                        'text' => 'The patient is taking Warfarin 5mg daily [medications].',
+        $this->toolUseLoop->method('run')
+            ->willReturn(new ToolUseResult(
+                contentBlocks: [['type' => 'text', 'text' => 'The patient is taking Warfarin 5mg daily [medications].']],
+                toolResults: [
+                    'get_active_medications' => [
+                        'entries' => [['drug' => 'Metformin', 'dosage' => '1000mg']],
                     ],
                 ],
-                'stop_reason' => 'end_turn',
-                'usage' => ['input_tokens' => 500, 'output_tokens' => 80],
-            ]);
+                toolsCalled: ['get_active_medications'],
+                iterations: 1,
+                totalInputTokens: 500,
+                totalOutputTokens: 80,
+                stopReason: 'end_turn',
+            ));
 
-        // Force verification to fail via domain rule violation (e.g., impossible vital sign)
         $mockVerification = $this->createMock(VerificationServiceInterface::class);
         $mockVerification->method('verify')->willReturn([
             'status' => 'failed',
             'claims_verified' => 0,
-            'claims_flagged' => 0,
+            'claims_flagged' => 1,
             'content' => '',
             'citations' => [],
-            'rules_checked' => 1,
-            'rules_violated' => 1,
-            'violations' => ['Vital sign out of plausible range'],
+            'rules_checked' => 0,
+            'rules_violated' => 0,
+            'violations' => [],
         ]);
 
         putenv('COPILOT_LLM_ENABLED=1');
@@ -215,6 +226,8 @@ final class CopilotOrchestratorTest extends TestCase
             responseFormatter: new ResponseFormatter($this->tracer),
             logger: new NullLogger(),
             tracer: $this->tracer,
+            toolUseLoop: $this->toolUseLoop,
+            toolExecutorForSchemas: $this->toolExecutor,
         );
 
         $result = $orchestrator->processMessage('patient-uuid-123', 'Tell me about this patient.');

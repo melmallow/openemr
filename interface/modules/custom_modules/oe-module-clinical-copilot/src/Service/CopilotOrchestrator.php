@@ -1,11 +1,11 @@
 <?php
 
 /**
- * CopilotOrchestrator — agentic tool-calling architecture.
+ * CopilotOrchestrator — agentic tool-use architecture with deterministic fallback.
  *
- * Passes all 9 clinical tool schemas to the LLM. The LLM decides which tools
- * to invoke; the orchestrator executes them via the prefetcher (cache-first)
- * and feeds the results back in a tool-use loop until stop_reason=end_turn.
+ * When the LLM is enabled, delegates to a ToolUseLoop that lets the model call
+ * clinical data tools on demand. When the LLM is disabled or the loop fails,
+ * falls back to a deterministic path that pre-fetches all data.
  *
  * @package   OpenEMR
  * @link      https://www.open-emr.org
@@ -32,8 +32,10 @@ final class CopilotOrchestrator
     private readonly TracerInterface $tracer;
 
     /**
-     * @param TracerInterface|null $tracer Inject a specific tracer, or null to auto-select
-     *                                     based on config (LangFuse preferred, LangSmith fallback).
+     * @param TracerInterface|null $tracer                Inject a specific tracer, or null to auto-select
+     *                                                    based on config (LangFuse preferred, LangSmith fallback).
+     * @param ToolUseLoopInterface|null $toolUseLoop           Inject for testing; null auto-creates in processWithLlm().
+     * @param ToolExecutorInterface|null $toolExecutorForSchemas Inject for testing; null auto-creates in processWithLlm().
      */
     public function __construct(
         private readonly CopilotConfig $config = new CopilotConfig(),
@@ -46,6 +48,8 @@ final class CopilotOrchestrator
         private readonly ResponseFormatter $responseFormatter = new ResponseFormatter(),
         private readonly LoggerInterface $logger = new NullLogger(),
         ?TracerInterface $tracer = null,
+        private readonly ?ToolUseLoopInterface $toolUseLoop = null,
+        private readonly ?ToolExecutorInterface $toolExecutorForSchemas = null,
     ) {
         $this->tracer = $tracer ?? $this->createDefaultTracer();
     }
@@ -145,7 +149,15 @@ final class CopilotOrchestrator
         }
 
         try {
-            // ── Pre-fetch ALL patient data ────────────────────────────────────
+            // ── LLM path (agentic) ──────────────────────────────────────
+            if (!$forceDeterministic && $this->config->isLlmEnabled() && $this->config->hasAnthropicCredentials()) {
+                $llmResult = $this->processWithLlm($patientUuid, $message, $conversationHistory, $t0, $parentRunId);
+                if ($llmResult !== null) {
+                    return $llmResult;
+                }
+            }
+
+            // ── Deterministic fallback (pre-fetch all) ──────────────────
             $toolRunId = $this->tracer->startRun(
                 'patient_data_fetch',
                 RunType::Tool,
@@ -160,15 +172,6 @@ final class CopilotOrchestrator
                 'tools_fetched' => count($toolResults),
             ]);
 
-            // ── LLM path ─────────────────────────────────────────────────────
-            if (!$forceDeterministic && $this->config->isLlmEnabled() && $this->config->hasAnthropicCredentials()) {
-                $llmResult = $this->processWithLlm($patientUuid, $message, $conversationHistory, $t0, $parentRunId);
-                if ($llmResult !== null) {
-                    return $llmResult;
-                }
-            }
-
-            // ── Deterministic fallback ───────────────────────────────────────
             return $this->processDeterministic($toolResults, $t0, $parentRunId);
         } catch (\Throwable $e) {
             $this->tracer->endRun($parentRunId, ['error' => $e::class]);
@@ -177,16 +180,12 @@ final class CopilotOrchestrator
     }
 
     // =========================================================================
-    // Agentic tool-use loop
+    // Agentic LLM path (tool-use loop)
     // =========================================================================
 
     /**
-     * LLM-driven tool-use loop.
-     *
-     * Passes all clinical tool schemas to the model. While stop_reason is
-     * "tool_use", executes each requested tool via the prefetcher (cache-first),
-     * appends the results, and calls the model again. Exits on "end_turn" or
-     * when the iteration guard trips.
+     * Run the agentic tool-use loop. Returns null on loop error to fall back
+     * to the deterministic path.
      *
      * @param list<array<string, mixed>> $conversationHistory
      * @return array<string, mixed>|null null → fall back to deterministic path
@@ -198,157 +197,79 @@ final class CopilotOrchestrator
         float $t0,
         string $parentRunId,
     ): ?array {
-        // 1. Collect tool schemas and build the system prompt
-        $toolSchemas = $this->prefetcher->getToolSchemas();
-        $system      = $this->buildSystemPrompt();
+        $loop = $this->toolUseLoop ?? new ToolUseLoop(
+            anthropicClient: $this->anthropicClient,
+            toolExecutor: $this->toolExecutorForSchemas ?? new ToolExecutor(),
+            config: $this->config,
+            tracer: $this->tracer,
+            logger: $this->logger,
+        );
 
-        // 2. Build initial message list
-        // @var annotation widens the type to accept multipart content blocks
-        // appended during the tool-use loop (tool_use / tool_result turns).
-        /** @var list<array<string, mixed>> $messages */
-        $messages   = $this->buildMessageHistory($conversationHistory);
+        $executor = $this->toolExecutorForSchemas ?? new ToolExecutor();
+
+        // 1. Collect ACL-filtered tool schemas
+        $allSchemas = $executor->getSchemas();
+        $schemas = array_values(array_filter(
+            $allSchemas,
+            static fn (array $s): bool => CopilotToolAcl::isAllowed(
+                is_string($s['name'] ?? null) ? $s['name'] : '',
+            ),
+        ));
+
+        // 2. Build messages
+        $messages = $this->buildMessageHistory($conversationHistory);
         $messages[] = ['role' => 'user', 'content' => $message];
 
         $modelName = $this->config->getAnthropicModel();
+        $system = $this->buildSystemPrompt();
 
-        $llmRunId = $this->tracer->startRun(
-            'llm_inference',
-            RunType::Llm,
-            [
-                'model'         => $modelName,
-                'message_count' => count($messages),
-                'tool_count'    => count($toolSchemas),
-            ],
-            ['ls_model_name' => $modelName, 'ls_provider' => 'anthropic'],
-            $parentRunId !== '' ? $parentRunId : null,
-        );
+        // 3. Run tool-use loop
+        $loopResult = $loop->run($system, $messages, $schemas, $patientUuid, $parentRunId);
 
-        // 3. Tool-use loop ────────────────────────────────────────────────────
-        /** @var array<string, array<string, mixed>> $toolResults */
-        $toolResults   = [];
-        $totalInput    = 0;
-        $totalOutput   = 0;
-        $maxIterations = 15;
-        $iterations    = 0;
-        $stopReason    = 'end_turn';
-        /** @var list<array<string, mixed>> $contentBlocks */
-        $contentBlocks = [];
-        $lastError     = null;
-
-        while ($iterations < $maxIterations) {
-            $r = $this->anthropicClient->createMessage($system, $messages, $toolSchemas);
-            $iterations++;
-
-            // Accumulate token usage across iterations
-            if (isset($r['usage']) && is_array($r['usage'])) {
-                $totalInput  += is_int($r['usage']['input_tokens']  ?? null) ? $r['usage']['input_tokens']  : 0;
-                $totalOutput += is_int($r['usage']['output_tokens'] ?? null) ? $r['usage']['output_tokens'] : 0;
-            }
-
-            if (isset($r['error'])) {
-                $lastError = $r['error'];
-                break;
-            }
-
-            $contentBlocks = is_array($r['content'] ?? null) ? $r['content'] : [];
-            $rawStop       = $r['stop_reason'] ?? 'end_turn';
-            $stopReason    = is_string($rawStop) ? $rawStop : 'end_turn';
-
-            if ($stopReason !== 'tool_use') {
-                // end_turn (or unexpected) — we're done
-                break;
-            }
-
-            // Collect tool_use blocks from this response
-            /** @var array<int, array<string, mixed>> $toolUseBlocks */
-            $toolUseBlocks = array_values(array_filter(
-                $contentBlocks,
-                static fn(array $b) => ($b['type'] ?? '') === 'tool_use',
-            ));
-
-            if ($toolUseBlocks === []) {
-                // No tool calls despite stop_reason=tool_use — break to avoid infinite loop
-                break;
-            }
-
-            // Append the assistant turn (contains tool_use blocks)
-            $messages[] = ['role' => 'assistant', 'content' => $contentBlocks];
-
-            // Execute each tool and build the tool_result blocks
-            /** @var list<array<string, mixed>> $toolResultBlocks */
-            $toolResultBlocks = [];
-            foreach ($toolUseBlocks as $block) {
-                $toolUseId = is_string($block['id']   ?? null) ? $block['id']   : '';
-                $toolName  = is_string($block['name'] ?? null) ? $block['name'] : '';
-
-                $result = $this->prefetcher->fetchOne($patientUuid, $toolName);
-                $toolResults[$toolName] = $result;
-
-                $encoded = json_encode($result);
-                $toolResultBlocks[] = [
-                    'type'        => 'tool_result',
-                    'tool_use_id' => $toolUseId,
-                    'content'     => is_string($encoded) ? $encoded : '{}',
-                ];
-            }
-
-            // Append user turn with tool results so the model can continue
-            $messages[] = ['role' => 'user', 'content' => $toolResultBlocks];
-        }
-
-        $usageMetadata = [
-            'input_tokens'  => $totalInput,
-            'output_tokens' => $totalOutput,
-            'total_tokens'  => $totalInput + $totalOutput,
-        ];
-
-        $llmExtraMeta = ['ls_model_name' => $modelName, 'ls_provider' => 'anthropic'];
-
-        if ($lastError !== null) {
-            $this->logger->warning('LLM call failed, falling back to deterministic', [
-                'error' => $lastError,
+        // 4. Handle loop errors — fall back to deterministic
+        if ($loopResult->stopReason === 'error') {
+            $this->logger->warning('Tool-use loop failed, falling back to deterministic', [
+                'iterations' => $loopResult->iterations,
             ]);
-            $this->tracer->endRun($llmRunId, ['error' => $lastError], $usageMetadata, $llmExtraMeta);
             return null;
         }
 
-        $this->tracer->endRun($llmRunId, [
-            'stop_reason'   => $stopReason,
-            'content_blocks' => count($contentBlocks),
-            'iterations'    => $iterations,
-            'tools_invoked' => count($toolResults),
-        ], $usageMetadata, $llmExtraMeta);
-
-        // 4. Extract text, parse citations
-        $text = $this->extractTextBlocks($contentBlocks);
+        // 5. Extract text from content blocks
+        $text = $this->extractTextBlocks($loopResult->contentBlocks);
         if ($text === '') {
             $text = 'No response generated.';
         }
 
+        // 6. Parse citations
         $citationResult = $this->citationParser->parse($text);
 
-        // 5. Run verification against the tools that were actually invoked
+        // 7. Run verification against only the tools the LLM called
         $payload = [
             'content'      => $citationResult->cleanContent,
             'citations'    => [],
-            'tool_results' => $toolResults,
-            'tool_calls'   => $citationResult->toolCalls,
+            'tool_results' => $loopResult->toolResults,
+            'tool_calls'   => $loopResult->toolsCalled,
         ];
 
         $verification = $this->runVerificationSpan($payload, $parentRunId);
 
-        // Citations from the SourceAttributionChecker — maps claims to their
-        // source tools with snippets for the frontend citation UI.
         $verificationCitations = isset($verification['citations']) && is_array($verification['citations'])
             ? $verification['citations']
             : [];
 
-        // 6. If verification failed → block response
-        $rawStatus        = $verification['status'] ?? 'passed';
+        $rawStatus = $verification['status'] ?? 'passed';
         $verificationStatus = is_string($rawStatus) ? $rawStatus : 'passed';
-        if ($verificationStatus === 'failed') {
-            $latencyMs = (int) round((microtime(true) - $t0) * 1000);
 
+        $usageMetadata = [
+            'input_tokens'  => $loopResult->totalInputTokens,
+            'output_tokens' => $loopResult->totalOutputTokens,
+            'total_tokens'  => $loopResult->totalInputTokens + $loopResult->totalOutputTokens,
+        ];
+
+        $latencyMs = (int) round((microtime(true) - $t0) * 1000);
+
+        // 8. If verification failed → block response
+        if ($verificationStatus === 'failed') {
             $this->tracer->endRun($parentRunId, [
                 'outcome'    => 'blocked_by_verification',
                 'model'      => $modelName,
@@ -359,7 +280,7 @@ final class CopilotOrchestrator
                 'content'      => 'Verification failed — this response contained claims that could not be confirmed against the source data and has been blocked. Please review the patient chart directly.',
                 'citations'    => [],
                 'tool_results' => [],
-                'tool_calls'   => $citationResult->toolCalls,
+                'tool_calls'   => $loopResult->toolsCalled,
                 'verification' => [
                     'status'          => 'failed',
                     'claims_verified' => $verification['claims_verified'] ?? 0,
@@ -367,31 +288,32 @@ final class CopilotOrchestrator
                 ],
                 'metadata'     => [
                     'model'         => $modelName,
-                    'tool_count'    => count($toolResults),
+                    'tool_count'    => count($loopResult->toolResults),
                     'latency_ms'    => $latencyMs,
                     'tokens_input'  => $usageMetadata['input_tokens'],
                     'tokens_output' => $usageMetadata['output_tokens'],
                     'tokens_total'  => $usageMetadata['total_tokens'],
+                    'iterations'    => $loopResult->iterations,
+                    'stop_reason'   => $loopResult->stopReason,
+                    'tools_called'  => $loopResult->toolsCalled,
                 ],
                 'request_id'   => $parentRunId,
             ];
         }
 
-        // 7. Return successful result
-        $latencyMs = (int) round((microtime(true) - $t0) * 1000);
-
+        // 9. Success
         $this->tracer->endRun($parentRunId, [
             'outcome'    => 'success',
             'model'      => $modelName,
-            'tool_count' => count($toolResults),
+            'tool_count' => count($loopResult->toolResults),
             'latency_ms' => $latencyMs,
         ]);
 
         return [
             'content'      => $citationResult->cleanContent,
             'citations'    => $verificationCitations,
-            'tool_results' => $toolResults,
-            'tool_calls'   => $citationResult->toolCalls,
+            'tool_results' => $loopResult->toolResults,
+            'tool_calls'   => $loopResult->toolsCalled,
             'verification' => [
                 'status'          => 'passed',
                 'claims_verified' => $verification['claims_verified'] ?? 0,
@@ -399,11 +321,14 @@ final class CopilotOrchestrator
             ],
             'metadata'     => [
                 'model'         => $modelName,
-                'tool_count'    => count($toolResults),
+                'tool_count'    => count($loopResult->toolResults),
                 'latency_ms'    => $latencyMs,
                 'tokens_input'  => $usageMetadata['input_tokens'],
                 'tokens_output' => $usageMetadata['output_tokens'],
                 'tokens_total'  => $usageMetadata['total_tokens'],
+                'iterations'    => $loopResult->iterations,
+                'stop_reason'   => $loopResult->stopReason,
+                'tools_called'  => $loopResult->toolsCalled,
             ],
             'request_id'   => $parentRunId,
         ];
@@ -481,20 +406,21 @@ final class CopilotOrchestrator
     private function buildSystemPrompt(): string
     {
         return <<<'TXT'
-You are Clinical Co-Pilot inside OpenEMR. You have access to clinical tools that retrieve live patient data. Call only the tool(s) needed to answer the question, then respond using only the data those tools return.
+You are Clinical Co-Pilot inside OpenEMR. You have access to clinical data tools for the current patient. Call them to retrieve data before answering.
 
-INSTRUCTIONS:
-- Call only the tools relevant to the query — do not call tools whose data you will not use.
-- Use only data returned by your tool calls. Never invent, guess, or extrapolate clinical facts.
+TOOL USE:
+- Do not guess or assume clinical data. If you need information, call the appropriate tool.
+- When a question spans multiple domains (e.g., "medications and labs"), call all relevant tools in parallel.
+- If a tool returns an error, acknowledge the gap — do not fabricate data for that domain.
+- Never invent, guess, or extrapolate clinical facts beyond what a tool returned.
 - Do not diagnose, prescribe, or make treatment decisions.
-- If the tool data does not contain enough information to answer, say so.
+- If the tools do not provide enough information to answer, say so.
 - Keep answers concise and well-organised.
 
 CITATION RULES:
-- When you reference data returned by a tool, cite it inline with the tool name as a tag.
-  Example: "Metformin 1000mg BID [get_active_medications]" or "HbA1c 7.2% [get_recent_labs]"
-- You may cite multiple tools in one response.
-- Only cite tools you actually called.
+- When you reference data from a tool result, cite the source inline.
+  Example: "Metformin 1000mg BID [medications]" or "HbA1c 7.2% [labs]"
+- Only cite tools you actually called and received data from.
 
 DATA PRESENTATION RULES:
 - Present lab values, vitals, and findings factually with reference ranges.
