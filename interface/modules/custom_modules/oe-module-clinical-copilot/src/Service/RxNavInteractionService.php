@@ -85,4 +85,196 @@ final class RxNavInteractionService
 
         return $cui;
     }
+
+    /**
+     * Check pairwise drug interactions for a list of medications.
+     *
+     * @param list<array{drug: string, rxcui: ?string}> $medications
+     * @return array{
+     *     queried_drug: null,
+     *     medications_checked: list<string>,
+     *     medications_skipped: list<string>,
+     *     interactions: list<array{severity: string, drug_a: string, drug_b: string, description: string, source: string}>,
+     *     error?: string,
+     * }
+     */
+    public function checkInteractions(array $medications): array
+    {
+        $resolved = [];
+        $checked = [];
+        $skipped = [];
+
+        foreach ($medications as $med) {
+            $drug = (string) ($med['drug'] ?? '');
+            $rxcui = isset($med['rxcui']) && $med['rxcui'] !== null && $med['rxcui'] !== ''
+                ? (string) $med['rxcui']
+                : null;
+
+            if ($rxcui === null) {
+                $rxcui = $this->resolveRxCui($drug);
+            }
+
+            if ($rxcui !== null) {
+                $resolved[] = ['drug' => $drug, 'rxcui' => $rxcui];
+                $checked[] = $drug;
+            } else {
+                $skipped[] = $drug;
+            }
+        }
+
+        if (count($resolved) < 2) {
+            return [
+                'queried_drug' => null,
+                'medications_checked' => $checked,
+                'medications_skipped' => $skipped,
+                'interactions' => [],
+            ];
+        }
+
+        $rxcuis = array_map(static fn (array $m): string => $m['rxcui'], $resolved);
+
+        $interactions = $this->fetchInteractionList($rxcuis, $resolved);
+        if ($interactions === null) {
+            return [
+                'queried_drug' => null,
+                'medications_checked' => [],
+                'medications_skipped' => array_merge($checked, $skipped),
+                'interactions' => [],
+                'error' => 'rxnav_unavailable',
+            ];
+        }
+
+        return [
+            'queried_drug' => null,
+            'medications_checked' => $checked,
+            'medications_skipped' => $skipped,
+            'interactions' => $interactions,
+        ];
+    }
+
+    /**
+     * @param list<string> $rxcuis
+     * @param list<array{drug: string, rxcui: string}> $resolved
+     * @return list<array{severity: string, drug_a: string, drug_b: string, description: string, source: string}>|null
+     */
+    private function fetchInteractionList(array $rxcuis, array $resolved): ?array
+    {
+        $client = $this->http ?? new Client(['timeout' => self::TIMEOUT_SECONDS]);
+
+        try {
+            $response = $client->get(self::BASE_URL . '/interaction/list.json', [
+                'query' => ['rxcuis' => implode('+', $rxcuis)],
+                'timeout' => self::TIMEOUT_SECONDS,
+                'http_errors' => false,
+            ]);
+        } catch (GuzzleException $e) {
+            $this->logger->warning('RxNav interaction lookup failed', [
+                'rxcuis' => $rxcuis,
+                'exception' => $e,
+            ]);
+            return null;
+        }
+
+        if ($response->getStatusCode() !== 200) {
+            return null;
+        }
+
+        $body = json_decode((string) $response->getBody(), true);
+        if (!is_array($body)) {
+            return null;
+        }
+
+        $cuiToName = [];
+        foreach ($resolved as $med) {
+            $cuiToName[$med['rxcui']] = $med['drug'];
+        }
+
+        return $this->parseInteractionResponse($body, $cuiToName);
+    }
+
+    /**
+     * @param array<string, mixed> $body
+     * @param array<string, string> $cuiToName
+     * @return list<array{severity: string, drug_a: string, drug_b: string, description: string, source: string}>
+     */
+    private function parseInteractionResponse(array $body, array $cuiToName): array
+    {
+        $interactions = [];
+        $groups = $body['fullInteractionTypeGroup'] ?? [];
+        if (!is_array($groups)) {
+            return [];
+        }
+
+        foreach ($groups as $group) {
+            if (!is_array($group)) {
+                continue;
+            }
+            $sourceName = (string) ($group['sourceName'] ?? 'Unknown');
+            $types = $group['fullInteractionType'] ?? [];
+            if (!is_array($types)) {
+                continue;
+            }
+
+            foreach ($types as $type) {
+                if (!is_array($type)) {
+                    continue;
+                }
+                $pairs = $type['interactionPair'] ?? [];
+                if (!is_array($pairs)) {
+                    continue;
+                }
+
+                foreach ($pairs as $pair) {
+                    if (!is_array($pair)) {
+                        continue;
+                    }
+                    $severity = strtolower((string) ($pair['severity'] ?? 'unknown'));
+                    $description = (string) ($pair['description'] ?? '');
+                    $concepts = $pair['interactionConcept'] ?? [];
+                    if (!is_array($concepts) || count($concepts) < 2) {
+                        continue;
+                    }
+
+                    $nameA = $this->extractConceptName($concepts[0], $cuiToName);
+                    $nameB = $this->extractConceptName($concepts[1], $cuiToName);
+
+                    $normalizedSeverity = match (true) {
+                        str_contains($severity, 'high') => 'major',
+                        str_contains($severity, 'low') => 'minor',
+                        default => 'moderate',
+                    };
+
+                    $interactions[] = [
+                        'severity' => $normalizedSeverity,
+                        'drug_a' => $nameA,
+                        'drug_b' => $nameB,
+                        'description' => $description,
+                        'source' => $sourceName,
+                    ];
+                }
+            }
+        }
+
+        return $interactions;
+    }
+
+    /**
+     * @param mixed $concept
+     * @param array<string, string> $cuiToName
+     */
+    private function extractConceptName(mixed $concept, array $cuiToName): string
+    {
+        if (!is_array($concept)) {
+            return 'Unknown';
+        }
+        $item = $concept['minConceptItem'] ?? [];
+        if (!is_array($item)) {
+            return 'Unknown';
+        }
+        $cui = (string) ($item['rxcui'] ?? '');
+        if ($cui !== '' && isset($cuiToName[$cui])) {
+            return $cuiToName[$cui];
+        }
+        return (string) ($item['name'] ?? 'Unknown');
+    }
 }
