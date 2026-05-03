@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace OpenEMR\Modules\ClinicalCopilot\Service;
 
-use OpenEMR\Common\Uuid\UuidRegistry;
 use OpenEMR\Services\AllergyIntoleranceService;
 use OpenEMR\Services\ConditionService;
 use OpenEMR\Services\EncounterService;

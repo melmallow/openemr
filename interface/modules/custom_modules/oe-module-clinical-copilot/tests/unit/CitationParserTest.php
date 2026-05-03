@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace OpenEMR\Modules\ClinicalCopilot\Tests\Unit;
 
 use OpenEMR\Modules\ClinicalCopilot\Service\CitationParser;
-use OpenEMR\Modules\ClinicalCopilot\Service\CitationResult;
 use PHPUnit\Framework\TestCase;
 
 final class CitationParserTest extends TestCase

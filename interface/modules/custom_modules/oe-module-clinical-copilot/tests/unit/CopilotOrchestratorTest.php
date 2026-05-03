@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace OpenEMR\Modules\ClinicalCopilot\Tests\Unit;
 
 use OpenEMR\Modules\ClinicalCopilot\Config\CopilotConfig;
-use OpenEMR\Modules\ClinicalCopilot\Observability\RunType;
 use OpenEMR\Modules\ClinicalCopilot\Observability\TracerInterface;
 use OpenEMR\Modules\ClinicalCopilot\Service\AnthropicClientInterface;
 use OpenEMR\Modules\ClinicalCopilot\Service\CacheServiceInterface;

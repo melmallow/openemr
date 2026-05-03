@@ -4,8 +4,6 @@ declare(strict_types=1);
 
 namespace OpenEMR\Modules\ClinicalCopilot\Briefing;
 
-use Psr\Clock\ClockInterface;
-
 final class EncounterGapChecker
 {
     private const int GAP_THRESHOLD_YEARS = 2;

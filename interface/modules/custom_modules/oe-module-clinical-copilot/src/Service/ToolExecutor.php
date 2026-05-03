@@ -6,12 +6,12 @@ namespace OpenEMR\Modules\ClinicalCopilot\Service;
 
 use OpenEMR\Modules\ClinicalCopilot\Tool\AllergyListTool;
 use OpenEMR\Modules\ClinicalCopilot\Tool\ClinicalToolInterface;
+use OpenEMR\Modules\ClinicalCopilot\Tool\DrugInteractionTool;
 use OpenEMR\Modules\ClinicalCopilot\Tool\EncounterHistoryTool;
 use OpenEMR\Modules\ClinicalCopilot\Tool\ImmunizationsTool;
 use OpenEMR\Modules\ClinicalCopilot\Tool\LabResultsTool;
 use OpenEMR\Modules\ClinicalCopilot\Tool\MedicationListTool;
 use OpenEMR\Modules\ClinicalCopilot\Tool\PatientDemographicsTool;
-use OpenEMR\Modules\ClinicalCopilot\Tool\DrugInteractionTool;
 use OpenEMR\Modules\ClinicalCopilot\Tool\PreventiveCareGapsTool;
 use OpenEMR\Modules\ClinicalCopilot\Tool\ProblemListTool;
 use OpenEMR\Modules\ClinicalCopilot\Tool\VitalSignsTool;
