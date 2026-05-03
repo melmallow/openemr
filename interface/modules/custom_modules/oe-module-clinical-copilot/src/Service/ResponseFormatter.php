@@ -314,108 +314,43 @@ final class ResponseFormatter
             return (string) ($result['message'] ?? 'Unable to check interactions.');
         }
 
-        $drug        = (string) ($result['queried_drug'] ?? 'Unknown');
-        $currentMeds = $result['current_medications'] ?? [];
+        $checked = $result['medications_checked'] ?? [];
+        $skipped = $result['medications_skipped'] ?? [];
         $interactions = $result['interactions'] ?? [];
-        $noInteraction = $result['no_interaction'] ?? [];
-        $uncertain   = $result['uncertain'] ?? [];
-        $source      = (string) ($result['source'] ?? '');
 
-        if ($source === 'drug_not_recognized') {
-            return "I wasn't able to identify \"" . $drug . '". Please check the spelling or use the generic name.';
-        }
-
-        if ($source === 'no_medications' || !is_array($currentMeds) || $currentMeds === []) {
+        if (!is_array($checked) || $checked === []) {
+            if (is_array($skipped) && $skipped !== []) {
+                return "No FDA drug label data found for: " . implode(', ', array_map('strval', $skipped))
+                    . ". Please verify interactions manually.";
+            }
             return "No active medications on file for this patient \u{2014} no interactions to check.";
         }
 
-        if ($source === 'unavailable' || $source === 'deterministic_fallback') {
-            $lines = ["Drug Interaction Check:\nAutomated interaction analysis is not available. The patient's current medications are listed below for manual review against " . $drug . ':'];
-            if (is_array($currentMeds)) {
-                $medLines = [];
-                foreach ($currentMeds as $med) {
-                    $medLines[] = "\u{2022} " . (string) $med;
-                }
-                $lines[] = implode("\n", $medLines);
-            }
-            $lines[] = 'Please consult a drug interaction reference (e.g., Lexicomp, Micromedex, or your pharmacy) to verify safety.';
-            return implode("\n\n", $lines);
-        }
+        $lines = [];
+        $lines[] = 'Drug Interaction Check (source: FDA Drug Labels):';
 
-        if ($source === 'llm_error' || $source === 'llm_parse_error') {
-            return (string) ($result['message'] ?? 'Unable to check interactions at this time. Please verify manually.');
-        }
-
-        $medCount = count($currentMeds);
-        $lines    = [];
-
-        $hasMajor = false;
-        if (is_array($interactions)) {
-            foreach ($interactions as $ix) {
-                if (is_array($ix) && strtolower((string) ($ix['severity'] ?? '')) === 'major') {
-                    $hasMajor = true;
-                    break;
-                }
-            }
-        }
-
-        if ($hasMajor) {
-            $lines[] = "WARNING: Major drug interaction detected \u{2014} review before prescribing.";
-        }
-
-        $lines[] = "Drug Interaction Check:\nChecking interactions between " . $drug
-            . " and the patient's current medications (" . $medCount . ' active):';
-
-        if (is_array($interactions)) {
+        if (is_array($interactions) && $interactions !== []) {
             foreach ($interactions as $ix) {
                 if (!is_array($ix)) {
                     continue;
                 }
-                $severity    = strtolower((string) ($ix['severity'] ?? 'moderate'));
-                $marker      = match ($severity) {
-                    'major'  => 'MAJOR',
-                    'minor'  => 'MINOR',
-                    default  => 'MODERATE',
-                };
-                $currentDrug = (string) ($ix['current_drug'] ?? 'Unknown');
-                $desc        = (string) ($ix['description'] ?? '');
-                $rec         = (string) ($ix['recommendation'] ?? '');
-
-                $entry = $marker . " \u{2014} " . $drug . ' + ' . $currentDrug;
-                if ($desc !== '') {
-                    $entry .= "\n" . $desc;
+                $drug = is_string($ix['drug'] ?? null) ? $ix['drug'] : 'Unknown';
+                $text = is_string($ix['interaction_text'] ?? null) ? $ix['interaction_text'] : '';
+                if ($text === '') {
+                    continue;
                 }
-                if ($rec !== '') {
-                    $entry .= "\n" . $rec;
-                }
-                $lines[] = $entry;
+                $lines[] = $drug . ":\n" . $text;
             }
         }
 
-        $safeLines = [];
-        if (is_array($noInteraction)) {
-            foreach ($noInteraction as $safeDrug) {
-                $safeLines[] = 'No known interaction with ' . (string) $safeDrug;
-            }
-        }
-        if (is_array($uncertain)) {
-            foreach ($uncertain as $uncDrug) {
-                $safeLines[] = 'Interaction status unclear for ' . (string) $uncDrug
-                    . " \u{2014} verify with pharmacy reference";
-            }
-        }
-        if ($safeLines !== []) {
-            $lines[] = implode("\n", $safeLines);
+        if (is_array($skipped) && $skipped !== []) {
+            $lines[] = 'No FDA label data available for: ' . implode(', ', array_map('strval', $skipped));
         }
 
-        if ((!is_array($interactions) || $interactions === []) && $noInteraction === [] && $uncertain === []) {
-            $lines[] = 'No known interactions detected between ' . $drug
-                . " and this patient's current medications. Always verify with clinical judgment.";
-        }
-
-        $disclaimer = (string) ($result['disclaimer'] ?? '');
-        if ($disclaimer !== '') {
-            $lines[] = $disclaimer;
+        if (!is_array($interactions) || $interactions === []) {
+            $medList = implode(', ', array_map('strval', $checked));
+            $lines[] = 'No FDA drug interaction text found for: ' . $medList
+                . '. This does not rule out interactions — verify with clinical judgment.';
         }
 
         return implode("\n\n", $lines);

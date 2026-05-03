@@ -52,11 +52,9 @@ final class DrugInteractionToolTest extends TestCase
             'medications_skipped' => [],
             'interactions' => [
                 [
-                    'severity' => 'major',
-                    'drug_a' => 'Loratadine',
-                    'drug_b' => 'Ketoconazole',
-                    'description' => 'May increase loratadine levels.',
-                    'source' => 'DrugBank',
+                    'drug' => 'Loratadine',
+                    'interaction_text' => 'Ketoconazole may increase plasma levels.',
+                    'source' => 'FDA Drug Label',
                 ],
             ],
         ];

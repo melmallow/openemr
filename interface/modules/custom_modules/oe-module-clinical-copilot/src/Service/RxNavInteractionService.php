@@ -1,7 +1,11 @@
 <?php
 
 /**
- * RxNav API client for drug interaction lookups.
+ * Drug interaction service using RxNav for CUI resolution and openFDA for label text.
+ *
+ * The NIH RxNav Drug Interaction API was retired on January 2, 2024.
+ * This service now uses the openFDA Drug Label API to retrieve FDA-approved
+ * drug interaction text from prescription drug labels.
  *
  * @package   OpenEMR
  * @link      https://www.open-emr.org
@@ -21,7 +25,8 @@ use Psr\Log\NullLogger;
 
 final class RxNavInteractionService implements RxNavInteractionServiceInterface
 {
-    private const BASE_URL = 'https://rxnav.nlm.nih.gov/REST';
+    private const RXNAV_BASE_URL = 'https://rxnav.nlm.nih.gov/REST';
+    private const OPENFDA_BASE_URL = 'https://api.fda.gov/drug/label.json';
     private const TIMEOUT_SECONDS = 10;
 
     public function __construct(
@@ -53,7 +58,7 @@ final class RxNavInteractionService implements RxNavInteractionServiceInterface
         $client = $this->http ?? new Client(['timeout' => self::TIMEOUT_SECONDS]);
 
         try {
-            $response = $client->get(self::BASE_URL . '/rxcui.json', [
+            $response = $client->get(self::RXNAV_BASE_URL . '/rxcui.json', [
                 'query' => ['name' => $drugName, 'search' => 2],
                 'timeout' => self::TIMEOUT_SECONDS,
                 'http_errors' => false,
@@ -95,59 +100,57 @@ final class RxNavInteractionService implements RxNavInteractionServiceInterface
     }
 
     /**
-     * Check pairwise drug interactions for a list of medications.
+     * Retrieve FDA drug interaction label text for a list of medications.
+     *
+     * Queries the openFDA Drug Label API for each medication's interaction
+     * text from its FDA-approved label. The returned text is free-form
+     * narrative intended for LLM interpretation.
      *
      * @param list<array{drug: string, rxcui: ?string}> $medications
      * @return array{
      *     queried_drug: null,
      *     medications_checked: list<string>,
      *     medications_skipped: list<string>,
-     *     interactions: list<array{severity: string, drug_a: string, drug_b: string, description: string, source: string}>,
+     *     interactions: list<array{drug: string, interaction_text: string, source: string}>,
      *     error?: string,
      * }
      */
     public function checkInteractions(array $medications): array
     {
-        $resolved = [];
         $checked = [];
         $skipped = [];
+        $interactions = [];
+        $apiAvailable = true;
 
         foreach ($medications as $med) {
             $drug = $med['drug'];
-            $rawCui = $med['rxcui'];
-            $rxcui = $rawCui !== null && $rawCui !== '' ? $rawCui : null;
 
-            if ($rxcui === null) {
-                $rxcui = $this->resolveRxCui($drug);
+            $result = $this->fetchFdaInteractionText($drug);
+            if ($result === false) {
+                $apiAvailable = false;
+                break;
             }
 
-            if ($rxcui !== null) {
-                $resolved[] = ['drug' => $drug, 'rxcui' => $rxcui];
+            if ($result !== null) {
                 $checked[] = $drug;
+                $interactions[] = [
+                    'drug' => $drug,
+                    'interaction_text' => $result,
+                    'source' => 'FDA Drug Label',
+                ];
             } else {
                 $skipped[] = $drug;
             }
         }
 
-        if (count($resolved) < 2) {
-            return [
-                'queried_drug' => null,
-                'medications_checked' => $checked,
-                'medications_skipped' => $skipped,
-                'interactions' => [],
-            ];
-        }
-
-        $rxcuis = array_map(static fn (array $m): string => $m['rxcui'], $resolved);
-
-        $interactions = $this->fetchInteractionList($rxcuis, $resolved);
-        if ($interactions === null) {
+        if (!$apiAvailable) {
+            $allDrugs = array_map(static fn (array $m): string => $m['drug'], $medications);
             return [
                 'queried_drug' => null,
                 'medications_checked' => [],
-                'medications_skipped' => array_merge($checked, $skipped),
+                'medications_skipped' => $allDrugs,
                 'interactions' => [],
-                'error' => 'rxnav_unavailable',
+                'error' => 'openfda_unavailable',
             ];
         }
 
@@ -160,136 +163,85 @@ final class RxNavInteractionService implements RxNavInteractionServiceInterface
     }
 
     /**
-     * @param list<string> $rxcuis
-     * @param list<array{drug: string, rxcui: string}> $resolved
-     * @return list<array{severity: string, drug_a: string, drug_b: string, description: string, source: string}>|null
+     * Fetch drug interaction text from the openFDA Drug Label API.
+     *
+     * @return string|null|false Text if found, null if no label, false on API error
      */
-    private function fetchInteractionList(array $rxcuis, array $resolved): ?array
+    private function fetchFdaInteractionText(string $drugName): string|null|false
     {
+        $normalized = strtolower(trim($drugName));
+        if ($normalized === '') {
+            return null;
+        }
+
+        $cacheKey = 'openfda:interactions:' . $normalized;
+        $cached = $this->cacheService->get($cacheKey);
+        if (is_string($cached)) {
+            return $cached;
+        }
+
         $client = $this->http ?? new Client(['timeout' => self::TIMEOUT_SECONDS]);
 
+        $searchQuery = 'openfda.generic_name:"' . $drugName . '"+AND+_exists_:drug_interactions';
+
         try {
-            $response = $client->get(self::BASE_URL . '/interaction/list.json', [
-                'query' => ['rxcuis' => implode('+', $rxcuis)],
+            $response = $client->get(self::OPENFDA_BASE_URL, [
+                'query' => ['search' => $searchQuery, 'limit' => 1],
                 'timeout' => self::TIMEOUT_SECONDS,
                 'http_errors' => false,
             ]);
         } catch (GuzzleException $e) {
-            $this->logger->warning('RxNav interaction lookup failed', [
-                'rxcuis' => $rxcuis,
+            $this->logger->warning('openFDA label lookup failed', [
+                'drug' => $drugName,
                 'exception' => $e,
             ]);
+            return false;
+        }
+
+        $status = $response->getStatusCode();
+
+        if ($status === 404) {
             return null;
         }
 
-        if ($response->getStatusCode() !== 200) {
+        if ($status !== 200) {
+            return false;
+        }
+
+        $body = json_decode((string) $response->getBody(), true);
+        if (!is_array($body)) {
             return null;
         }
 
-        $decoded = json_decode((string) $response->getBody(), true);
-        if (!is_array($decoded)) {
+        $results = $body['results'] ?? [];
+        if (!is_array($results) || $results === []) {
             return null;
         }
 
-        /** @var array<string, mixed> $body */
-        $body = $decoded;
-
-        $cuiToName = [];
-        foreach ($resolved as $med) {
-            $cuiToName[$med['rxcui']] = $med['drug'];
+        $first = $results[0];
+        if (!is_array($first)) {
+            return null;
         }
 
-        return $this->parseInteractionResponse($body, $cuiToName);
-    }
-
-    /**
-     * @param array<string, mixed> $body
-     * @param array<string, string> $cuiToName
-     * @return list<array{severity: string, drug_a: string, drug_b: string, description: string, source: string}>
-     */
-    private function parseInteractionResponse(array $body, array $cuiToName): array
-    {
-        $interactions = [];
-        $groups = $body['fullInteractionTypeGroup'] ?? [];
-        if (!is_array($groups)) {
-            return [];
+        $interactionField = $first['drug_interactions'] ?? [];
+        if (!is_array($interactionField) || $interactionField === []) {
+            return null;
         }
 
-        foreach ($groups as $group) {
-            if (!is_array($group)) {
-                continue;
-            }
-            $rawSource = $group['sourceName'] ?? 'Unknown';
-            $sourceName = is_string($rawSource) ? $rawSource : 'Unknown';
-            $types = $group['fullInteractionType'] ?? [];
-            if (!is_array($types)) {
-                continue;
-            }
-
-            foreach ($types as $type) {
-                if (!is_array($type)) {
-                    continue;
-                }
-                $pairs = $type['interactionPair'] ?? [];
-                if (!is_array($pairs)) {
-                    continue;
-                }
-
-                foreach ($pairs as $pair) {
-                    if (!is_array($pair)) {
-                        continue;
-                    }
-                    $rawSeverity = $pair['severity'] ?? 'unknown';
-                    $severity = strtolower(is_string($rawSeverity) ? $rawSeverity : 'unknown');
-                    $rawDesc = $pair['description'] ?? '';
-                    $description = is_string($rawDesc) ? $rawDesc : '';
-                    $concepts = $pair['interactionConcept'] ?? [];
-                    if (!is_array($concepts) || count($concepts) < 2) {
-                        continue;
-                    }
-
-                    $nameA = $this->extractConceptName($concepts[0], $cuiToName);
-                    $nameB = $this->extractConceptName($concepts[1], $cuiToName);
-
-                    $normalizedSeverity = match (true) {
-                        str_contains($severity, 'high') => 'major',
-                        str_contains($severity, 'low') => 'minor',
-                        default => 'moderate',
-                    };
-
-                    $interactions[] = [
-                        'severity' => $normalizedSeverity,
-                        'drug_a' => $nameA,
-                        'drug_b' => $nameB,
-                        'description' => $description,
-                        'source' => $sourceName,
-                    ];
-                }
+        $texts = [];
+        foreach ($interactionField as $segment) {
+            if (is_string($segment) && $segment !== '') {
+                $texts[] = $segment;
             }
         }
 
-        return $interactions;
-    }
+        if ($texts === []) {
+            return null;
+        }
 
-    /**
-     * @param mixed $concept
-     * @param array<string, string> $cuiToName
-     */
-    private function extractConceptName(mixed $concept, array $cuiToName): string
-    {
-        if (!is_array($concept)) {
-            return 'Unknown';
-        }
-        $item = $concept['minConceptItem'] ?? [];
-        if (!is_array($item)) {
-            return 'Unknown';
-        }
-        $rawCui = $item['rxcui'] ?? '';
-        $cui = is_string($rawCui) ? $rawCui : '';
-        if ($cui !== '' && isset($cuiToName[$cui])) {
-            return $cuiToName[$cui];
-        }
-        $rawName = $item['name'] ?? 'Unknown';
-        return is_string($rawName) ? $rawName : 'Unknown';
+        $text = implode("\n", $texts);
+        $this->cacheService->set($cacheKey, $text);
+
+        return $text;
     }
 }
