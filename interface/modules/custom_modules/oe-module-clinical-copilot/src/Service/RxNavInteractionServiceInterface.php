@@ -22,14 +22,14 @@ interface RxNavInteractionServiceInterface
     public function resolveRxCui(string $drugName): ?string;
 
     /**
-     * Check pairwise drug interactions for a list of medications.
+     * Retrieve drug interaction information for a list of medications.
      *
      * @param list<array{drug: string, rxcui: ?string}> $medications
      * @return array{
      *     queried_drug: null,
      *     medications_checked: list<string>,
      *     medications_skipped: list<string>,
-     *     interactions: list<array{severity: string, drug_a: string, drug_b: string, description: string, source: string}>,
+     *     interactions: list<array{drug: string, interaction_text: string, source: string}>,
      *     error?: string,
      * }
      */

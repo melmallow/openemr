@@ -39,7 +39,7 @@ final class DrugInteractionTool implements ClinicalToolInterface
     {
         return [
             'name' => 'check_drug_interactions',
-            'description' => 'Check for known drug-drug interactions between all of the patient\'s active medications. Returns interaction pairs with severity levels (major, moderate, minor), descriptions, and source databases. No input parameters required — automatically checks all active medications on file.',
+            'description' => 'Check for known drug interactions for all of the patient\'s active medications. Returns FDA drug label interaction text for each medication that has published interaction data. No input parameters required — automatically checks all active medications on file.',
             'input_schema' => [
                 'type' => 'object',
                 'properties' => (object) [],

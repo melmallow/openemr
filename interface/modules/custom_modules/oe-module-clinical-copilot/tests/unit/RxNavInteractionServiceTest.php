@@ -23,6 +23,8 @@ final class RxNavInteractionServiceTest extends TestCase
         $this->cache->method('get')->willReturn(null);
     }
 
+    // --- resolveRxCui tests (RxNav API — still operational) ---
+
     public function testResolveRxCuiReturnsIdForKnownDrug(): void
     {
         $mock = new MockHandler([
@@ -87,32 +89,23 @@ final class RxNavInteractionServiceTest extends TestCase
         $this->assertNull($cui);
     }
 
-    public function testCheckInteractionsReturnsParsedResults(): void
+    // --- checkInteractions tests (openFDA Drug Label API) ---
+
+    public function testCheckInteractionsReturnsFdaLabelText(): void
     {
-        $interactionResponse = [
-            'fullInteractionTypeGroup' => [
+        $fdaResponse = [
+            'results' => [
                 [
-                    'fullInteractionType' => [
-                        [
-                            'interactionPair' => [
-                                [
-                                    'severity' => 'high',
-                                    'interactionConcept' => [
-                                        ['minConceptItem' => ['name' => 'Loratadine', 'rxcui' => '7078']],
-                                        ['minConceptItem' => ['name' => 'Ketoconazole', 'rxcui' => '6135']],
-                                    ],
-                                    'description' => 'Ketoconazole may increase loratadine levels.',
-                                ],
-                            ],
-                        ],
+                    'drug_interactions' => [
+                        'Ketoconazole may increase plasma levels of this drug.',
                     ],
-                    'sourceName' => 'DrugBank',
                 ],
             ],
         ];
 
         $mock = new MockHandler([
-            new Response(200, [], json_encode($interactionResponse, JSON_THROW_ON_ERROR)),
+            new Response(200, [], json_encode($fdaResponse, JSON_THROW_ON_ERROR)),
+            new Response(200, [], json_encode($fdaResponse, JSON_THROW_ON_ERROR)),
         ]);
         $client = new Client(['handler' => HandlerStack::create($mock)]);
 
@@ -126,18 +119,48 @@ final class RxNavInteractionServiceTest extends TestCase
 
         $this->assertSame(['Loratadine', 'Ketoconazole'], $result['medications_checked']);
         $this->assertSame([], $result['medications_skipped']);
-        $this->assertCount(1, $result['interactions']);
-        $this->assertSame('Loratadine', $result['interactions'][0]['drug_a']);
-        $this->assertSame('Ketoconazole', $result['interactions'][0]['drug_b']);
-        $this->assertSame('DrugBank', $result['interactions'][0]['source']);
+        $this->assertCount(2, $result['interactions']);
+        $this->assertSame('Loratadine', $result['interactions'][0]['drug']);
+        $this->assertSame('FDA Drug Label', $result['interactions'][0]['source']);
+        $this->assertStringContainsString('Ketoconazole', $result['interactions'][0]['interaction_text']);
     }
 
-    public function testCheckInteractionsReturnsEmptyWhenNoInteractions(): void
+    public function testCheckInteractionsSkipsDrugsWithNoFdaLabel(): void
+    {
+        $fdaResponse = [
+            'results' => [
+                [
+                    'drug_interactions' => [
+                        'May interact with CYP3A4 inhibitors.',
+                    ],
+                ],
+            ],
+        ];
+
+        $mock = new MockHandler([
+            new Response(200, [], json_encode($fdaResponse, JSON_THROW_ON_ERROR)),
+            new Response(404, [], '{"error":{"code":"NOT_FOUND"}}'),
+        ]);
+        $client = new Client(['handler' => HandlerStack::create($mock)]);
+
+        $service = new RxNavInteractionService($client, $this->cache);
+        $medications = [
+            ['drug' => 'Norgestimate', 'rxcui' => '51126'],
+            ['drug' => 'Loratadine', 'rxcui' => '7078'],
+        ];
+
+        $result = $service->checkInteractions($medications);
+
+        $this->assertSame(['Norgestimate'], $result['medications_checked']);
+        $this->assertSame(['Loratadine'], $result['medications_skipped']);
+        $this->assertCount(1, $result['interactions']);
+    }
+
+    public function testCheckInteractionsReturnsEmptyWhenNoDrugsHaveLabels(): void
     {
         $mock = new MockHandler([
-            new Response(200, [], json_encode([
-                'fullInteractionTypeGroup' => [],
-            ], JSON_THROW_ON_ERROR)),
+            new Response(404, [], '{"error":{"code":"NOT_FOUND"}}'),
+            new Response(404, [], '{"error":{"code":"NOT_FOUND"}}'),
         ]);
         $client = new Client(['handler' => HandlerStack::create($mock)]);
 
@@ -149,47 +172,9 @@ final class RxNavInteractionServiceTest extends TestCase
 
         $result = $service->checkInteractions($medications);
 
+        $this->assertSame([], $result['medications_checked']);
+        $this->assertSame(['Loratadine', 'Acetaminophen'], $result['medications_skipped']);
         $this->assertSame([], $result['interactions']);
-        $this->assertSame(['Loratadine', 'Acetaminophen'], $result['medications_checked']);
-    }
-
-    public function testCheckInteractionsSkipsMedsWithoutCui(): void
-    {
-        $mock = new MockHandler([
-            new Response(200, [], json_encode(['idGroup' => ['name' => 'unknowndrug']], JSON_THROW_ON_ERROR)),
-            new Response(200, [], json_encode(['fullInteractionTypeGroup' => []], JSON_THROW_ON_ERROR)),
-        ]);
-        $client = new Client(['handler' => HandlerStack::create($mock)]);
-
-        $service = new RxNavInteractionService($client, $this->cache);
-        $medications = [
-            ['drug' => 'Loratadine', 'rxcui' => '7078'],
-            ['drug' => 'Unknown Drug', 'rxcui' => null],
-        ];
-
-        $result = $service->checkInteractions($medications);
-
-        $this->assertSame(['Loratadine'], $result['medications_checked']);
-        $this->assertSame(['Unknown Drug'], $result['medications_skipped']);
-    }
-
-    public function testCheckInteractionsReturnsEmptyWhenFewerThanTwoCuis(): void
-    {
-        $mock = new MockHandler([
-            new Response(200, [], json_encode(['idGroup' => ['name' => 'x']], JSON_THROW_ON_ERROR)),
-        ]);
-        $client = new Client(['handler' => HandlerStack::create($mock)]);
-
-        $service = new RxNavInteractionService($client, $this->cache);
-        $medications = [
-            ['drug' => 'Loratadine', 'rxcui' => '7078'],
-            ['drug' => 'Unknown', 'rxcui' => null],
-        ];
-
-        $result = $service->checkInteractions($medications);
-
-        $this->assertSame([], $result['interactions']);
-        $this->assertSame(['Unknown'], $result['medications_skipped']);
     }
 
     public function testCheckInteractionsHandlesApiError(): void
@@ -208,31 +193,66 @@ final class RxNavInteractionServiceTest extends TestCase
         $result = $service->checkInteractions($medications);
 
         $this->assertArrayHasKey('error', $result);
-        $this->assertSame('rxnav_unavailable', $result['error']);
+        $this->assertSame('openfda_unavailable', $result['error']);
         $this->assertSame([], $result['interactions']);
     }
 
-    public function testCheckInteractionsResolvesNameWhenCuiMissing(): void
+    public function testCheckInteractionsCachesFdaText(): void
     {
+        $fdaResponse = [
+            'results' => [
+                [
+                    'drug_interactions' => ['May interact with warfarin.'],
+                ],
+            ],
+        ];
+
+        $cache = $this->createMock(CacheServiceInterface::class);
+        $cache->method('get')->willReturn(null);
+        $cache->expects($this->once())
+            ->method('set')
+            ->with('openfda:interactions:norgestimate', 'May interact with warfarin.');
+
         $mock = new MockHandler([
-            new Response(200, [], json_encode([
-                'idGroup' => ['name' => 'norgestimate', 'rxnormId' => ['51126']],
-            ], JSON_THROW_ON_ERROR)),
-            new Response(200, [], json_encode([
-                'fullInteractionTypeGroup' => [],
-            ], JSON_THROW_ON_ERROR)),
+            new Response(200, [], json_encode($fdaResponse, JSON_THROW_ON_ERROR)),
         ]);
         $client = new Client(['handler' => HandlerStack::create($mock)]);
 
-        $service = new RxNavInteractionService($client, $this->cache);
+        $service = new RxNavInteractionService($client, $cache);
         $medications = [
-            ['drug' => 'Loratadine', 'rxcui' => '7078'],
             ['drug' => 'Norgestimate', 'rxcui' => null],
         ];
 
         $result = $service->checkInteractions($medications);
 
-        $this->assertSame(['Loratadine', 'Norgestimate'], $result['medications_checked']);
-        $this->assertSame([], $result['medications_skipped']);
+        $this->assertCount(1, $result['interactions']);
+    }
+
+    public function testCheckInteractionsReturnsCachedFdaText(): void
+    {
+        $cache = $this->createMock(CacheServiceInterface::class);
+        $cache->method('get')
+            ->willReturnCallback(static function (string $key): string|null {
+                if ($key === 'openfda:interactions:norgestimate') {
+                    return 'Cached interaction text.';
+                }
+                return null;
+            });
+
+        $mock = new MockHandler([
+            new Response(404, [], ''),
+        ]);
+        $client = new Client(['handler' => HandlerStack::create($mock)]);
+
+        $service = new RxNavInteractionService($client, $cache);
+        $medications = [
+            ['drug' => 'Norgestimate', 'rxcui' => null],
+            ['drug' => 'Unknown', 'rxcui' => null],
+        ];
+
+        $result = $service->checkInteractions($medications);
+
+        $this->assertSame(['Norgestimate'], $result['medications_checked']);
+        $this->assertSame('Cached interaction text.', $result['interactions'][0]['interaction_text']);
     }
 }

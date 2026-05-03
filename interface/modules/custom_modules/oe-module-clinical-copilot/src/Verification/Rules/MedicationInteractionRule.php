@@ -5,12 +5,12 @@ declare(strict_types=1);
 namespace OpenEMR\Modules\ClinicalCopilot\Verification\Rules;
 
 /**
- * Flags major drug interactions in the response payload.
+ * Flags contraindicated drug interactions from FDA label text.
  *
- * When the check_drug_interactions tool returns results containing a "major"
- * severity interaction, this rule fires a non-blocking warning (not a
- * violation). The response is NOT blocked — major interactions are expected
- * clinical content that should be surfaced, not suppressed.
+ * When the check_drug_interactions tool returns FDA label interaction text
+ * containing "contraindicated", this rule fires a non-blocking warning.
+ * The response is NOT blocked — interactions are expected clinical content
+ * that should be surfaced, not suppressed.
  */
 final class MedicationInteractionRule implements VerificationRuleInterface
 {
@@ -34,16 +34,18 @@ final class MedicationInteractionRule implements VerificationRuleInterface
             return null;
         }
 
-        $queriedDrug = (string) ($interactionResult['queried_drug'] ?? 'Unknown');
-
         foreach ($interactions as $interaction) {
             if (!is_array($interaction)) {
                 continue;
             }
-            if (strtolower((string) ($interaction['severity'] ?? '')) === 'major') {
-                $currentDrug = (string) ($interaction['current_drug'] ?? 'Unknown');
-                return 'MAJOR drug interaction flagged: ' . $queriedDrug . ' + ' . $currentDrug
-                    . '. Verify before prescribing.';
+            $text = $interaction['interaction_text'] ?? '';
+            if (!is_string($text)) {
+                continue;
+            }
+            if (stripos($text, 'contraindicated') !== false) {
+                $drug = is_string($interaction['drug'] ?? null) ? $interaction['drug'] : 'Unknown';
+                return 'CONTRAINDICATION flagged in FDA label for ' . $drug
+                    . '. Review interaction text before prescribing.';
             }
         }
 
