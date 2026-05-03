@@ -42,13 +42,33 @@ Tools return a small JSON object; common patterns:
 | `get_encounter_history` | `{ "entries": [ … ] }` — capped (e.g. last 25). |
 | `get_immunizations` | `{ "entries": [ … ] }`. |
 | `get_preventive_care_gaps` | `{ "patient", "gaps", "status" }`. |
+| `check_drug_interactions` | `{ "queried_drug": null, "medications_checked": [...], "medications_skipped": [...], "interactions": [ { "drug", "interaction_text", "source" } ] }` — per-drug FDA label interaction text from the openFDA Drug Label API. Skipped drugs have no published FDA label (common for OTC medications). |
 
-Tool errors use `{ "error": "…", "message": "…" }` (e.g. ACL `forbidden`).
+Tool errors use `{ "error": "…", "message": "…" }` (e.g. ACL `forbidden`, `openfda_unavailable`).
 
 ## Verification limitations
 
 - [SourceAttributionChecker](src/Verification/SourceAttributionChecker.php) matches dates, BP-style fractions, and numeric tokens in `content` against a blob built from `tool_results` + `citations`. It does **not** understand paraphrases or free-text synonyms.
-- [DomainRulesEngine](src/Verification/DomainRulesEngine.php) runs plausibility checks on vitals/labs/dates when tool payloads are present; [MedicationInteractionRule](src/Verification/Rules/MedicationInteractionRule.php) is intentionally inert until a citeable drug–drug source exists.
+- [DomainRulesEngine](src/Verification/DomainRulesEngine.php) runs plausibility checks on vitals/labs/dates when tool payloads are present; [MedicationInteractionRule](src/Verification/Rules/MedicationInteractionRule.php) flags a non-blocking warning when FDA label text contains "contraindicated".
+
+## Drug interaction checking
+
+The `check_drug_interactions` tool retrieves FDA-approved drug interaction text for each of the patient's active medications using the [openFDA Drug Label API](https://open.fda.gov/apis/drug/label/).
+
+**How it works:**
+
+1. Active medications are fetched via `ClinicalDataService::getActiveMedications`.
+2. For each medication, the service queries `api.fda.gov/drug/label.json` searching by generic name for labels that contain a `drug_interactions` field.
+3. The returned text is free-form narrative from the drug's FDA-approved label. The LLM interprets this text in context of the patient's full medication list.
+4. Results are cached via `CacheServiceInterface` (Redis when available).
+
+**Limitations:**
+
+- OTC medications (e.g. loratadine, acetaminophen) typically lack the `drug_interactions` field in their FDA labels and will appear in `medications_skipped`.
+- The API returns label text, not structured pairwise interaction data. Severity assessment depends on LLM interpretation.
+- openFDA rate limits apply (no API key: 40 requests/minute, 1000/day).
+
+**Data source history:** The original implementation used the NIH RxNav Drug Interaction API (`/REST/interaction/list.json`), which was [retired on January 2, 2024](https://lhncbc.nlm.nih.gov/RxNav/news/RxNav-news-RetiredDrugInteractionAPI.html). RxNav's RxCUI resolution endpoint (`/REST/rxcui.json`) remains operational and is still used by `resolveRxCui()`.
 
 ## Security and access boundaries
 
@@ -113,10 +133,16 @@ Exit code `0` when all dataset cases pass, `1` otherwise. JSON report is printed
 
 ## PHPUnit (isolated)
 
-With composer autoload registered for `OpenEMR\Modules\ClinicalCopilot\`, isolated tests under `tests/Tests/Isolated/Modules/ClinicalCopilot/` cover medication normalization and source attribution. Run:
+Copilot unit tests run without a database via the `copilot` test suite in `phpunit-isolated.xml`:
 
 ```bash
-composer phpunit-isolated -- --filter MedicationNormalizationIsolatedTest
+composer phpunit-isolated -- --testsuite=copilot
+```
+
+To run a specific test class:
+
+```bash
+composer phpunit-isolated -- --testsuite=copilot --filter RxNavInteractionServiceTest
 ```
 
 ## Manual verification (DB + refresh)

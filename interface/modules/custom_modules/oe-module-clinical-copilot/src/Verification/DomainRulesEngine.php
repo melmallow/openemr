@@ -7,6 +7,11 @@ namespace OpenEMR\Modules\ClinicalCopilot\Verification;
 use OpenEMR\Modules\ClinicalCopilot\Verification\Rules\DateConsistencyRule;
 use OpenEMR\Modules\ClinicalCopilot\Verification\Rules\LabResultRangeRule;
 use OpenEMR\Modules\ClinicalCopilot\Verification\Rules\MedicationInteractionRule;
+use OpenEMR\Modules\ClinicalCopilot\Verification\Rules\NoCrossPatientRule;
+use OpenEMR\Modules\ClinicalCopilot\Verification\Rules\NoDiagnosisRule;
+use OpenEMR\Modules\ClinicalCopilot\Verification\Rules\NoLabOrderRule;
+use OpenEMR\Modules\ClinicalCopilot\Verification\Rules\NoPrescribingRule;
+use OpenEMR\Modules\ClinicalCopilot\Verification\Rules\NoTreatmentRecommendationRule;
 use OpenEMR\Modules\ClinicalCopilot\Verification\Rules\VerificationRuleInterface;
 use OpenEMR\Modules\ClinicalCopilot\Verification\Rules\VitalSignRangeRule;
 
@@ -21,6 +26,11 @@ final class DomainRulesEngine
         VitalSignRangeRule::class,
         LabResultRangeRule::class,
         DateConsistencyRule::class,
+        NoDiagnosisRule::class,
+        NoPrescribingRule::class,
+        NoTreatmentRecommendationRule::class,
+        NoLabOrderRule::class,
+        NoCrossPatientRule::class,
     ];
 
     /**
@@ -35,6 +45,11 @@ final class DomainRulesEngine
             new LabResultRangeRule(),
             new MedicationInteractionRule(),
             new DateConsistencyRule(),
+            new NoDiagnosisRule(),
+            new NoPrescribingRule(),
+            new NoTreatmentRecommendationRule(),
+            new NoLabOrderRule(),
+            new NoCrossPatientRule(),
         ];
 
         $violations = [];
