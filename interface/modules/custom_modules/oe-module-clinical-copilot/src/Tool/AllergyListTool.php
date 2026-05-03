@@ -17,6 +17,15 @@ final class AllergyListTool implements ClinicalToolInterface
         return 'get_allergies';
     }
 
+    public function getSchema(): array
+    {
+        return [
+            'name'         => 'get_allergies',
+            'description'  => 'Retrieve the allergy list for the current patient, including allergen name, reaction type, severity, and date documented.',
+            'input_schema' => ['type' => 'object', 'properties' => new \stdClass(), 'required' => []],
+        ];
+    }
+
     public function execute(string $patientUuid): array
     {
         return $this->dataService->getAllergies($patientUuid);

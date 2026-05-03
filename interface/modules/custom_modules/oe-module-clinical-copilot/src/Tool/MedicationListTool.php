@@ -17,6 +17,15 @@ final class MedicationListTool implements ClinicalToolInterface
         return 'get_active_medications';
     }
 
+    public function getSchema(): array
+    {
+        return [
+            'name'         => 'get_active_medications',
+            'description'  => 'Retrieve the complete list of active medications for the current patient, including drug name, dose, route, frequency, prescribing provider, and start date.',
+            'input_schema' => ['type' => 'object', 'properties' => new \stdClass(), 'required' => []],
+        ];
+    }
+
     public function execute(string $patientUuid): array
     {
         return $this->dataService->getActiveMedications($patientUuid);
