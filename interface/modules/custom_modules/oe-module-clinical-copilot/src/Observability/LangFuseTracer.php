@@ -352,7 +352,11 @@ final class LangFuseTracer implements TracerInterface
 
             $isCli = PHP_SAPI === 'cli';
 
-            foreach ($items as $item) {
+            foreach ($items as $i => $item) {
+                // Throttle to avoid LangFuse free-tier rate limit (burst of 38+ items).
+                if ($i > 0) {
+                    usleep(300_000); // 300 ms between requests
+                }
                 try {
                     $response = $client->post($baseUrl . self::DATASET_RUN_ITEMS_PATH, [
                         'headers' => $headers,

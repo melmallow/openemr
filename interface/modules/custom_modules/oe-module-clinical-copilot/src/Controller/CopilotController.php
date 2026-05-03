@@ -79,7 +79,7 @@ final class CopilotController
             'session_id' => hash('sha256', session_id()),
             'patient_context' => $patientUuid !== '' ? 'present' : 'absent',
             'source' => 'openemr_clinical_copilot',
-            'environment' => getenv('APP_ENV') ?: 'development',
+            'environment' => $_SERVER['APP_ENV'] ?? $_ENV['APP_ENV'] ?? getenv('APP_ENV') ?: 'development',
         ];
 
         // Load prior turns so the LLM can answer follow-up questions in context
@@ -148,7 +148,7 @@ final class CopilotController
             'session_id' => hash('sha256', session_id()),
             'patient_context' => 'present',
             'source' => 'openemr_clinical_copilot',
-            'environment' => getenv('APP_ENV') ?: 'development',
+            'environment' => $_SERVER['APP_ENV'] ?? $_ENV['APP_ENV'] ?? getenv('APP_ENV') ?: 'development',
         ];
 
         $message = 'Prepare a pre-visit briefing.';
