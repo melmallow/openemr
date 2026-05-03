@@ -92,6 +92,11 @@ services:
       OPENEMR_SETTING_SMTP_Auth: 'TRUE'
       OPENEMR_SETTING_practice_return_email_path: 'noreply@openemr.local'
       OPENEMR_SETTING_Patient_Reminder_Sender_Name: 'OpenEMR Reminders'
+      COPILOT_LLM_ENABLED: "${COPILOT_LLM_ENABLED:-false}"
+      COPILOT_ANTHROPIC_API_KEY: "${COPILOT_ANTHROPIC_API_KEY:-}"
+      COPILOT_LANGFUSE_PUBLIC_KEY: "${COPILOT_LANGFUSE_PUBLIC_KEY:-}"
+      COPILOT_LANGFUSE_SECRET_KEY: "${COPILOT_LANGFUSE_SECRET_KEY:-}"
+      COPILOT_LANGFUSE_BASE_URL: "${COPILOT_LANGFUSE_BASE_URL:-}"
     depends_on:
       mysql:
         condition: service_healthy

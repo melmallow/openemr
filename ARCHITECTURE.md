@@ -1,6 +1,6 @@
 # Architecture — Clinical Co-Pilot AI Agent
 
-## Executive Summary 
+## Executive Summary
 
 The Clinical Co-Pilot is built as an OpenEMR custom module (`oe-module-clinical-copilot`) that exposes a REST API consumed by a chat interface embedded in the patient summary page. The agent uses Claude as its LLM backbone, retrieves patient data through OpenEMR's existing service layer, and enforces a verification layer that requires every clinical claim to be traceable to a specific database record before it reaches the physician.
 
@@ -10,11 +10,11 @@ The Clinical Co-Pilot is built as an OpenEMR custom module (`oe-module-clinical-
 
 **LLM selection: Claude (Anthropic).** Claude provides the best balance of structured output reliability, large context windows (200K tokens for complex patient histories), and strong instruction-following for verification constraints.
 
-> **Update:** The original plan used Claude's tool-calling API to retrieve patient data on demand. The implementation instead uses a "fat-context" architecture: all patient data is pre-fetched and injected into the system prompt before a single LLM call with no tool definitions. This eliminates the multi-turn tool loop latency (each iteration would add 2–3s), produces deterministic token costs per request regardless of question complexity, and simplifies verification since the LLM's response is grounded only in data that was provided upfront.
+**LLM architecture: Agentic tool use.** When the LLM is enabled, the orchestrator sends Claude the list of available clinical tools (via `getSchema()` on each tool) and lets Claude decide which to call. A `ToolUseLoop` service manages the multi-turn conversation: call LLM → execute requested tools → feed results back → repeat until Claude emits a final answer or the budget is exhausted (max 5 iterations, 15s timeout). This means the LLM only fetches data it actually needs for the question asked. A deterministic fallback path (no LLM) pre-fetches a fixed set of 9 clinical tools for briefings and when the API is unavailable.
 
 **Verification strategy: Structured tool outputs as source of truth.** The agent never generates clinical facts from its parametric knowledge. Every clinical claim (medications, lab values, diagnoses, dates) must originate from a tool call whose structured output is logged and attached to the response as source citations. A post-generation verification pass compares extracted claims against the tool outputs that produced them. Claims that cannot be attributed are either removed or flagged with an explicit uncertainty marker. Domain constraints (e.g., vital sign ranges, drug interaction rules) are enforced as deterministic checks — not LLM judgments — using a rules engine that runs before the response is delivered. This two-layer approach (source attribution + domain rules) catches both hallucinations and clinically dangerous statements.
 
-**Key tradeoff: Speed vs. completeness.** The agent prioritizes the pre-visit briefing use case, which requires assembling data from 5–7 sources in under 3 seconds. To hit this target, it pre-fetches all 10 clinical data sources concurrently with Redis caching. For complex follow-up questions that require sequential reasoning across multiple data sources, the full response is assembled, verified, and returned as a single JSON payload — the physician waits for a complete, verified answer rather than seeing unverified partial content.
+**Key tradeoff: Agentic flexibility vs. deterministic speed.** Interactive chat uses the agentic path where Claude selects tools on demand — this avoids fetching unnecessary data and handles complex multi-domain questions naturally. Pre-visit briefings use a deterministic path that pre-fetches 9 clinical data sources concurrently (with Redis caching) and assembles structured output without an LLM call, hitting the sub-4-second target at $0 LLM cost. The physician waits for a complete, verified answer rather than seeing unverified partial content.
 
 > **Update:** Redis uses a flat 120-second TTL for all data types (clinical and reference alike), not the tiered TTLs (60s/5min/24h) originally planned. A single TTL simplified cache invalidation logic and the 120s window is short enough that stale data risk is negligible in clinical workflows where changes take minutes to process. Event-based invalidation was not implemented; the short TTL provides sufficient freshness guarantees.
 
@@ -116,15 +116,12 @@ The Clinical Co-Pilot is built as an OpenEMR custom module (`oe-module-clinical-
 1. Physician opens patient chart → frontend auto-sends briefing request
 2. `POST /api/copilot/chat` with `{ patientUuid, message, conversationId }`
 3. Module verifies session auth + CSRF token + ACL permissions for this patient
-4. `CopilotOrchestrator` pre-fetches all 10 clinical data tools in parallel against OpenEMR services (with Redis cache)
-5. Orchestrator builds system prompt with patient data injected as labeled sections
-6. Single Claude API call with pre-fetched context (no tool definitions sent)
-7. Claude generates response grounded in the provided data
-8. `VerificationService` validates source attribution + domain rules
-9. Verified response returned to frontend with source citations
-10. Full trace logged to LangFuse; audit event logged to OpenEMR `log` table
-
-> **Update:** Steps 4–6 replaced the original tool-calling loop design. Instead of Claude deciding which tools to call (potentially requiring multiple API round-trips), the orchestrator pre-fetches all clinical data and injects it into a single prompt. This guarantees single-call latency and makes verification simpler since the data context is fully known upfront.
+4. `CopilotOrchestrator` checks: LLM enabled? → **agentic path** / LLM disabled or briefing? → **deterministic path**
+5. **Agentic path:** Collects ACL-filtered tool schemas → `ToolUseLoop` calls Claude with tool definitions → Claude requests tools → loop executes them and feeds results back → repeats until `end_turn` or budget exhausted (max 5 iterations, 15s)
+6. **Deterministic path:** `PatientDataPrefetcher` fetches 9 clinical tools in parallel (Redis-cached) → `ResponseFormatter` assembles structured text (no LLM call)
+7. `VerificationService` validates source attribution + domain rules (agentic path verifies against only the tools the LLM called)
+8. Verified response returned to frontend with source citations
+9. Full trace logged to LangFuse; audit event logged to OpenEMR `log` table
 
 ---
 
@@ -142,9 +139,12 @@ interface/modules/custom_modules/oe-module-clinical-copilot/
 │   ├── Controller/
 │   │   └── CopilotController.php # REST endpoint handler
 │   ├── Service/
-│   │   ├── CopilotOrchestrator.php    # Fat-context orchestration (prefetch → LLM → verify)
-│   │   ├── ToolExecutor.php           # Tool execution
-│   │   ├── PatientDataPrefetcher.php  # Parallel pre-fetch of all clinical data
+│   │   ├── CopilotOrchestrator.php    # Agentic orchestration (tool-use loop then verify) with deterministic fallback
+│   │   ├── ToolUseLoop.php            # Agentic tool-use loop (LLM ↔ tool execution)
+│   │   ├── ToolUseLoopInterface.php   # Interface for testability
+│   │   ├── ToolUseResult.php          # Value object: loop outcome (content, tool results, metadata)
+│   │   ├── ToolExecutor.php           # Tool execution + schema collection
+│   │   ├── PatientDataPrefetcher.php  # Pre-fetch for deterministic path (9 tools, no drug interactions)
 │   │   ├── AnthropicClient.php        # Claude API client with prompt caching
 │   │   ├── ResponseFormatter.php      # Deterministic response builder
 │   │   ├── VerificationService.php    # Source attribution + domain rules
@@ -153,6 +153,7 @@ interface/modules/custom_modules/oe-module-clinical-copilot/
 │   │   ├── ConversationService.php    # Conversation persistence
 │   │   └── CacheService.php          # Redis caching layer (120s TTL)
 │   ├── Tool/
+│   │   ├── ClinicalToolInterface.php   # getName(), getSchema(), execute() contract
 │   │   ├── PatientDemographicsTool.php
 │   │   ├── MedicationListTool.php
 │   │   ├── ProblemListTool.php
@@ -161,7 +162,8 @@ interface/modules/custom_modules/oe-module-clinical-copilot/
 │   │   ├── EncounterHistoryTool.php
 │   │   ├── AllergyListTool.php
 │   │   ├── ImmunizationsTool.php
-│   │   └── PreventiveCareGapsTool.php
+│   │   ├── PreventiveCareGapsTool.php
+│   │   └── DrugInteractionTool.php     # On-demand only (not in deterministic pre-fetch)
 │   ├── Verification/
 │   │   ├── SourceAttributionChecker.php
 │   │   ├── DomainRulesEngine.php
@@ -273,21 +275,21 @@ All clinical data access goes through existing OpenEMR service methods. The modu
 Each tool maps to a `ClinicalDataService` method and returns structured JSON:
 
 
-| Tool                       | OpenEMR Service Used                                  | Returns                                              | Cache TTL |
-| -------------------------- | ----------------------------------------------------- | ---------------------------------------------------- | --------- |
-| `get_patient_demographics` | `PatientService.getOne()`                             | Name, DOB, age, sex, contact, provider               | 120s      |
-| `get_active_medications`   | `PrescriptionService.getAll()` (prescriptions ∪ list meds) | Drug, dose, route, frequency, start date, RxNorm | 120s      |
-| `get_problem_list`         | `ConditionService.search()`                           | Diagnosis, ICD code (if coded), onset date, status   | 120s      |
-| `get_allergies`            | `AllergyIntoleranceService.search()`                  | Allergen, reaction, severity, onset                  | 120s      |
-| `get_recent_labs`          | `ObservationService.search()`                         | Test, value, units, range, date, abnormal flag       | 120s      |
-| `get_vital_signs`          | `VitalsService.search()`                              | BP, HR, temp, weight, height, O2sat, BMI, date       | 120s      |
-| `get_encounter_history`    | `EncounterService.search()`                           | Date, provider, reason, facility (last N encounters) | 120s      |
-| `get_immunizations`        | `ImmunizationService.getAll()`                        | Vaccine, CVX code, date administered, provider       | 120s      |
-| `get_preventive_care_gaps` | Multiple services + module-owned guideline rules      | Due items, last done, guideline source               | 120s      |
-| `check_drug_interactions`  | openFDA Drug Label API + RxNav CUI resolution         | Per-drug FDA label interaction text, skipped drugs   | 120s      |
+| Tool                       | OpenEMR Service Used                                       | Returns                                              | Cache TTL |
+| -------------------------- | ---------------------------------------------------------- | ---------------------------------------------------- | --------- |
+| `get_patient_demographics` | `PatientService.getOne()`                                  | Name, DOB, age, sex, contact, provider               | 120s      |
+| `get_active_medications`   | `PrescriptionService.getAll()` (prescriptions ∪ list meds) | Drug, dose, route, frequency, start date, RxNorm     | 120s      |
+| `get_problem_list`         | `ConditionService.search()`                                | Diagnosis, ICD code (if coded), onset date, status   | 120s      |
+| `get_allergies`            | `AllergyIntoleranceService.search()`                       | Allergen, reaction, severity, onset                  | 120s      |
+| `get_recent_labs`          | `ObservationService.search()`                              | Test, value, units, range, date, abnormal flag       | 120s      |
+| `get_vital_signs`          | `VitalsService.search()`                                   | BP, HR, temp, weight, height, O2sat, BMI, date       | 120s      |
+| `get_encounter_history`    | `EncounterService.search()`                                | Date, provider, reason, facility (last N encounters) | 120s      |
+| `get_immunizations`        | `ImmunizationService.getAll()`                             | Vaccine, CVX code, date administered, provider       | 120s      |
+| `get_preventive_care_gaps` | Multiple services + module-owned guideline rules           | Due items, last done, guideline source               | 120s      |
+| `check_drug_interactions`  | openFDA Drug Label API + RxNav CUI resolution              | Per-drug FDA label interaction text, skipped drugs   | 120s      |
+
 
 > **Update:** 10 tools (not 9) — `check_drug_interactions` was added using the openFDA Drug Label API after the NIH RxNav Drug Interaction API was retired in January 2024. All cache TTLs are a flat 120 seconds rather than the originally planned tiered approach. `get_immunizations` uses `getAll()` (not `search()`) and `get_active_medications` uses `PrescriptionService::getAll()` which merges prescriptions and list-type medications with deduplication.
-
 
 ### Caching Strategy
 
@@ -318,13 +320,11 @@ ALTER TABLE form_encounter ADD INDEX idx_pid_date (pid, date);
 
 ## 4. Agent Design
 
-### Orchestration Pattern: Single Agent with Fat-Context Pre-Fetch
+### Orchestration Pattern: Agentic Tool Use with Deterministic Fallback
 
-The agent uses a single-agent architecture invoked directly from PHP via the Anthropic REST API. No agent framework is used.
+The agent uses a single-agent architecture with LLM-driven tool selection. When the LLM is enabled, Claude receives tool schemas (via `ClinicalToolInterface::getSchema()`) and decides which clinical data tools to call. A dedicated `ToolUseLoop` service manages the multi-turn loop: call Claude with tool definitions → execute requested tools → append `tool_result` messages → call Claude again → repeat until `end_turn`, max iterations (5), or timeout (15s). When the LLM is disabled or the loop fails, a deterministic fallback pre-fetches 9 clinical tools and assembles a structured response without any API call.
 
-> **Update:** The original plan described a tool-calling loop where Claude would decide which tools to invoke. The implementation uses a "fat-context" pattern instead: all 10 clinical data tools are pre-fetched in parallel, formatted as labeled text sections, and injected into the system prompt before a single LLM call with no tool definitions. This change was made because: (1) tool-calling loops add 2–3 seconds per iteration and the pre-visit briefing needed to complete in under 4 seconds; (2) pre-fetching all data makes verification deterministic since the full context is known before the LLM runs; (3) it eliminates the risk of Claude choosing not to call a clinically relevant tool.
-
-**Why not LangGraph?** LangGraph provides stateful graph-based orchestration with cycles, branching, conditional routing, multi-agent coordination, and human-in-the-loop interruption points. None of these capabilities are needed here. The agent's flow is a linear pipeline: receive message → pre-fetch all data → Claude generates response → verify → return. The Anthropic API is a single HTTP call from PHP; wrapping it in a Python framework adds cost without benefit for this scope.
+**Why not LangGraph?** LangGraph provides stateful graph-based orchestration with cycles, branching, conditional routing, multi-agent coordination, and human-in-the-loop interruption points. The agent's flow is a bounded tool-use loop — not a graph with cycles or branching. The Anthropic Messages API natively supports tool use; the `ToolUseLoop` implements the loop in ~120 lines of PHP. Wrapping it in a Python framework would add a cross-language network hop, a new deployment dependency, and no architectural benefit.
 
 Beyond the architectural mismatch, LangGraph would introduce a Python runtime alongside a PHP application. Every agent request would require a network hop from PHP to a Python service, adding latency and a new deployment dependency to maintain. OpenEMR is a PHP codebase — keeping the stack homogeneous means fewer moving parts, simpler deployment, and one less service to monitor.
 
@@ -332,74 +332,76 @@ Beyond the architectural mismatch, LangGraph would introduce a Python runtime al
 
 ### System Prompt Structure
 
-> **Update:** The implemented system prompt is a static template (~2,500–3,500 tokens) without per-request placeholder substitution. Provider name and appointment reason are not injected — the patient's clinical data is provided as labeled sections within the prompt itself (not via tool results). The prompt uses Anthropic's prompt caching (`cache_control: {type: 'ephemeral'}`) so the static portion is cached for 5 minutes, reducing input token cost by ~90% on cache hits.
+The system prompt is a static template (~1,500 tokens) that guides Claude on tool use, citation rules, and clinical safety constraints. No patient data is injected into the system prompt — Claude retrieves data by calling tools during the agentic loop. The prompt uses Anthropic's prompt caching (`cache_control: {type: 'ephemeral'}`) so the static portion is cached for 5 minutes, reducing input token cost by ~90% on cache hits.
 
 The actual prompt structure:
+
 ```
-You are Clinical Co-Pilot inside OpenEMR. The patient's clinical data is
-provided below in labeled sections.
+You are Clinical Co-Pilot inside OpenEMR. You have access to clinical data
+tools for the current patient. Call them to retrieve data before answering.
 
-RULES:
-- Never invent or guess clinical facts. Only state what appears in the data below.
-- If data is missing or unavailable, say so explicitly.
-- Do not diagnose, prescribe, or recommend treatment changes.
-- Use inline [section] citations to attribute every clinical claim.
-- No urgency language. No diagnostic adjectives.
-- Present vital sign trends with outlier detection.
-- For preventive care gaps, cite guideline source and interval.
+TOOL USE:
+- Do not guess or assume clinical data. If you need information,
+  call the appropriate tool.
+- When a question spans multiple domains (e.g., "medications and labs"),
+  call all relevant tools in parallel.
+- If a tool returns an error, acknowledge the gap -- do not fabricate
+  data for that domain.
 
-[DEMOGRAPHICS]
-...pre-fetched patient data...
+CITATION RULES:
+- When you reference data from a tool result, cite the source inline.
+  Example: "Metformin 1000mg BID [medications]" or "HbA1c 7.2% [labs]"
+- Only cite tools you actually called and received data from.
 
-[MEDICATIONS]
-...pre-fetched medication list...
+DATA PRESENTATION RULES:
+- Present lab values, vitals, and findings factually with reference ranges.
+- No urgency language, no diagnostic adjectives.
+- State direction and magnitude of trends only.
 
-[PROBLEMS]
-...pre-fetched problem list...
-
-...etc for all 10 data sections...
+PREVENTIVE CARE / VITAL SIGNS:
+- Apply USPSTF, CDC/ACIP, and ADA guidelines.
+- Report vital sign trends with outlier detection and gap flagging.
 ```
 
 ### Conversation Flow
-
-> **Update:** The original flow showed a multi-turn tool-calling loop (max 5 iterations). The actual implementation uses a single-pass architecture with no tool loop.
 
 ```
 User message received
     │
     ▼
 ┌──────────────────────────┐
-│ Pre-fetch ALL 10 clinical │ ← PatientDataPrefetcher (parallel, Redis-cached)
-│ data tools                │
+│ Refusal classifier       │ ← out-of-scope check (non-clinical queries)
 └──────────┬───────────────┘
-           │
+           │ passes
            ▼
 ┌──────────────────────────┐
-│ Build system prompt with  │ ← data injected as labeled [SECTION] blocks
-│ pre-fetched data +        │   + last 10 messages of conversation history
-│ conversation history      │
+│ LLM enabled + creds +    │
+│ not forceDeterministic?   │
 └──────────┬───────────────┘
-           │
-           ▼
-┌──────────────────────────┐
-│ LLM enabled + creds?     │
-└──────────┬───────────────┘
-      YES  │          NO
-           ▼           ▼
-┌──────────────────┐  ┌───────────────────────────┐
-│ Single Claude    │  │ ResponseFormatter          │
-│ API call         │  │ (deterministic, $0 LLM)   │
-│ (no tool defs)   │  └────────────┬──────────────┘
-└────────┬─────────┘               │
-         │                         │
-         ▼                         │
-┌──────────────────────┐           │
-│ VerificationService   │           │
-│ - source attribution  │           │
-│ - domain rules        │           │
-└──────────┬───────────┘           │
-           │                       │
-           ▼                       ▼
+      YES  │            NO
+           ▼             ▼
+┌─────────────────────┐  ┌───────────────────────────┐
+│ AGENTIC PATH        │  │ DETERMINISTIC PATH         │
+│                     │  │                           │
+│ 1. Collect ACL-     │  │ 1. Pre-fetch 9 tools     │
+│    filtered schemas │  │    (Redis-cached)         │
+│ 2. ToolUseLoop:     │  │ 2. ResponseFormatter     │
+│    Claude calls     │  │    assembles structured   │
+│    tools on demand  │  │    text ($0 LLM cost)    │
+│    (max 5 iters,    │  └────────────┬──────────────┘
+│     15s timeout)    │               │
+│ 3. Extract text     │               │
+└────────┬────────────┘               │
+         │                            │
+         ▼                            │
+┌──────────────────────┐              │
+│ VerificationService   │              │
+│ - source attribution  │              │
+│   (only called tools) │              │
+│ - domain rules        │              │
+└──────────┬───────────┘              │
+           │                          │
+           ▼                          ▼
 ┌──────────────────────────────────────┐
 │ Return verified response to frontend │
 │ with citations + metadata            │
@@ -410,9 +412,7 @@ User message received
 
 When a patient chart is opened, the frontend requests `GET /api/copilot/briefing`.
 
-> **Update:** The original plan had Claude call 8 tools in a single turn via tool-calling. The implementation uses a fully deterministic path (`forceDeterministic: true`) that skips the LLM entirely. All 10 clinical tools are pre-fetched, and `ResponseFormatter::buildContent()` assembles a structured briefing from the raw data without any Anthropic API call. This makes briefings free ($0 LLM cost) and sub-4-second reliable. A dedicated `/api/copilot/briefing` endpoint was added for this path.
-
-`PatientDataPrefetcher` runs all 10 tools concurrently. Total tool execution: 200–400ms. `ResponseFormatter` then assembles a structured briefing with encounter gap analysis, clinical conflict detection, and medication filtering.
+Briefings use `forceDeterministic: true`, skipping the LLM entirely. `PatientDataPrefetcher` runs 9 clinical tools concurrently (drug interaction checks are excluded — they are on-demand only via the agentic chat path). Total tool execution: 200–400ms. `ResponseFormatter::buildContent()` then assembles a structured briefing with encounter gap analysis, clinical conflict detection, and medication filtering. This makes briefings free ($0 LLM cost) and sub-4-second reliable.
 
 **Target latency**: Full briefing in <4s (no LLM dependency).
 
@@ -718,14 +718,14 @@ The `/api/copilot/chat` endpoint uses simple HTTP — the server buffers the ful
 ### Deployment Requirements
 
 
-| Component         | Specification                                 |
-| ----------------- | --------------------------------------------- |
-| PHP               | 8.2+ with curl, redis, json extensions        |
-| Redis             | 6.x+ for caching layer (optional — graceful fallback to no cache) |
-| MySQL             | 8.0+ (existing OpenEMR requirement)           |
-| Anthropic API key | Stored as environment variable, never in code |
+| Component         | Specification                                                       |
+| ----------------- | ------------------------------------------------------------------- |
+| PHP               | 8.2+ with curl, redis, json extensions                              |
+| Redis             | 6.x+ for caching layer (optional — graceful fallback to no cache)   |
+| MySQL             | 8.0+ (existing OpenEMR requirement)                                 |
+| Anthropic API key | Stored as environment variable, never in code                       |
 | LangFuse          | Self-hosted instance (HIPAA-compliant, no third-party data sharing) |
-| openFDA API       | Free, no key required (40 req/min rate limit without key) |
+| openFDA API       | Free, no key required (40 req/min rate limit without key)           |
 
 
 ### Environment Variables (added by module)
@@ -766,30 +766,31 @@ redis:
 
 ## 11. AI Cost Analysis
 
-> **Update:** A comprehensive cost analysis covering actual dev spend and projected production costs at 100 / 1K / 10K / 100K users (with architectural changes required at each tier) is maintained in a dedicated document: [`interface/modules/custom_modules/oe-module-clinical-copilot/AI_COST_ANALYSIS.md`](interface/modules/custom_modules/oe-module-clinical-copilot/AI_COST_ANALYSIS.md).
+> **Update:** A comprehensive cost analysis covering actual dev spend and projected production costs at 100 / 1K / 10K / 100K users (with architectural changes required at each tier) is maintained in a dedicated document: `[interface/modules/custom_modules/oe-module-clinical-copilot/AI_COST_ANALYSIS.md](interface/modules/custom_modules/oe-module-clinical-copilot/AI_COST_ANALYSIS.md)`.
 
 ### Model Selection Rationale
 
 
-| Model            | Input $/1M | Output $/1M | Context | Use Case                                             |
-| ---------------- | ---------- | ----------- | ------- | ---------------------------------------------------- |
-| Claude Sonnet 4  | $3.00      | $15.00      | 200K    | Primary chat model — best cost/quality tradeoff      |
-| Claude Haiku 4.5 | $0.80      | $4.00       | 200K    | Drug interaction analysis, eval judging              |
+| Model            | Input $/1M | Output $/1M | Context | Use Case                                        |
+| ---------------- | ---------- | ----------- | ------- | ----------------------------------------------- |
+| Claude Sonnet 4  | $3.00      | $15.00      | 200K    | Primary chat model — best cost/quality tradeoff |
+| Claude Haiku 4.5 | $0.80      | $4.00       | 200K    | Drug interaction analysis, eval judging         |
 
 
 **Primary model: Claude Sonnet 4** — strong instruction-following, good structured output, 5x cheaper than Opus.
 
 ### Per-Request Cost Estimate
 
-> **Update:** The original estimate assumed ~6,000 tokens per request with tool definitions included. The fat-context approach uses more input tokens (system prompt + all pre-fetched data ≈ 12,000–15,000 tokens) but Anthropic's prompt caching reduces the effective cost to ~$0.02 per request on cache hits (~70% of requests). No tool definitions are sent. Deterministic briefings cost $0 in LLM spend.
+The agentic path sends tool schemas (~500 tokens) plus conversation context per LLM call. Token usage varies by question complexity: a simple "list medications" query may need one tool call (1 LLM round), while a multi-domain question may need 2-3 rounds. Anthropic's prompt caching reduces the system prompt cost by ~90% on cache hits. Deterministic briefings cost $0 in LLM spend.
 
-| Component                          | Tokens       | Cost (cache miss) | Cost (cache hit) |
-| ---------------------------------- | ------------ | ----------------- | ---------------- |
-| System prompt + clinical data      | ~11,000 input | $0.033           | $0.0033          |
-| Conversation history + user msg    | ~1,600 input  | $0.0048          | $0.0048          |
-| Agent response                     | ~800 output   | $0.012           | $0.012           |
-| **Total per LLM request**          | **~13,400**   | **~$0.05**       | **~$0.02**       |
-| **Deterministic briefing**         | 0             | **$0.00**        | **$0.00**        |
+
+| Component                       | Tokens        | Cost (cache miss) | Cost (cache hit) |
+| ------------------------------- | ------------- | ----------------- | ---------------- |
+| System prompt + clinical data   | ~11,000 input | $0.033            | $0.0033          |
+| Conversation history + user msg | ~1,600 input  | $0.0048           | $0.0048          |
+| Agent response                  | ~800 output   | $0.012            | $0.012           |
+| **Total per LLM request**       | **~13,400**   | **~$0.05**        | **~$0.02**       |
+| **Deterministic briefing**      | 0             | **$0.00**         | **$0.00**        |
 
 
 ### Key Cost Optimizations (Implemented)
@@ -811,16 +812,16 @@ All development LLM spend is tracked via the LangFuse cost dashboard. Actual dev
 ### Architectural Tradeoffs
 
 
-| Decision                         | Benefit                                                     | Cost                                               |
-| -------------------------------- | ----------------------------------------------------------- | -------------------------------------------------- |
-| Custom module (not core fork)    | Clean separation, upgradeable                               | Can't modify core rendering pipeline               |
-| Internal services (not FHIR API) | 100–200ms faster per request                                | Coupled to OpenEMR internals, not portable         |
-| Fat-context (not tool-calling)   | Single API call, deterministic latency, simpler verification | Higher input tokens per request; all data fetched even if unused |
-| Single agent (not multi-agent)   | Simpler, fewer failure modes, lower latency                 | Less capable for complex multi-step reasoning      |
-| Claude Sonnet (not Opus)         | 5x cheaper, faster                                          | Slightly lower reasoning quality for complex cases |
-| Redis cache (120s flat TTL)      | Sub-second repeat queries, simple invalidation              | Stale data possible for 120s after writes          |
-| Simple HTTP (not SSE/WebSocket)  | Simplest implementation, standard JSON, easy error handling | Full latency before any content appears (~3–4s)    |
-| Deterministic briefing (no LLM)  | $0 cost, <4s guaranteed, no API dependency                  | Less natural language; formatted data rather than prose |
+| Decision                         | Benefit                                                            | Cost                                                                   |
+| -------------------------------- | ------------------------------------------------------------------ | ---------------------------------------------------------------------- |
+| Custom module (not core fork)    | Clean separation, upgradeable                                      | Can't modify core rendering pipeline                                   |
+| Internal services (not FHIR API) | 100–200ms faster per request                                       | Coupled to OpenEMR internals, not portable                             |
+| Agentic tool use (LLM-driven)    | LLM fetches only needed data, handles complex multi-domain queries | Multi-turn latency (2-5s per iteration); token cost varies by question |
+| Single agent (not multi-agent)   | Simpler, fewer failure modes, lower latency                        | Less capable for complex multi-step reasoning                          |
+| Claude Sonnet (not Opus)         | 5x cheaper, faster                                                 | Slightly lower reasoning quality for complex cases                     |
+| Redis cache (120s flat TTL)      | Sub-second repeat queries, simple invalidation                     | Stale data possible for 120s after writes                              |
+| Simple HTTP (not SSE/WebSocket)  | Simplest implementation, standard JSON, easy error handling        | Full latency before any content appears (~3–4s)                        |
+| Deterministic briefing (no LLM)  | $0 cost, <4s guaranteed, no API dependency                         | Less natural language; formatted data rather than prose                |
 
 
 ### Known Limitations
