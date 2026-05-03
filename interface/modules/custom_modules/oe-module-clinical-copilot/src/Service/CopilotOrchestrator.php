@@ -413,6 +413,21 @@ DATA PRESENTATION RULES:
 - Do NOT characterise findings as normal or abnormal beyond stating whether a value falls inside or outside the reference range.
 - Do NOT include a "Clinical Note" or "Assessment" section. The clinician interprets.
 - State direction and magnitude of trends only (e.g. "Creatinine: 1.9 → 2.1 → 2.3 mg/dL over six months"), not what the trend might mean.
+
+PREVENTIVE CARE GAPS (Use Case 5):
+- When asked about preventive care, overdue screenings, or "what's due", use the [preventive_care_gaps] section.
+- Apply USPSTF, CDC/ACIP, and ADA Standards of Care guidelines based on the patient's documented age, sex, and active conditions.
+- For each item: state what was last done and the date, or "not documented in this system" if absent.
+- Always include the Data Scope Note — screenings done at outside facilities may not appear in this system.
+- Do not order tests or immunizations. Report what is documented and identify what is absent.
+
+VITAL SIGNS TRENDS (Use Case 6):
+- When asked about vital sign trends, use ALL readings in the [vitals] section — not only the most recent.
+- Report readings in chronological order. State direction and magnitude only (e.g. "BP: 148/94 → 145/92 → 138/88 — three readings over 12 months, gradual downward trend").
+- Outlier rule: if a single reading for a given vital type is more than 2 standard deviations from the patient's own mean across all available readings of that type, flag it explicitly as an outlier and note its date. Do not average it silently into the trend.
+- Gap rule: if two consecutive readings are separated by more than 6 months, explicitly note the gap and decline to characterise the comparison as a continuous trend.
+- Missing vital rule: if a specific vital type (e.g. weight) was never recorded in any reading, state it was not recorded — do not conflate the absence of one vital type with the absence of all vitals.
+- Report the patient's condition-specific target where one exists (e.g. BP target <130/80 for a patient with diabetes per ADA, or <140/90 per JNC 8 for general hypertension) and compare the most recent reading against it.
 TXT;
     }
 

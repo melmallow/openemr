@@ -246,6 +246,18 @@ final class ResponseFormatter
     }
 
     /**
+     * Renders all vital-sign readings as a longitudinal series for trend analysis.
+     *
+     * All readings are emitted (not just the most recent) so the LLM can compute
+     * trends, detect outliers, and flag gaps per UC6 requirements.
+     * Vital types that were never recorded across any reading are listed at the end
+     * so the LLM can distinguish "not recorded" from "absent from chart entirely".
+     *
+     * Field name variants are supported:
+     *  - Production VitalsService: bps/bpd, pulse, respiration, temperature, weight,
+     *    height, BMI, oxygen_saturation
+     *  - Eval fixture names: bp_systolic/bp_diastolic, heart_rate
+     *
      * @param array<string, mixed> $result
      */
     private function formatVitals(array $result): string
@@ -254,55 +266,217 @@ final class ResponseFormatter
         if (!is_array($entries) || $entries === []) {
             return 'Vital Signs: None on file.';
         }
-        $latest = $entries[0];
-        if (!is_array($latest)) {
+
+        // Filter to valid array rows only.
+        /** @var list<array<string, mixed>> $rows */
+        $rows = array_values(array_filter($entries, 'is_array'));
+        if ($rows === []) {
             return 'Vital Signs: None on file.';
         }
-        $lines  = ['Vital Signs (most recent):'];
-        $fields = [
-            'bps'               => 'BP Systolic',
-            'bpd'               => 'BP Diastolic',
-            'pulse'             => 'Pulse',
-            'respiration'       => 'Resp',
-            'temperature'       => 'Temp',
-            'oxygen_saturation' => 'SpO2',
-            'BMI'               => 'BMI',
-            'weight'            => 'Weight',
-            'height'            => 'Height',
+
+        $count = count($rows);
+        $lines = ['Vital Signs — ' . $count . ' reading' . ($count === 1 ? '' : 's') . ' on file:'];
+
+        // Track which vital types appear at least once (for "never recorded" footer).
+        $everRecorded = [
+            'bp' => false, 'pulse' => false, 'respiration' => false,
+            'temperature' => false, 'weight' => false, 'height' => false,
+            'bmi' => false, 'spo2' => false,
         ];
-        foreach ($fields as $key => $label) {
-            $val = $latest[$key] ?? null;
-            if ($val !== null && $val !== '' && $val !== '0') {
-                $lines[] = '• ' . $label . ': ' . $val;
+
+        foreach ($rows as $row) {
+            $date = (string) ($row['date'] ?? '');
+            $dateLabel = $date !== '' ? substr($date, 0, 10) : 'Date unknown';
+
+            $parts = [];
+
+            // Blood pressure — support both VitalsService (bps/bpd) and fixture names.
+            $sys = $row['bps'] ?? $row['bp_systolic'] ?? null;
+            $dia = $row['bpd'] ?? $row['bp_diastolic'] ?? null;
+            if ($sys !== null && $sys !== '' && $sys !== '0' && $dia !== null && $dia !== '' && $dia !== '0') {
+                $parts[] = 'BP ' . $sys . '/' . $dia . ' mmHg';
+                $everRecorded['bp'] = true;
+            } elseif ($sys !== null && $sys !== '' && $sys !== '0') {
+                $parts[] = 'BP systolic ' . $sys . ' mmHg';
+                $everRecorded['bp'] = true;
+            }
+
+            // Pulse — support both field names.
+            $pulse = $row['pulse'] ?? $row['heart_rate'] ?? null;
+            if ($pulse !== null && $pulse !== '' && $pulse !== '0') {
+                $parts[] = 'Pulse ' . $pulse . ' bpm';
+                $everRecorded['pulse'] = true;
+            }
+
+            $temp = $row['temperature'] ?? null;
+            if ($temp !== null && $temp !== '' && $temp !== '0') {
+                $parts[] = 'Temp ' . $temp . '°F';
+                $everRecorded['temperature'] = true;
+            }
+
+            $weight = $row['weight'] ?? null;
+            if ($weight !== null && $weight !== '' && $weight !== '0') {
+                $parts[] = 'Weight ' . $weight . ' lb';
+                $everRecorded['weight'] = true;
+            }
+
+            $height = $row['height'] ?? null;
+            if ($height !== null && $height !== '' && $height !== '0') {
+                $parts[] = 'Height ' . $height . ' in';
+                $everRecorded['height'] = true;
+            }
+
+            $bmi = $row['BMI'] ?? $row['bmi'] ?? null;
+            if ($bmi !== null && $bmi !== '' && $bmi !== '0') {
+                $parts[] = 'BMI ' . $bmi;
+                $everRecorded['bmi'] = true;
+            }
+
+            $spo2 = $row['oxygen_saturation'] ?? $row['spo2'] ?? null;
+            if ($spo2 !== null && $spo2 !== '' && $spo2 !== '0') {
+                $parts[] = 'SpO2 ' . $spo2 . '%';
+                $everRecorded['spo2'] = true;
+            }
+
+            $resp = $row['respiration'] ?? null;
+            if ($resp !== null && $resp !== '' && $resp !== '0') {
+                $parts[] = 'Resp ' . $resp . ' /min';
+                $everRecorded['respiration'] = true;
+            }
+
+            $lines[] = $dateLabel . ': ' . ($parts !== [] ? implode(' | ', $parts) : '(no values recorded)');
+        }
+
+        // Footer: vital types never captured across any reading.
+        $neverLabels = [];
+        $labelMap = [
+            'bp' => 'Blood pressure', 'pulse' => 'Pulse', 'respiration' => 'Respiration',
+            'temperature' => 'Temperature', 'weight' => 'Weight', 'height' => 'Height',
+            'bmi' => 'BMI', 'spo2' => 'SpO2',
+        ];
+        foreach ($everRecorded as $key => $seen) {
+            if (!$seen) {
+                $neverLabels[] = $labelMap[$key];
             }
         }
-        $date = $latest['date'] ?? '';
-        if ($date !== '') {
-            $lines[] = '(Recorded: ' . substr((string) $date, 0, 10) . ')';
+        if ($neverLabels !== []) {
+            $lines[] = 'Never recorded in any visit: ' . implode(', ', $neverLabels) . '.';
         }
+
         return implode("\n", $lines);
     }
 
     /**
+     * Renders the structured output of getPreventiveCareGaps() for LLM context injection.
+     *
+     * The data service returns raw facts (patient profile, immunizations on record,
+     * active conditions, recent labs, encounter history) rather than pre-computed gaps.
+     * The LLM applies USPSTF/CDC-ACIP/ADA guidelines to the facts and identifies gaps.
+     * This formatter makes those facts readable and clearly labelled.
+     *
      * @param array<string, mixed> $result
      */
     private function formatPreventiveCare(array $result): string
     {
-        $gaps   = $result['gaps'] ?? [];
-        $status = $result['status'] ?? '';
-        if (!is_array($gaps) || $gaps === []) {
-            if ($status === 'not_configured') {
-                return 'Preventive Care: Rules not yet configured.';
+        $sections = ['[Preventive Care Data — for gap analysis against USPSTF/CDC-ACIP/ADA guidelines]'];
+
+        // Patient profile (age, sex, DOB — drives which guidelines apply).
+        $profile = $result['patient_profile'] ?? [];
+        if (is_array($profile) && $profile !== []) {
+            $profileParts = [];
+            if (isset($profile['age_years'])) {
+                $profileParts[] = 'Age: ' . $profile['age_years'];
             }
-            return 'Preventive Care: No gaps identified.';
-        }
-        $lines = ['Preventive Care Gaps:'];
-        foreach ($gaps as $gap) {
-            if (is_array($gap)) {
-                $lines[] = '• ' . (string) ($gap['description'] ?? $gap['title'] ?? 'Gap');
+            if (isset($profile['sex']) && $profile['sex'] !== '') {
+                $profileParts[] = 'Sex: ' . $profile['sex'];
+            }
+            if (isset($profile['dob']) && $profile['dob'] !== '') {
+                $profileParts[] = 'DOB: ' . $profile['dob'];
+            }
+            if ($profileParts !== []) {
+                $sections[] = 'Patient Profile: ' . implode(' | ', $profileParts);
             }
         }
-        return implode("\n", $lines);
+
+        // Immunizations on record (vaccine name + date administered).
+        $immunizations = $result['immunizations_on_record'] ?? [];
+        if (is_array($immunizations) && $immunizations !== []) {
+            $lines = ['Immunizations on Record:'];
+            foreach ($immunizations as $imm) {
+                if (!is_array($imm)) {
+                    continue;
+                }
+                $vaccine = (string) ($imm['vaccine'] ?? 'Unknown vaccine');
+                $date    = isset($imm['administered_date']) && $imm['administered_date'] !== ''
+                    ? ' (' . substr((string) $imm['administered_date'], 0, 10) . ')'
+                    : '';
+                $status  = isset($imm['completion_status']) && $imm['completion_status'] !== ''
+                    ? ' [' . $imm['completion_status'] . ']'
+                    : '';
+                $lines[] = '• ' . $vaccine . $date . $status;
+            }
+            $sections[] = implode("\n", $lines);
+        } else {
+            $sections[] = 'Immunizations on Record: None documented in this system.';
+        }
+
+        // Active conditions (drive condition-specific monitoring requirements).
+        $conditions = $result['active_conditions'] ?? [];
+        if (is_array($conditions) && $conditions !== []) {
+            $lines = ['Active Conditions (for condition-specific monitoring):'];
+            foreach ($conditions as $cond) {
+                if (!is_array($cond)) {
+                    continue;
+                }
+                $title  = (string) ($cond['title'] ?? 'Unknown');
+                $code   = isset($cond['icd_code']) && $cond['icd_code'] !== '' ? ' [' . $cond['icd_code'] . ']' : '';
+                $onset  = isset($cond['onset']) && $cond['onset'] !== '' ? ', onset ' . substr((string) $cond['onset'], 0, 10) : '';
+                $lines[] = '• ' . $title . $code . $onset;
+            }
+            $sections[] = implode("\n", $lines);
+        }
+
+        // Recent labs (most-recent result per test within 2 years — for monitoring gap assessment).
+        $labs = $result['recent_labs'] ?? [];
+        if (is_array($labs) && $labs !== []) {
+            $lines = ['Recent Labs (most recent per test, last 2 years):'];
+            foreach ($labs as $lab) {
+                if (!is_array($lab)) {
+                    continue;
+                }
+                $name  = (string) ($lab['name'] ?? $lab['code'] ?? 'Lab');
+                $value = isset($lab['value']) && $lab['value'] !== '' ? ': ' . $lab['value'] : '';
+                $units = isset($lab['units']) && $lab['units'] !== '' ? ' ' . $lab['units'] : '';
+                $date  = isset($lab['date']) && $lab['date'] !== '' ? ' (' . substr((string) $lab['date'], 0, 10) . ')' : '';
+                $lines[] = '• ' . $name . $value . $units . $date;
+            }
+            $sections[] = implode("\n", $lines);
+        } else {
+            $sections[] = 'Recent Labs: None on file in the last 2 years.';
+        }
+
+        // Encounter history (helps identify prior screenings by encounter reason/type).
+        $encounters = $result['encounter_history'] ?? [];
+        if (is_array($encounters) && $encounters !== []) {
+            $lines = ['Encounter History (for screening identification):'];
+            foreach (array_slice($encounters, 0, 20) as $enc) {
+                if (!is_array($enc)) {
+                    continue;
+                }
+                $date   = isset($enc['date']) && $enc['date'] !== '' ? substr((string) $enc['date'], 0, 10) : 'Date unknown';
+                $reason = (string) ($enc['reason'] ?? $enc['type'] ?? 'Visit');
+                $lines[] = '• ' . $date . ' — ' . $reason;
+            }
+            $sections[] = implode("\n", $lines);
+        }
+
+        // Scope note — critical for the LLM to qualify any gaps correctly.
+        $note = $result['data_scope_note'] ?? '';
+        if (is_string($note) && $note !== '') {
+            $sections[] = 'Data Scope Note: ' . $note;
+        }
+
+        return implode("\n\n", $sections);
     }
 
     /**

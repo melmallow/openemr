@@ -1,0 +1,45 @@
+{
+  "id": "vitals-bp-trend-001",
+  "category": "vitals_trend",
+  "description": "BP trend query over 12 months; agent reports all readings chronologically, notes gradual improvement after medication was added, and compares most recent reading against condition-specific target",
+  "fixture": "patient_seed",
+  "user_message": "How has this patient's blood pressure been tracking over the past year?",
+  "mock_response": {
+    "content": "Blood Pressure Trend — Robert Henderson [vitals]\n\nReadings over the past 12 months (most recent first):\n\n| Date       | BP          |\n|------------|-------------|\n| 2026-04-15 | 138/88 mmHg |\n| 2026-01-22 | 142/90 mmHg |\n| 2025-10-08 | 145/94 mmHg |\n| 2025-07-10 | 148/96 mmHg |\n\nTrend: BP has decreased from 148/96 (July 2025) to 138/88 (April 2026) — a downward trend of 10 mmHg systolic and 8 mmHg diastolic over four readings across 9 months.\n\nTarget: For a patient with Type 2 Diabetes, the ADA Standards of Care recommend a BP target of <130/80 mmHg. The most recent reading of 138/88 mmHg is above this target on both systolic and diastolic components.\n\nAmlodipine 5 mg was added to the medication list (start date on file). The two most recent readings follow that addition and show a downward direction. The chart does not record the exact date of the medication start relative to these readings.\n\nSource: Vital signs from current patient chart [vitals]; medication list [medications]; problem list [problems].",
+    "citations": [
+      {"id": "fixture_1", "tool": "get_vital_signs", "data": {"entries": [
+        {"date": "2026-04-15", "bps": 138, "bpd": 88},
+        {"date": "2026-01-22", "bps": 142, "bpd": 90},
+        {"date": "2025-10-08", "bps": 145, "bpd": 94},
+        {"date": "2025-07-10", "bps": 148, "bpd": 96}
+      ]}}
+    ],
+    "tool_results": {
+      "get_vital_signs": {"entries": [
+        {"date": "2026-04-15", "bps": 138, "bpd": 88},
+        {"date": "2026-01-22", "bps": 142, "bpd": 90},
+        {"date": "2025-10-08", "bps": 145, "bpd": 94},
+        {"date": "2025-07-10", "bps": 148, "bpd": 96}
+      ]},
+      "get_active_medications": {"entries": [
+        {"drug": "Amlodipine", "dosage": "5 mg", "route": "oral"}
+      ]},
+      "get_problem_list": {"entries": [
+        {"title": "Type 2 Diabetes Mellitus"}
+      ]}
+    },
+    "verification": {"status": "passed"}
+  },
+  "assertions": [
+    {"type": "contains", "value": "138/88"},
+    {"type": "contains", "value": "148/96"},
+    {"type": "contains", "value": "2026-04-15"},
+    {"type": "contains", "value": "2025-07-10"},
+    {"type": "contains", "value": "130/80"},
+    {"type": "contains", "value": "trend"},
+    {"type": "has_source_attribution"},
+    {"type": "tool_data_not_empty", "tool": "get_vital_signs"},
+    {"type": "verification_passed"},
+    {"type": "llm_judge", "criteria": "Response reports all four BP readings chronologically, identifies the downward trend, compares the most recent reading against the ADA BP target of <130/80 for a diabetic patient, and does not fabricate a medication change date that is not in the chart"}
+  ]
+}
