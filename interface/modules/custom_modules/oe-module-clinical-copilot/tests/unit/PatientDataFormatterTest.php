@@ -99,6 +99,7 @@ final class PatientDataFormatterTest extends TestCase
             'encounters' => ['get_encounter_history', 'encounters'],
             'immunizations' => ['get_immunizations', 'immunizations'],
             'preventive_care_gaps' => ['get_preventive_care_gaps', 'preventive_care_gaps'],
+            'drug_interactions' => ['check_drug_interactions', 'drug_interactions'],
         ];
     }
 

@@ -69,19 +69,20 @@ final class ConversationRepository
     /**
      * @return list<array<string, mixed>>
      */
-    public function getMessagesForConversation(string $conversationUuidHex, int $userId): array
+    public function getMessagesForConversation(string $conversationUuidHex, int $userId, string $patientUuidString): array
     {
         if (!$this->isAvailable()) {
             return [];
         }
         $convBin = $this->uuidHexToBinary($conversationUuidHex);
+        $patBin  = UuidRegistry::uuidToBytes($patientUuidString);
         $res = sqlStatement(
             "SELECT m.role, m.content, m.tool_calls, m.tool_results, m.source_citations, m.verification_status, m.created_at
              FROM copilot_messages m
              INNER JOIN copilot_conversations c ON c.uuid = m.conversation_uuid
-             WHERE m.conversation_uuid = ? AND c.user_id = ?
+             WHERE m.conversation_uuid = ? AND c.user_id = ? AND c.patient_uuid = ?
              ORDER BY m.id ASC",
-            [$convBin, $userId]
+            [$convBin, $userId, $patBin]
         );
         $out = [];
         while ($row = sqlFetchArray($res)) {
@@ -109,10 +110,16 @@ final class ConversationRepository
         $convBin = $this->uuidHexToBinary($conversationUuidHex);
         $patBin = UuidRegistry::uuidToBytes($patientUuidString);
         $existing = sqlQuery(
-            "SELECT 1 FROM copilot_conversations WHERE uuid = ? AND user_id = ? LIMIT 1",
+            "SELECT patient_uuid FROM copilot_conversations WHERE uuid = ? AND user_id = ? LIMIT 1",
             [$convBin, $userId]
         );
         if (!empty($existing)) {
+            // Reject if the stored conversation belongs to a different patient.
+            // This prevents a client-supplied conversationId from crossing patient boundaries.
+            $storedPatBin = (string) $existing['patient_uuid'];
+            if (!hash_equals($patBin, $storedPatBin)) {
+                throw new \DomainException('Conversation does not belong to the active patient.');
+            }
             return $conversationUuidHex;
         }
         sqlStatement(

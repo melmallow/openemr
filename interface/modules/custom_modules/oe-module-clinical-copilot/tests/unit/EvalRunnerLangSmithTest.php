@@ -38,7 +38,7 @@ final class EvalRunnerLangSmithTest extends TestCase
 
     private function createReporter(): LangSmithEvalReporter
     {
-        for ($i = 0; $i < 100; $i++) {
+        for ($i = 0; $i < 300; $i++) {
             $this->mockHandler->append(new Response(200));
         }
 

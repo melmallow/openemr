@@ -81,7 +81,7 @@ final class CopilotController
         ];
 
         // Load prior turns so the LLM can answer follow-up questions in context
-        $conversationHistory = $this->conversationService->getHistory($conversationUuid, $userId);
+        $conversationHistory = $this->conversationService->getHistory($conversationUuid, $userId, $patientUuid);
 
         $result = $this->orchestrator->processMessage($patientUuid, $message, $requestMetadata, false, $conversationHistory);
         $this->conversationService->recordExchange(
@@ -178,8 +178,18 @@ final class CopilotController
     public function history(string $conversationUuid, HttpRestRequest $request): Response
     {
         RestConfig::request_authorization_check($request, 'patients', 'demo');
+
+        $patientUuid = $this->patientContextResolver->resolveActivePatientUuidString($request);
+        if ($patientUuid === '') {
+            return RestControllerHelper::responseHandler(['error' => 'No active patient in session. Open a patient chart first.'], null, 400);
+        }
+
+        if (!$this->hasPatientAccess($request, $patientUuid)) {
+            return RestControllerHelper::responseHandler(['error' => 'Not authorized for this patient.'], null, 403);
+        }
+
         $userId = (int) $request->getSession()->get('authUserID', 0);
-        $history = $this->conversationService->getHistory($conversationUuid, $userId);
+        $history = $this->conversationService->getHistory($conversationUuid, $userId, $patientUuid);
         return RestControllerHelper::responseHandler(['conversationId' => $conversationUuid, 'messages' => $history], null, 200);
     }
 

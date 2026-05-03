@@ -330,9 +330,15 @@ final class LangFuseTracer implements TracerInterface
             $this->batch = [];
 
             try {
+                // JSON_PRESERVE_ZERO_FRACTION keeps 1.0 as 1.0 (not 1) so that
+                // LangFuse score values are always NUMERIC floats, not integers.
+                $encoded = json_encode(
+                    ['batch' => $batch],
+                    JSON_UNESCAPED_SLASHES | JSON_PRESERVE_ZERO_FRACTION,
+                );
                 $client->post($baseUrl . self::INGESTION_PATH, [
-                    'headers' => $headers,
-                    'json'    => ['batch' => $batch],
+                    'headers' => array_merge($headers, ['Content-Type' => 'application/json']),
+                    'body'    => is_string($encoded) ? $encoded : '{"batch":[]}',
                 ]);
             } catch (\Throwable) {
                 // Intentionally silent: telemetry must never break clinical flow.

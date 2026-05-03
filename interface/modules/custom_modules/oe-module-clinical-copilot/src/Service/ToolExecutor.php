@@ -6,6 +6,7 @@ namespace OpenEMR\Modules\ClinicalCopilot\Service;
 
 use OpenEMR\Modules\ClinicalCopilot\Tool\AllergyListTool;
 use OpenEMR\Modules\ClinicalCopilot\Tool\ClinicalToolInterface;
+use OpenEMR\Modules\ClinicalCopilot\Tool\DrugInteractionTool;
 use OpenEMR\Modules\ClinicalCopilot\Tool\EncounterHistoryTool;
 use OpenEMR\Modules\ClinicalCopilot\Tool\ImmunizationsTool;
 use OpenEMR\Modules\ClinicalCopilot\Tool\LabResultsTool;
@@ -32,6 +33,7 @@ final class ToolExecutor implements ToolExecutorInterface
             new EncounterHistoryTool(),
             new ImmunizationsTool(),
             new PreventiveCareGapsTool(),
+            new DrugInteractionTool(),
         ] as $tool) {
             $this->tools[$tool->getName()] = $tool;
         }

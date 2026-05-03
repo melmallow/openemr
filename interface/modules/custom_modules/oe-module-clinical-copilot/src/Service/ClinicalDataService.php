@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace OpenEMR\Modules\ClinicalCopilot\Service;
 
-use OpenEMR\Common\Uuid\UuidRegistry;
 use OpenEMR\Services\AllergyIntoleranceService;
 use OpenEMR\Services\ConditionService;
 use OpenEMR\Services\EncounterService;
@@ -17,7 +16,7 @@ use OpenEMR\Services\Search\TokenSearchValue;
 use OpenEMR\Services\VitalsService;
 use OpenEMR\Validators\ProcessingResult;
 
-final class ClinicalDataService
+final class ClinicalDataService implements ClinicalDataServiceInterface
 {
     public function __construct(private readonly CacheService $cacheService = new CacheService())
     {

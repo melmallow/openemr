@@ -33,6 +33,7 @@ final class PatientDataFormatter
         'get_encounter_history' => 'encounters',
         'get_immunizations' => 'immunizations',
         'get_preventive_care_gaps' => 'preventive_care_gaps',
+        'check_drug_interactions' => 'drug_interactions',
     ];
 
     private readonly ResponseFormatter $responseFormatter;

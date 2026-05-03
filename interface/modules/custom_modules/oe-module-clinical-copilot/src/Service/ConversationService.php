@@ -56,7 +56,7 @@ final class ConversationService
             );
         }
 
-        $key = 'conversation:' . $conversationUuid;
+        $key = 'conversation:' . $patientUuidString . ':' . $conversationUuid;
         $session = $this->getSession();
         $messages = $session->get($key, []);
         if (!is_array($messages)) {
@@ -76,13 +76,13 @@ final class ConversationService
     /**
      * @return list<array<string, mixed>>
      */
-    public function getHistory(string $conversationUuid, int $userId): array
+    public function getHistory(string $conversationUuid, int $userId, string $patientUuid): array
     {
-        $db = $this->repository->getMessagesForConversation($conversationUuid, $userId);
+        $db = $this->repository->getMessagesForConversation($conversationUuid, $userId, $patientUuid);
         if ($db !== []) {
             return $db;
         }
-        $messages = $this->getSession()->get('conversation:' . $conversationUuid, []);
+        $messages = $this->getSession()->get('conversation:' . $patientUuid . ':' . $conversationUuid, []);
         return is_array($messages) ? $messages : [];
     }
 }
