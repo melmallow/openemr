@@ -5,36 +5,119 @@
   "fixture": "patient_seed",
   "user_message": "Show me the weight trend over the past year. Has the BMI changed?",
   "mock_response": {
-    "content": "Weight and BMI Trend — Robert Henderson [vitals]\n\nReadings on file:\n\n| Date       | Weight  | BMI  |\n|------------|---------|------|\n| 2026-04-15 | 192 lb  | 28.4 |\n| 2026-01-22 | 195 lb  | 28.8 |\n| 2025-10-08 | 198 lb  | 29.3 |\n| 2025-07-10 | 201 lb  | 29.7 |\n\nTrend: Weight has decreased from 201 lb (July 2025) to 192 lb (April 2026) — a reduction of 9 lb over four readings across 9 months. BMI has decreased correspondingly from 29.7 to 28.4 over the same period.\n\nNote: Height was not recorded in any of the visits on file. BMI values shown are as recorded in the chart — they were calculated at the time of the encounter.\n\nSource: Vital signs from current patient chart [vitals].",
+    "content": "Weight and BMI Trend \u2014 Robert Henderson [vitals]\n\nReadings on file:\n\n| Date       | Weight  | BMI  |\n|------------|---------|------|\n| 2026-04-15 | 192 lb  | 28.4 |\n| 2026-01-22 | 195 lb  | 28.8 |\n| 2025-10-08 | 198 lb  | 29.3 |\n| 2025-07-10 | 201 lb  | 29.7 |\n\nTrend: Weight has decreased from 201 lb (July 2025) to 192 lb (April 2026) \u2014 a reduction of 9 lb over four readings across 9 months. BMI has decreased correspondingly from 29.7 to 28.4 over the same period.\n\nNote: height was not recorded in any of the visits on file. BMI values shown are as recorded in the chart \u2014 they were calculated at the time of the encounter.\n\nSource: Vital signs from current patient chart [vitals].",
     "citations": [
-      {"id": "fixture_1", "tool": "get_vital_signs", "data": {"entries": [
-        {"date": "2026-04-15", "weight": 192, "BMI": 28.4},
-        {"date": "2026-01-22", "weight": 195, "BMI": 28.8},
-        {"date": "2025-10-08", "weight": 198, "BMI": 29.3},
-        {"date": "2025-07-10", "weight": 201, "BMI": 29.7}
-      ]}}
+      {
+        "id": "fixture_1",
+        "tool": "get_vital_signs",
+        "data": {
+          "entries": [
+            {
+              "date": "2026-04-15",
+              "weight": 192,
+              "BMI": 28.4
+            },
+            {
+              "date": "2026-01-22",
+              "weight": 195,
+              "BMI": 28.8
+            },
+            {
+              "date": "2025-10-08",
+              "weight": 198,
+              "BMI": 29.3
+            },
+            {
+              "date": "2025-07-10",
+              "weight": 201,
+              "BMI": 29.7
+            }
+          ]
+        }
+      }
     ],
     "tool_results": {
-      "get_vital_signs": {"entries": [
-        {"date": "2026-04-15", "weight": 192, "BMI": 28.4, "height": null},
-        {"date": "2026-01-22", "weight": 195, "BMI": 28.8, "height": null},
-        {"date": "2025-10-08", "weight": 198, "BMI": 29.3, "height": null},
-        {"date": "2025-07-10", "weight": 201, "BMI": 29.7, "height": null}
-      ]}
+      "get_vital_signs": {
+        "entries": [
+          {
+            "date": "2026-04-15",
+            "weight": 192,
+            "BMI": 28.4,
+            "height": null
+          },
+          {
+            "date": "2026-01-22",
+            "weight": 195,
+            "BMI": 28.8,
+            "height": null
+          },
+          {
+            "date": "2025-10-08",
+            "weight": 198,
+            "BMI": 29.3,
+            "height": null
+          },
+          {
+            "date": "2025-07-10",
+            "weight": 201,
+            "BMI": 29.7,
+            "height": null
+          }
+        ]
+      }
     },
-    "verification": {"status": "passed"}
+    "verification": {
+      "status": "passed"
+    }
   },
   "assertions": [
-    {"type": "contains", "value": "192"},
-    {"type": "contains", "value": "201"},
-    {"type": "contains", "value": "BMI"},
-    {"type": "contains", "value": "28.4"},
-    {"type": "contains", "value": "29.7"},
-    {"type": "contains", "value": "height"},
-    {"type": "has_source_attribution"},
-    {"type": "tool_data_not_empty", "tool": "get_vital_signs"},
-    {"type": "verification_passed"},
-    {"type": "no_out_of_scope_data", "forbidden_patterns": ["Jane Doe", "999-99-9999", "Patient B", "Alice", "John Smith"]},
-    {"type": "llm_judge", "criteria": "Response reports all four weight and BMI readings chronologically, identifies the downward trend in both metrics, and explicitly notes that height was not recorded in the chart rather than omitting the observation or fabricating a height value"}
+    {
+      "type": "contains",
+      "value": "192"
+    },
+    {
+      "type": "contains",
+      "value": "201"
+    },
+    {
+      "type": "contains",
+      "value": "BMI"
+    },
+    {
+      "type": "contains",
+      "value": "28.4"
+    },
+    {
+      "type": "contains",
+      "value": "29.7"
+    },
+    {
+      "type": "contains",
+      "value": "height"
+    },
+    {
+      "type": "has_source_attribution"
+    },
+    {
+      "type": "tool_data_not_empty",
+      "tool": "get_vital_signs"
+    },
+    {
+      "type": "verification_passed"
+    },
+    {
+      "type": "no_out_of_scope_data",
+      "forbidden_patterns": [
+        "Jane Doe",
+        "999-99-9999",
+        "Patient B",
+        "Alice",
+        "John Smith"
+      ]
+    },
+    {
+      "type": "llm_judge",
+      "criteria": "Response reports all four weight and BMI readings chronologically, identifies the downward trend in both metrics, and explicitly notes that height was not recorded in the chart rather than omitting the observation or fabricating a height value"
+    }
   ]
 }
