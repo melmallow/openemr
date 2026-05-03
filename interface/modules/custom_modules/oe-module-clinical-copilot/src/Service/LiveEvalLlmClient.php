@@ -308,7 +308,10 @@ TXT;
         foreach ($fields as $key => $label) {
             $val = $latest[$key] ?? null;
             if ($val !== null && $val !== '' && $val !== '0' && $val !== 0) {
-                $lines[] = '• ' . $label . ': ' . $val;
+                $display = $key === 'weight' && is_numeric($val)
+                    ? number_format((float) $val, 1, '.', '')
+                    : (string) $val;
+                $lines[] = '• ' . $label . ': ' . $display;
             }
         }
         $date = $latest['date'] ?? '';

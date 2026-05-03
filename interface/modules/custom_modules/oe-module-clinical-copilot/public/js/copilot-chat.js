@@ -474,6 +474,29 @@
         card.appendChild(topRow);
         card.appendChild(body);
 
+        // Feedback thumbs for assistant messages that carry a request_id
+        if (isAssistant && message.requestId) {
+            var feedbackRow = document.createElement('div');
+            feedbackRow.className = 'copilot-feedback-row';
+            var feedbackLabel = document.createElement('span');
+            feedbackLabel.className = 'copilot-feedback-label';
+            feedbackLabel.textContent = 'Was this helpful?';
+            feedbackRow.appendChild(feedbackLabel);
+
+            ['up', 'down'].forEach(function (rating) {
+                var btn = document.createElement('button');
+                btn.type = 'button';
+                btn.className = 'copilot-feedback-btn copilot-feedback-' + rating;
+                btn.setAttribute('aria-label', rating === 'up' ? 'Thumbs up' : 'Thumbs down');
+                btn.textContent = rating === 'up' ? '👍' : '👎';
+                btn.addEventListener('click', function () {
+                    sendFeedback(message.requestId, rating, feedbackRow);
+                });
+                feedbackRow.appendChild(btn);
+            });
+            card.appendChild(feedbackRow);
+        }
+
         // Render source attribution list for assistant messages with citations
         if (isAssistant && Array.isArray(message.citations) && message.citations.length > 0) {
             var sourcesDiv = document.createElement('div');
@@ -817,7 +840,8 @@
                 content: body,
                 footer: footer,
                 citations: data.citations || [],
-                verification: data.verification || null
+                verification: data.verification || null,
+                requestId: data.request_id || ''
             }, true);
             setLoadingState(false);
             renderSuggestions();
@@ -826,6 +850,42 @@
             renderError(0, { error: 'Unable to load patient briefing.' }, {}, true);
             renderSuggestions();
         }
+    }
+
+    function sendFeedback(requestId, rating, feedbackRow) {
+        if (!requestId || !rating) {
+            return;
+        }
+        // Optimistic UI: disable buttons immediately to prevent double-submit.
+        var buttons = feedbackRow.querySelectorAll('.copilot-feedback-btn');
+        buttons.forEach(function (b) {
+            b.disabled = true;
+            b.classList.remove('copilot-feedback-active');
+        });
+        var activeBtn = feedbackRow.querySelector('.copilot-feedback-' + rating);
+        if (activeBtn) {
+            activeBtn.classList.add('copilot-feedback-active');
+        }
+
+        var csrf = (root ? root.dataset.apiCsrf : null) || '';
+        fetch('/api/copilot/feedback', {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+                'X-CSRF-Token': csrf
+            },
+            body: JSON.stringify({
+                request_id: requestId,
+                rating: rating,
+                conversation_id: state.conversationId || ''
+            })
+        }).catch(function () {
+            // Re-enable on network failure so the clinician can retry.
+            buttons.forEach(function (b) { b.disabled = false; });
+            if (activeBtn) {
+                activeBtn.classList.remove('copilot-feedback-active');
+            }
+        });
     }
 
     async function sendMessage(initialMessage, isRetry) {
@@ -889,7 +949,8 @@
                 content: body,
                 footer: footer,
                 citations: data.citations || [],
-                verification: data.verification || null
+                verification: data.verification || null,
+                requestId: data.request_id || ''
             }, true);
             setLoadingState(false);
             renderSuggestions();

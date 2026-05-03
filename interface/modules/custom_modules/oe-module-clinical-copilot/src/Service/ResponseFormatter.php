@@ -316,7 +316,7 @@ final class ResponseFormatter
 
             $weight = $row['weight'] ?? null;
             if ($weight !== null && $weight !== '' && $weight !== '0') {
-                $parts[] = 'Weight ' . $weight . ' lb';
+                $parts[] = 'Weight ' . $this->formatVitalWeightLbsDisplay($weight) . ' lb';
                 $everRecorded['weight'] = true;
             }
 
@@ -364,6 +364,19 @@ final class ResponseFormatter
         }
 
         return implode("\n", $lines);
+    }
+
+    /**
+     * Weight values from VitalsService/DB may be floats with excess fractional digits;
+     * cap to one decimal for LLM-facing lines so replies do not echo long fractions.
+     */
+    private function formatVitalWeightLbsDisplay(mixed $weight): string
+    {
+        if (is_numeric($weight)) {
+            return number_format((float) $weight, 1, '.', '');
+        }
+
+        return (string) $weight;
     }
 
     /**

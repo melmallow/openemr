@@ -182,7 +182,8 @@ final class RxNavInteractionService implements RxNavInteractionServiceInterface
 
         $client = $this->http ?? new Client(['timeout' => self::TIMEOUT_SECONDS]);
 
-        $searchQuery = 'openfda.generic_name:"' . $drugName . '"+AND+_exists_:drug_interactions';
+        $genericName = self::extractGenericName($drugName);
+        $searchQuery = 'openfda.generic_name:"' . $genericName . '" AND _exists_:drug_interactions';
 
         try {
             $response = $client->get(self::OPENFDA_BASE_URL, [
@@ -243,5 +244,22 @@ final class RxNavInteractionService implements RxNavInteractionServiceInterface
         $this->cacheService->set($cacheKey, $text);
 
         return $text;
+    }
+
+    /**
+     * Strip dosage, strength, and form suffixes to extract the generic drug name.
+     *
+     * openFDA's generic_name field contains only the base name (e.g. "AMLODIPINE"),
+     * but medication records often include strength and form (e.g. "Amlodipine 10mg tablet").
+     */
+    private static function extractGenericName(string $drugName): string
+    {
+        $name = trim($drugName);
+        // Remove everything from the first numeric strength onward (e.g. "10mg tablet")
+        $name = preg_replace('/\s+\d+(\.\d+)?\s*(mg|mcg|g|ml|%|units?|meq)\b.*/i', '', $name) ?? $name;
+        // Remove trailing dosage form words if no strength was present
+        $name = preg_replace('/\s+(?:tablet|tab|capsule|cap|solution|soln|injection|inj|cream|ointment|patch|inhaler|suspension|susp|syrup|gel|spray|drops|powder)s?\s*$/i', '', $name) ?? $name;
+
+        return trim($name);
     }
 }

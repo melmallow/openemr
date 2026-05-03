@@ -2,6 +2,15 @@
 
 This module provides an AI-assisted, read-only clinical copilot for OpenEMR.
 
+**Running application:** https://openemr-production-f23e.up.railway.app/
+
+**How to use the chat:**
+1. Log in with username `admin` / password `pass`
+2. Select **Patient Search** in the nav, then **New/Search**
+3. Scroll to the bottom and click **Search**
+4. Click any patient in the results list
+5. The Clinical Co-Pilot chat panel appears in the bottom-right of the patient record
+
 ## Implemented Surfaces
 
 - API endpoints:
