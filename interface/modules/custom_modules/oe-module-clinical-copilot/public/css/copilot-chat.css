@@ -2,9 +2,9 @@
     position: fixed;
     right: 1rem;
     bottom: 0;
-    width: 380px;
+    width: 460px;
     height: 70vh;
-    min-width: 300px;
+    min-width: 460px;
     min-height: 320px;
     max-width: 90vw;
     max-height: 95vh;
@@ -295,7 +295,7 @@
     background: #f7fafc;
     border-top: 1px solid #e2e8f0;
     flex-shrink: 0;
-    max-height: 120px;
+    max-height: 190px;
 }
 
 .copilot-tab-row {
