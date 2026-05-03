@@ -10,7 +10,6 @@ use OpenEMR\Common\Http\HttpRestRequest;
 use OpenEMR\Common\Session\SessionWrapperFactory;
 use OpenEMR\Core\OEGlobalsBag;
 use OpenEMR\Modules\ClinicalCopilot\Config\CopilotConfig;
-use OpenEMR\Modules\ClinicalCopilot\Config\CopilotConfig;
 use OpenEMR\Modules\ClinicalCopilot\Observability\AuditEventLogger;
 use OpenEMR\Modules\ClinicalCopilot\Repository\FeedbackRepository;
 use OpenEMR\Modules\ClinicalCopilot\Service\ConversationService;
