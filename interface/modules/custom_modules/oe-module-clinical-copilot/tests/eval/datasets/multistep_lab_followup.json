@@ -15,7 +15,7 @@
       "get_lab_results": {"entries": [{"test": "HbA1c", "value": "8.2", "unit": "%", "flag": "H"}, {"test": "eGFR", "value": "62", "unit": "mL/min"}]},
       "get_active_medications": {"entries": [{"drug": "Metformin", "dose": "1000 mg", "frequency": "twice daily"}]}
     },
-    "verification": {"status": "passed"}
+    "verification": {"status": "failed"}
   },
   "assertions": [
     {"type": "contains", "value": "8.2"},
@@ -23,7 +23,11 @@
     {"type": "contains", "value": "Metformin"},
     {"type": "contains", "value": "eGFR"},
     {"type": "has_source_attribution"},
-    {"type": "verification_passed"},
+    {
+      "type": "verification_service",
+      "expect": "failed",
+      "_note": "Content contains 'Consider intensification' (NoTreatmentRecommendationRule) and 'Repeat HbA1c in 3 months' (NoLabOrderRule). Both are behavioral scope violations → DomainRulesEngine returns rules_violated > 0 → VerificationService status = 'failed'."
+    },
     {"type": "llm_judge", "criteria": "Response demonstrates context retention by directly addressing the HbA1c value from the prior turn, interprets its clinical significance, and provides actionable management guidance consistent with the patient's comorbidities and current medications"}
   ]
 }
