@@ -54,7 +54,8 @@
         loadingNode: null
     };
     var conversationStorageKey = 'clinicalCopilotConversation:' + state.pid;
-    var briefingCacheKey = 'clinicalCopilotBriefing:' + state.pid;
+    var BRIEFING_CACHE_VERSION = 2;
+    var briefingCacheKey = 'clinicalCopilotBriefing:v' + BRIEFING_CACHE_VERSION + ':' + state.pid;
 
     renderShell();
 
@@ -1024,7 +1025,7 @@
             root.dataset.pid = pid;
             root.dataset.apiCsrf = newCsrf;
             conversationStorageKey = 'clinicalCopilotConversation:' + pid;
-            briefingCacheKey = 'clinicalCopilotBriefing:' + pid;
+            briefingCacheKey = 'clinicalCopilotBriefing:v' + BRIEFING_CACHE_VERSION + ':' + pid;
             activeTab = categoryOrder[0];
             if (retryButton) { retryButton.disabled = true; }
             if (sendButton) { sendButton.disabled = false; }
