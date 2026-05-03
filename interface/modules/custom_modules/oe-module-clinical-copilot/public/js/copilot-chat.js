@@ -16,14 +16,19 @@
         { label: 'When was the last visit?', category: 'visit-history', autoSubmit: true },
         { label: 'What did we discuss last time?', category: 'visit-history', autoSubmit: true },
         { label: 'Has this patient been seen in the ER?', category: 'visit-history', autoSubmit: true },
-        { label: "What's due for this patient?", category: 'preventive-care', autoSubmit: true }
+        { label: "What's due for this patient?", category: 'preventive-care', autoSubmit: true },
+        { label: 'Are any screenings or immunizations overdue?', category: 'preventive-care', autoSubmit: true },
+        { label: 'How has the blood pressure been tracking?', category: 'vitals', autoSubmit: true },
+        { label: 'Show me the weight trend over the last year', category: 'vitals', autoSubmit: true },
+        { label: 'Has the BMI changed since we started [medication]?', category: 'vitals', autoSubmit: false }
     ];
     var categoryLabels = {
         'pre-visit-briefing': 'Pre-Visit',
         medications: 'Medications',
         labs: 'Labs',
         'visit-history': 'Visit History',
-        'preventive-care': 'Preventive Care'
+        'preventive-care': 'Preventive Care',
+        vitals: 'Vitals'
     };
 
     var toolDisplayNames = {
@@ -149,9 +154,12 @@
         historyEl.innerHTML = '';
     }
 
-    var sectionLabelPattern = /^(Patient:|Active Medications:|Problem List:|Allergies:|Recent Labs:|Vital Signs(?: \([^)]*\))?:|Recent Encounters:|Immunizations:|Preventive Care(?:\s+Gaps)?:|Drug Interaction Check:|WARNING:)/;
+    // Matches section headers produced by ResponseFormatter::formatToolResult().
+    // Vital Signs header is now "Vital Signs — N readings on file:" (longitudinal).
+    // Preventive Care header is now "[Preventive Care Data — ...]" (structured facts).
+    var sectionLabelPattern = /^(Patient:|Active Medications:|Problem List:|Allergies:|Recent Labs:|Vital Signs(?:\s*[—(][^:\n]*)?:|Recent Encounters:|Immunizations:|\[Preventive Care Data[^\]]*\]|Preventive Care(?:\s+(?:Gaps|Data))?:|Drug Interaction Check:|WARNING:)/;
     var patientLinePattern = /^Patient:\s/;
-    var noneOnFilePattern = /None on file\.|No gaps identified\.|Rules not yet configured\./;
+    var noneOnFilePattern = /None on file\.|No gaps identified\.|Rules not yet configured\.|Never recorded in any visit:|None documented in this system\./;
 
     // Map section labels to the tool that sources them
     var sectionToTool = {
@@ -164,6 +172,7 @@
         'Recent Encounters:': 'get_encounter_history',
         'Immunizations:': 'get_immunizations',
         'Preventive Care': 'get_preventive_care_gaps',
+        '[Preventive Care Data': 'get_preventive_care_gaps',
         'Drug Interaction Check:': 'check_drug_interactions',
         'WARNING:': 'check_drug_interactions'
     };
@@ -679,7 +688,7 @@
         }
     }
 
-    var categoryOrder = ['pre-visit-briefing', 'medications', 'labs', 'visit-history', 'preventive-care'];
+    var categoryOrder = ['pre-visit-briefing', 'medications', 'labs', 'visit-history', 'preventive-care', 'vitals'];
     var activeTab = categoryOrder[0];
 
     function renderSuggestions() {
