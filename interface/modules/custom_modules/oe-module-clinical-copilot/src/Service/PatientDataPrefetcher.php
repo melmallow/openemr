@@ -30,6 +30,7 @@ final class PatientDataPrefetcher
         'get_encounter_history',
         'get_immunizations',
         'get_preventive_care_gaps',
+        'check_drug_interactions',
     ];
 
     public function __construct(

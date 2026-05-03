@@ -11,6 +11,7 @@ use OpenEMR\Modules\ClinicalCopilot\Tool\ImmunizationsTool;
 use OpenEMR\Modules\ClinicalCopilot\Tool\LabResultsTool;
 use OpenEMR\Modules\ClinicalCopilot\Tool\MedicationListTool;
 use OpenEMR\Modules\ClinicalCopilot\Tool\PatientDemographicsTool;
+use OpenEMR\Modules\ClinicalCopilot\Tool\DrugInteractionTool;
 use OpenEMR\Modules\ClinicalCopilot\Tool\PreventiveCareGapsTool;
 use OpenEMR\Modules\ClinicalCopilot\Tool\ProblemListTool;
 use OpenEMR\Modules\ClinicalCopilot\Tool\VitalSignsTool;
@@ -32,6 +33,7 @@ final class ToolExecutor implements ToolExecutorInterface
             new EncounterHistoryTool(),
             new ImmunizationsTool(),
             new PreventiveCareGapsTool(),
+            new DrugInteractionTool(),
         ] as $tool) {
             $this->tools[$tool->getName()] = $tool;
         }
