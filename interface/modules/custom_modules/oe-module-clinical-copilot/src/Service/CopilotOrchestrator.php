@@ -463,12 +463,6 @@ TXT;
     }
 
     /**
-     * Wrap verification in a child span.
-     *
-     * @param array<string, mixed> $payload
-     * @return array<string, mixed>
-     */
-    /**
      * Build citation entries for the deterministic path from tool results.
      * Delegates to VerificationService which uses SourceAttributionChecker
      * to generate readable snippets.
