@@ -7,6 +7,7 @@ namespace OpenEMR\Modules\ClinicalCopilot\Tests\Unit;
 use GuzzleHttp\Client;
 use GuzzleHttp\Handler\MockHandler;
 use GuzzleHttp\HandlerStack;
+use GuzzleHttp\Middleware;
 use GuzzleHttp\Psr7\Response;
 use OpenEMR\Modules\ClinicalCopilot\Service\CacheServiceInterface;
 use OpenEMR\Modules\ClinicalCopilot\Service\RxNavInteractionService;
@@ -226,6 +227,44 @@ final class RxNavInteractionServiceTest extends TestCase
         $result = $service->checkInteractions($medications);
 
         $this->assertCount(1, $result['interactions']);
+    }
+
+    public function testCheckInteractionsStripsStrengthAndFormFromDrugName(): void
+    {
+        $history = [];
+        $middleware = Middleware::history($history);
+
+        $fdaResponse = [
+            'results' => [
+                [
+                    'drug_interactions' => ['May interact with beta-blockers.'],
+                ],
+            ],
+        ];
+
+        $mock = new MockHandler([
+            new Response(200, [], json_encode($fdaResponse, JSON_THROW_ON_ERROR)),
+        ]);
+        $stack = HandlerStack::create($mock);
+        $stack->push($middleware);
+        $client = new Client(['handler' => $stack]);
+
+        $service = new RxNavInteractionService($client, $this->cache);
+        $medications = [
+            ['drug' => 'Amlodipine 10mg tablet', 'rxcui' => null],
+        ];
+
+        $result = $service->checkInteractions($medications);
+
+        $this->assertCount(1, $result['interactions']);
+
+        // Verify the API query used the stripped generic name with spaces (not +AND+)
+        $request = $history[0]['request'];
+        $query = $request->getUri()->getQuery();
+        $this->assertStringContainsString('Amlodipine', $query);
+        $this->assertStringNotContainsString('10mg', $query);
+        $this->assertStringNotContainsString('tablet', $query);
+        $this->assertStringNotContainsString('%2BAND%2B', $query);
     }
 
     public function testCheckInteractionsReturnsCachedFdaText(): void
