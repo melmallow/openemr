@@ -16,11 +16,13 @@ This module provides an AI-assisted, read-only clinical copilot for OpenEMR.
 - API endpoints:
   - `GET /api/copilot/status`
   - `POST /api/copilot/chat`
+  - `GET /api/copilot/briefing` — fast deterministic pre-visit briefing (bypasses LLM)
   - `GET /api/copilot/history/:conversationUuid`
+  - `POST /api/copilot/feedback` — records physician feedback (thumbs up/down) with optional comment
 - Patient demographics page widget injection for chat UI.
 - Clinical data tools over existing OpenEMR service layer.
 - Response verification pass with source attribution and deterministic rule hooks.
-- Optional Anthropic tool loop (bounded by global `copilot_max_tool_iterations`), LangSmith run ingest, Redis-backed cache for tool payloads.
+- Optional Anthropic tool loop (bounded by global `copilot_max_tool_iterations`), observability ingest (LangFuse or LangSmith), Redis-backed cache for tool payloads.
 
 ## Conversation persistence (database)
 
@@ -88,8 +90,9 @@ The `check_drug_interactions` tool retrieves FDA-approved drug interaction text 
 
 ## Compliance notes
 
-- **External telemetry:** LangSmith payloads are aggregates only (counts, latency, verification status). Do not log raw prompts, tool JSON, or patient identifiers to third parties.
+- **External telemetry:** Observability payloads (LangFuse or LangSmith) are aggregates only (counts, latency, verification status). Do not log raw prompts, tool JSON, or patient identifiers to third parties.
 - **Conversation retention:** `copilot_messages` / `copilot_conversations` retain transcript text and tool JSON; align retention with local policy.
+- **Feedback:** `copilot_feedback` stores physician ratings and free-text comments. Comments must not contain PHI (documented in UI; not enforced server-side).
 - **PHI in widget:** treat the chat surface like any clinical UI; avoid copying content to untrusted systems.
 
 ## Reliability and failure modes
@@ -163,7 +166,7 @@ composer phpunit-isolated -- --testsuite=copilot --filter RxNavInteractionServic
 ## Manual acceptance checklist (Conversation UX)
 
 1. **Initial open + auto-briefing:** open a chart with no stored conversation id; widget submits default briefing and renders assistant card.
-2. **Suggestion groups:** verify chips render grouped by category (pre-visit, medications, labs, visit history, preventive care).
+2. **Suggestion groups:** verify chips render grouped by category (pre-visit, medications, labs, visit history, preventive care, vitals).
 3. **Loading state:** send a question and confirm textarea/send are disabled and a transient loading message appears.
 4. **Retry flow:** force a recoverable failure (disconnect network or temporary API failure), then click `Retry` and confirm last prompt is re-sent.
 5. **New conversation:** click `New conversation`, verify old `conversationId` is dropped and a new thread begins.

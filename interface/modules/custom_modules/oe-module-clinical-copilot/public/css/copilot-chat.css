@@ -463,3 +463,39 @@
         width: calc(100vw - 1rem);
     }
 }
+
+/* ── Feedback / error reporting ── */
+
+.copilot-feedback-row {
+    margin-top: 0.75rem;
+    padding: 0.45rem 0.6rem;
+    background: #f8f9fa;
+    border-top: 1px solid #e5e7eb;
+    border-radius: 0 0 6px 6px;
+}
+
+.copilot-feedback-report {
+    background: none;
+    border: none;
+    padding: 0;
+    font-size: 0.72rem;
+    color: #9ca3af;
+    cursor: pointer;
+    letter-spacing: 0.01em;
+}
+
+.copilot-feedback-report::before {
+    content: '⚑ ';
+    font-style: normal;
+}
+
+.copilot-feedback-report:hover {
+    color: #dc2626;
+    text-decoration: underline;
+    text-underline-offset: 2px;
+}
+
+.copilot-feedback-report:disabled {
+    cursor: default;
+    color: #6b7280;
+}
