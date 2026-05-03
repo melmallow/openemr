@@ -20,7 +20,7 @@ The Clinical Co-Pilot is built as an OpenEMR custom module (`oe-module-clinical-
 
 **Observability is built into every layer**, not bolted on. Every LLM call, tool invocation, and verification check is traced with structured metadata: user ID, patient ID (hashed), latency, token count, cost, verification pass/fail, and cache hit rate.
 
-> **Update:** Observability was extended from LangSmith-only to a dual-backend system with a `TracerInterface` abstraction. LangFuse is now the preferred backend (self-hostable for HIPAA compliance), with LangSmith retained as a fallback. The auto-selection logic prefers LangFuse when configured. Additionally, a standalone `EvalRunner.php` was implemented rather than relying on LangSmith's eval framework, enabling CI-friendly evaluation without a third-party dependency.
+> **Update:** Observability uses LangFuse (self-hostable, HIPAA-compliant) via a `TracerInterface` abstraction. LangFuse was chosen over LangSmith because it can be self-hosted within the organization's infrastructure, avoiding sending trace data to a third-party SaaS — a key requirement for HIPAA compliance. A standalone `EvalRunner.php` was implemented rather than relying on an external eval framework, enabling CI-friendly evaluation without a third-party dependency.
 
 ---
 
@@ -98,9 +98,9 @@ The Clinical Co-Pilot is built as an OpenEMR custom module (`oe-module-clinical-
 │            │                                                    │
 │            ▼                                                    │
 │  ┌──────────────────┐  ┌──────────────────────────────────┐     │
-│  │   Redis Cache     │  │   LangFuse / LangSmith          │     │
-│  │  - clinical data  │  │   (Observability)               │     │
-│  │  - tool payloads  │  │   - traces, runs, costs         │     │
+│  │   Redis Cache     │  │   LangFuse (Observability)      │     │
+│  │  - clinical data  │  │   - traces, runs, costs         │     │
+│  │  - tool payloads  │  │   - feedback, evals             │     │
 │  └──────────────────┘  └──────────────────────────────────┘     │
 └─────────────────────────────────────────────────────────────────┘
                           │
@@ -122,7 +122,7 @@ The Clinical Co-Pilot is built as an OpenEMR custom module (`oe-module-clinical-
 7. Claude generates response grounded in the provided data
 8. `VerificationService` validates source attribution + domain rules
 9. Verified response returned to frontend with source citations
-10. Full trace logged to LangFuse/LangSmith; audit event logged to OpenEMR `log` table
+10. Full trace logged to LangFuse; audit event logged to OpenEMR `log` table
 
 > **Update:** Steps 4–6 replaced the original tool-calling loop design. Instead of Claude deciding which tools to call (potentially requiring multiple API round-trips), the orchestrator pre-fetches all clinical data and injects it into a single prompt. This guarantees single-call latency and makes verification simpler since the data context is fully known upfront.
 
@@ -170,9 +170,8 @@ interface/modules/custom_modules/oe-module-clinical-copilot/
 │   │       ├── MedicationInteractionRule.php
 │   │       └── LabResultRangeRule.php
 │   ├── Observability/
-│   │   ├── TracerInterface.php        # Shared tracer contract
-│   │   ├── LangFuseTracer.php         # Preferred observability backend
-│   │   ├── LangSmithTracer.php        # Fallback observability backend
+│   │   ├── TracerInterface.php        # Tracer contract
+│   │   ├── LangFuseTracer.php         # Observability backend (HIPAA-compliant, self-hostable)
 │   │   └── AuditEventLogger.php
 │   ├── Repository/
 │   │   └── FeedbackRepository.php     # Physician feedback persistence
@@ -497,11 +496,11 @@ Each tool enforces its own ACL scope:
 
 ## 7. Observability
 
-> **Update:** Observability was extended from LangSmith-only to a `TracerInterface` abstraction supporting both LangFuse (preferred, self-hostable) and LangSmith (fallback). LangFuse uses batch ingestion (single POST at shutdown) while LangSmith uses individual HTTP calls. The orchestrator auto-selects LangFuse when configured via `COPILOT_LANGFUSE_PUBLIC_KEY`.
+> **Update:** Observability uses LangFuse exclusively. LangFuse is self-hostable, which means trace data (including token counts, latency, and verification results) never leaves the organization's infrastructure — a requirement for HIPAA compliance. LangFuse uses batch ingestion (single POST at request shutdown) for minimal performance overhead. The `TracerInterface` abstraction remains in place if an alternative backend is ever needed.
 
-### Tracer Integration
+### LangFuse Integration
 
-Every agent interaction produces a trace with the following structure:
+Every agent interaction produces a LangFuse trace with the following structure:
 
 ```
 Trace: copilot_request
@@ -553,7 +552,7 @@ EventAuditLogger::instance()->newEvent(
 
 This ensures copilot usage appears in OpenEMR's standard audit reports alongside all other patient data access.
 
-### Key Metrics Dashboard (LangFuse / LangSmith)
+### Key Metrics Dashboard (LangFuse)
 
 
 | Metric                    | Purpose           | Alert Threshold |
@@ -650,7 +649,7 @@ php tests/eval/EvalRunner.php --dataset=medication_reconciliation
 php tests/eval/EvalRunner.php --compare=results/run_01.json,results/run_02.json
 ```
 
-Eval results are also pushed to LangSmith as scored runs and tracked in datasets for regression testing over time.
+Eval results are also pushed to LangFuse as scored runs and tracked in datasets for regression testing over time.
 
 ---
 
@@ -711,7 +710,7 @@ The `/api/copilot/chat` endpoint uses simple HTTP — the server buffers the ful
                                       ↓
                               [Anthropic API (Claude)]
                                       ↓
-                              [LangFuse / LangSmith (observability)]
+                              [LangFuse (observability)]
                                       ↓
                               [openFDA API (drug interactions)]
 ```
@@ -725,7 +724,7 @@ The `/api/copilot/chat` endpoint uses simple HTTP — the server buffers the ful
 | Redis             | 6.x+ for caching layer (optional — graceful fallback to no cache) |
 | MySQL             | 8.0+ (existing OpenEMR requirement)           |
 | Anthropic API key | Stored as environment variable, never in code |
-| LangFuse / LangSmith | LangFuse preferred (self-hostable); LangSmith as fallback |
+| LangFuse          | Self-hosted instance (HIPAA-compliant, no third-party data sharing) |
 | openFDA API       | Free, no key required (40 req/min rate limit without key) |
 
 
@@ -739,11 +738,9 @@ COPILOT_ANTHROPIC_MODEL=claude-sonnet-4-20250514
 COPILOT_ANTHROPIC_FOCUSED_MODEL=claude-haiku-4-5-20251001
 COPILOT_DRUG_INTERACTION_MODEL=claude-haiku-4-5-20251001
 COPILOT_LLM_ENABLED=true
-COPILOT_LANGSMITH_API_KEY=lsv2_pt_...
-COPILOT_LANGSMITH_PROJECT=clinical-copilot
 COPILOT_LANGFUSE_PUBLIC_KEY=pk-lf-...
 COPILOT_LANGFUSE_SECRET_KEY=sk-lf-...
-COPILOT_LANGFUSE_BASE_URL=https://cloud.langfuse.com
+COPILOT_LANGFUSE_BASE_URL=https://langfuse.your-org.com
 COPILOT_REDIS_URL=redis://127.0.0.1:6379/0
 COPILOT_MAX_TOOL_ITERATIONS=5
 COPILOT_RESPONSE_TIMEOUT_MS=15000
@@ -761,8 +758,8 @@ redis:
   volumes:
     - redis-data:/data
 
-# LangSmith is a hosted service — no container needed.
-# Set COPILOT_LANGSMITH_API_KEY in your .env file.
+# LangFuse can be self-hosted or use cloud.langfuse.com.
+# Set COPILOT_LANGFUSE_* variables in your .env file.
 ```
 
 ---
@@ -805,7 +802,7 @@ redis:
 
 ### Development Cost Tracking
 
-All development LLM spend is tracked via LangFuse/LangSmith cost dashboards. Actual dev spend: ~$15–20/month.
+All development LLM spend is tracked via the LangFuse cost dashboard. Actual dev spend: ~$15–20/month.
 
 ---
 

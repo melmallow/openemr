@@ -74,6 +74,23 @@ This project exists thanks to all the people who have contributed. [[Contribute]
 Thanks to our [ONC Certification Major Sponsors](https://www.open-emr.org/wiki/index.php/OpenEMR_Certification_Stage_III_Meaningful_Use#Major_sponsors)!
 
 
+### Clinical Co-Pilot Module
+
+For full documentation, see the [Clinical Co-Pilot README](interface/modules/custom_modules/oe-module-clinical-copilot/README.md).
+
+This module provides an AI-assisted, read-only clinical copilot for OpenEMR.
+
+**Running application:** https://openemr-production-f23e.up.railway.app/
+
+**Cost analysis:** [AI_COST_ANALYSIS.md](interface/modules/custom_modules/oe-module-clinical-copilot/AI_COST_ANALYSIS.md)
+
+**How to use the chat:**
+1. Log in with username `admin` / password `pass`
+2. Select **Patient Search** in the nav, then **New/Search**
+3. Scroll to the bottom and click **Search**
+4. Click any patient in the results list
+5. The Clinical Co-Pilot chat panel appears in the bottom-right of the patient record
+
 ### License
 
 [GNU GPL](LICENSE)
