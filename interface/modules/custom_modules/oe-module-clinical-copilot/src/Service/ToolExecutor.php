@@ -94,4 +94,17 @@ final class ToolExecutor implements ToolExecutorInterface
 
         return $this->tools[$toolName]->execute($patientUuid);
     }
+
+    /**
+     * Return Anthropic-compatible tool schemas for all registered tools.
+     *
+     * @return list<array{name: string, description: string, input_schema: array<string, mixed>}>
+     */
+    public function getSchemas(): array
+    {
+        return array_values(array_map(
+            static fn (ClinicalToolInterface $tool): array => $tool->getSchema(),
+            $this->tools,
+        ));
+    }
 }
