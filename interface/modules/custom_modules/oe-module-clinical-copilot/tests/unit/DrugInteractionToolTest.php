@@ -33,8 +33,8 @@ final class DrugInteractionToolTest extends TestCase
         $schema = $this->tool->getSchema();
 
         $this->assertSame('check_drug_interactions', $schema['name']);
-        $this->assertArrayHasKey('description', $schema);
-        $this->assertArrayHasKey('input_schema', $schema);
+        $this->assertNotEmpty($schema['description']);
+        $this->assertSame('object', $schema['input_schema']['type']);
     }
 
     public function testExecuteReturnsInteractions(): void
@@ -104,6 +104,7 @@ final class DrugInteractionToolTest extends TestCase
         $this->interactionService->expects($this->once())
             ->method('checkInteractions')
             ->with($this->callback(function (array $meds): bool {
+                /** @var list<array{drug: string, rxcui: ?string}> $meds */
                 return $meds[0]['drug'] === 'Loratadine'
                     && $meds[0]['rxcui'] === '7078'
                     && $meds[1]['drug'] === 'Norgestimate'

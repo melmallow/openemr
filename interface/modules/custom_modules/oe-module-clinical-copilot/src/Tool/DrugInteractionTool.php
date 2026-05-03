@@ -58,8 +58,8 @@ final class DrugInteractionTool implements ClinicalToolInterface
                 'medications_checked' => [],
                 'medications_skipped' => [],
                 'interactions' => [],
-                'error' => (string) $medResult['error'],
-                'message' => (string) ($medResult['message'] ?? 'Unable to fetch medications.'),
+                'error' => is_string($medResult['error']) ? $medResult['error'] : 'unknown',
+                'message' => is_string($medResult['message'] ?? null) ? $medResult['message'] : 'Unable to fetch medications.',
             ];
         }
 
@@ -78,13 +78,13 @@ final class DrugInteractionTool implements ClinicalToolInterface
             if (!is_array($entry)) {
                 continue;
             }
-            $drug = (string) ($entry['drug'] ?? '');
+            $rawDrug = $entry['drug'] ?? '';
+            $drug = is_string($rawDrug) ? $rawDrug : '';
             if ($drug === '') {
                 continue;
             }
-            $rxnorm = isset($entry['rxnorm']) && $entry['rxnorm'] !== null && $entry['rxnorm'] !== ''
-                ? (string) $entry['rxnorm']
-                : null;
+            $rawRxnorm = $entry['rxnorm'] ?? null;
+            $rxnorm = is_string($rawRxnorm) && $rawRxnorm !== '' ? $rawRxnorm : null;
             $medications[] = ['drug' => $drug, 'rxcui' => $rxnorm];
         }
 

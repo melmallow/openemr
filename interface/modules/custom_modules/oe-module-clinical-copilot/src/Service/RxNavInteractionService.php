@@ -75,12 +75,20 @@ final class RxNavInteractionService implements RxNavInteractionServiceInterface
             return null;
         }
 
-        $rxnormIds = $body['idGroup']['rxnormId'] ?? null;
+        $idGroup = $body['idGroup'] ?? null;
+        if (!is_array($idGroup)) {
+            return null;
+        }
+        $rxnormIds = $idGroup['rxnormId'] ?? null;
         if (!is_array($rxnormIds) || $rxnormIds === []) {
             return null;
         }
 
-        $cui = (string) $rxnormIds[0];
+        $firstId = $rxnormIds[0];
+        $cui = is_string($firstId) || is_int($firstId) ? (string) $firstId : null;
+        if ($cui === null || $cui === '') {
+            return null;
+        }
         $this->cacheService->set($cacheKey, $cui);
 
         return $cui;
@@ -105,10 +113,9 @@ final class RxNavInteractionService implements RxNavInteractionServiceInterface
         $skipped = [];
 
         foreach ($medications as $med) {
-            $drug = (string) ($med['drug'] ?? '');
-            $rxcui = isset($med['rxcui']) && $med['rxcui'] !== null && $med['rxcui'] !== ''
-                ? (string) $med['rxcui']
-                : null;
+            $drug = $med['drug'];
+            $rawCui = $med['rxcui'];
+            $rxcui = $rawCui !== null && $rawCui !== '' ? $rawCui : null;
 
             if ($rxcui === null) {
                 $rxcui = $this->resolveRxCui($drug);
@@ -179,10 +186,13 @@ final class RxNavInteractionService implements RxNavInteractionServiceInterface
             return null;
         }
 
-        $body = json_decode((string) $response->getBody(), true);
-        if (!is_array($body)) {
+        $decoded = json_decode((string) $response->getBody(), true);
+        if (!is_array($decoded)) {
             return null;
         }
+
+        /** @var array<string, mixed> $body */
+        $body = $decoded;
 
         $cuiToName = [];
         foreach ($resolved as $med) {
@@ -209,7 +219,8 @@ final class RxNavInteractionService implements RxNavInteractionServiceInterface
             if (!is_array($group)) {
                 continue;
             }
-            $sourceName = (string) ($group['sourceName'] ?? 'Unknown');
+            $rawSource = $group['sourceName'] ?? 'Unknown';
+            $sourceName = is_string($rawSource) ? $rawSource : 'Unknown';
             $types = $group['fullInteractionType'] ?? [];
             if (!is_array($types)) {
                 continue;
@@ -228,8 +239,10 @@ final class RxNavInteractionService implements RxNavInteractionServiceInterface
                     if (!is_array($pair)) {
                         continue;
                     }
-                    $severity = strtolower((string) ($pair['severity'] ?? 'unknown'));
-                    $description = (string) ($pair['description'] ?? '');
+                    $rawSeverity = $pair['severity'] ?? 'unknown';
+                    $severity = strtolower(is_string($rawSeverity) ? $rawSeverity : 'unknown');
+                    $rawDesc = $pair['description'] ?? '';
+                    $description = is_string($rawDesc) ? $rawDesc : '';
                     $concepts = $pair['interactionConcept'] ?? [];
                     if (!is_array($concepts) || count($concepts) < 2) {
                         continue;
@@ -271,10 +284,12 @@ final class RxNavInteractionService implements RxNavInteractionServiceInterface
         if (!is_array($item)) {
             return 'Unknown';
         }
-        $cui = (string) ($item['rxcui'] ?? '');
+        $rawCui = $item['rxcui'] ?? '';
+        $cui = is_string($rawCui) ? $rawCui : '';
         if ($cui !== '' && isset($cuiToName[$cui])) {
             return $cuiToName[$cui];
         }
-        return (string) ($item['name'] ?? 'Unknown');
+        $rawName = $item['name'] ?? 'Unknown';
+        return is_string($rawName) ? $rawName : 'Unknown';
     }
 }

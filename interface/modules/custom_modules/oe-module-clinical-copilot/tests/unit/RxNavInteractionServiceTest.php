@@ -207,6 +207,7 @@ final class RxNavInteractionServiceTest extends TestCase
 
         $result = $service->checkInteractions($medications);
 
+        $this->assertArrayHasKey('error', $result);
         $this->assertSame('rxnav_unavailable', $result['error']);
         $this->assertSame([], $result['interactions']);
     }
