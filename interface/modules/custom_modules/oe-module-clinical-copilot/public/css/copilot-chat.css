@@ -467,28 +467,35 @@
 /* ── Feedback / error reporting ── */
 
 .copilot-feedback-row {
-    margin-top: 0.4rem;
-    padding-top: 0.3rem;
-    border-top: 1px solid #f0f0f0;
+    margin-top: 0.75rem;
+    padding: 0.45rem 0.6rem;
+    background: #f8f9fa;
+    border-top: 1px solid #e5e7eb;
+    border-radius: 0 0 6px 6px;
 }
 
 .copilot-feedback-report {
     background: none;
     border: none;
     padding: 0;
-    font-size: 0.75rem;
+    font-size: 0.72rem;
     color: #9ca3af;
     cursor: pointer;
+    letter-spacing: 0.01em;
+}
+
+.copilot-feedback-report::before {
+    content: '⚑ ';
+    font-style: normal;
+}
+
+.copilot-feedback-report:hover {
+    color: #dc2626;
     text-decoration: underline;
     text-underline-offset: 2px;
 }
 
-.copilot-feedback-report:hover {
-    color: #6b7280;
-}
-
 .copilot-feedback-report:disabled {
     cursor: default;
-    text-decoration: none;
     color: #6b7280;
 }
