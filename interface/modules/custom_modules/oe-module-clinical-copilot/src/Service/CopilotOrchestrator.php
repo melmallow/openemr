@@ -51,6 +51,24 @@ final class CopilotOrchestrator
     }
 
     /**
+     * Forward physician feedback to the observability backend.
+     *
+     * Called by CopilotController::feedback() after the rating has been
+     * persisted to the local DB. The request_id is the tracer root-span ID
+     * returned in the original chat/briefing response.
+     *
+     * Score convention: 1.0 = thumbs up, 0.0 = thumbs down.
+     */
+    public function recordFeedback(string $requestId, float $score, string $comment = ''): void
+    {
+        if ($requestId === '') {
+            return;
+        }
+        $this->tracer->createFeedback($requestId, 'physician_rating', $score, $comment);
+        $this->tracer->flush();
+    }
+
+    /**
      * Pick the appropriate tracing backend from environment config.
      */
     private function createDefaultTracer(): TracerInterface
@@ -122,6 +140,7 @@ final class CopilotOrchestrator
                     'tool_count' => 0,
                     'latency_ms' => $latencyMs,
                 ],
+                'request_id'   => $parentRunId,
             ];
         }
 
@@ -286,6 +305,7 @@ final class CopilotOrchestrator
                     'tokens_output' => $usageMetadata['output_tokens'] ?? null,
                     'tokens_total'  => $usageMetadata['total_tokens'] ?? null,
                 ],
+                'request_id'   => $parentRunId,
             ];
         }
 
@@ -317,6 +337,7 @@ final class CopilotOrchestrator
                 'tokens_output' => $usageMetadata['output_tokens'] ?? null,
                 'tokens_total'  => $usageMetadata['total_tokens'] ?? null,
             ],
+            'request_id'   => $parentRunId,
         ];
     }
 
@@ -358,6 +379,7 @@ final class CopilotOrchestrator
                 'tool_count' => count($toolResults),
                 'latency_ms' => $latencyMs,
             ],
+            'request_id'   => $parentRunId,
         ];
     }
 

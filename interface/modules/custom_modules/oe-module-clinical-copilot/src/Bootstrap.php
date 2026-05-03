@@ -66,6 +66,10 @@ final class Bootstrap
             return (new CopilotController())->history((string) $conversationUuid, $request);
         });
 
+        $event->addToRouteMap('POST /api/copilot/feedback', static function ($request) {
+            return (new CopilotController())->feedback($request);
+        });
+
         return $event;
     }
 

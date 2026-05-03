@@ -10,7 +10,9 @@ use OpenEMR\Common\Http\HttpRestRequest;
 use OpenEMR\Common\Session\SessionWrapperFactory;
 use OpenEMR\Core\OEGlobalsBag;
 use OpenEMR\Modules\ClinicalCopilot\Config\CopilotConfig;
+use OpenEMR\Modules\ClinicalCopilot\Config\CopilotConfig;
 use OpenEMR\Modules\ClinicalCopilot\Observability\AuditEventLogger;
+use OpenEMR\Modules\ClinicalCopilot\Repository\FeedbackRepository;
 use OpenEMR\Modules\ClinicalCopilot\Service\ConversationService;
 use OpenEMR\Modules\ClinicalCopilot\Service\CopilotOrchestrator;
 use OpenEMR\Modules\ClinicalCopilot\Service\PatientContextResolver;
@@ -26,6 +28,7 @@ final class CopilotController
         private readonly ConversationService $conversationService = new ConversationService(),
         private readonly AuditEventLogger $auditLogger = new AuditEventLogger(),
         private readonly PatientContextResolver $patientContextResolver = new PatientContextResolver(),
+        private readonly FeedbackRepository $feedbackRepository = new FeedbackRepository(),
     ) {
     }
 
@@ -191,6 +194,61 @@ final class CopilotController
         $userId = (int) $request->getSession()->get('authUserID', 0);
         $history = $this->conversationService->getHistory($conversationUuid, $userId, $patientUuid);
         return RestControllerHelper::responseHandler(['conversationId' => $conversationUuid, 'messages' => $history], null, 200);
+    }
+
+    /**
+     * Record physician feedback (thumbs up / down) for a copilot response.
+     *
+     * POST /api/copilot/feedback
+     * Body: { request_id: string, rating: "up"|"down", comment?: string, conversation_id?: string }
+     *
+     * The request_id is the tracer root-span ID returned in the chat/briefing response.
+     * Feedback is stored in copilot_feedback and forwarded to the observability
+     * backend (LangFuse or LangSmith) via TracerInterface::createFeedback().
+     *
+     * Low-rated responses that passed verification are the most valuable
+     * training signal for improving verifiers over time.
+     *
+     * HIPAA note: comments must not contain PHI. This is documented in the
+     * UI but not enforced server-side — clinicians are accountable for what
+     * they write in free-text fields.
+     */
+    public function feedback(HttpRestRequest $request): Response
+    {
+        RestConfig::request_authorization_check($request, 'patients', 'demo');
+
+        $payload = (array) json_decode((string) file_get_contents('php://input'), true);
+
+        $requestId      = trim((string) ($payload['request_id'] ?? ''));
+        $rating         = trim((string) ($payload['rating'] ?? ''));
+        $comment        = trim((string) ($payload['comment'] ?? ''));
+        $conversationId = trim((string) ($payload['conversation_id'] ?? ''));
+
+        if ($requestId === '') {
+            return RestControllerHelper::responseHandler(['error' => 'request_id is required.'], null, 400);
+        }
+
+        if (!in_array($rating, ['up', 'down'], true)) {
+            return RestControllerHelper::responseHandler(['error' => 'rating must be "up" or "down".'], null, 400);
+        }
+
+        $userId = (int) $request->getSession()->get('authUserID', 0);
+        $score  = $rating === 'up' ? 1.0 : 0.0;
+
+        // Store in local DB (for analysis independent of observability backend).
+        $this->feedbackRepository->record(
+            requestId: $requestId,
+            conversationUuidHex: $conversationId,
+            userId: $userId,
+            rating: $rating,
+            comment: $comment,
+        );
+
+        // Forward to tracer backend (LangFuse or LangSmith) so ratings appear
+        // alongside traces in the observability dashboard.
+        $this->orchestrator->recordFeedback($requestId, $score, $comment);
+
+        return RestControllerHelper::responseHandler(['ok' => true], null, 200);
     }
 
     /**

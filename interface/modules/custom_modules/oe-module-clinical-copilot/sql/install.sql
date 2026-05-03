@@ -26,6 +26,20 @@ CREATE TABLE IF NOT EXISTS copilot_messages (
     INDEX idx_created (created_at)
 );
 
+CREATE TABLE IF NOT EXISTS copilot_feedback (
+    id BIGINT AUTO_INCREMENT PRIMARY KEY,
+    request_id VARCHAR(255) NOT NULL,
+    conversation_uuid BINARY(16) DEFAULT NULL,
+    user_id BIGINT NOT NULL,
+    rating ENUM('up', 'down') NOT NULL,
+    comment TEXT DEFAULT NULL,
+    verification_status ENUM('passed', 'failed', 'partial', 'skipped') DEFAULT NULL,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    INDEX idx_request_id (request_id),
+    INDEX idx_user (user_id),
+    INDEX idx_created (created_at)
+);
+
 CREATE TABLE IF NOT EXISTS copilot_audit_log (
     id BIGINT AUTO_INCREMENT PRIMARY KEY,
     user_id BIGINT NOT NULL,
