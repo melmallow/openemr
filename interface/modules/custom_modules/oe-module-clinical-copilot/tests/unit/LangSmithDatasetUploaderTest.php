@@ -51,7 +51,7 @@ final class LangSmithDatasetUploaderTest extends TestCase
             new Response(200, [], json_encode(['id' => 'ds-123'])),
         );
         // Queue responses for example creation (one per test case file)
-        for ($i = 0; $i < 20; $i++) {
+        for ($i = 0; $i < 50; $i++) {
             $this->mockHandler->append(new Response(200, [], json_encode(['id' => 'ex-' . $i])));
         }
 
@@ -80,7 +80,7 @@ final class LangSmithDatasetUploaderTest extends TestCase
             new Response(200, [], json_encode([['id' => 'existing-ds', 'name' => 'clinical-copilot-evals']])),
         );
         // Queue responses for example creation
-        for ($i = 0; $i < 20; $i++) {
+        for ($i = 0; $i < 50; $i++) {
             $this->mockHandler->append(new Response(200, [], json_encode(['id' => 'ex-' . $i])));
         }
 
@@ -107,7 +107,7 @@ final class LangSmithDatasetUploaderTest extends TestCase
             new Response(200, [], json_encode([['id' => 'ds-456', 'name' => 'clinical-copilot-evals']])),
         );
         // Queue one example response
-        for ($i = 0; $i < 20; $i++) {
+        for ($i = 0; $i < 50; $i++) {
             $this->mockHandler->append(new Response(200, [], json_encode(['id' => 'ex-' . $i])));
         }
 

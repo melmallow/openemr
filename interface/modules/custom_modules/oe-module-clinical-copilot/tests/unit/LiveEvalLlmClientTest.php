@@ -117,11 +117,14 @@ final class LiveEvalLlmClientTest extends TestCase
         $this->assertArrayHasKey('citations', $result);
         $this->assertArrayHasKey('verification', $result);
 
-        // Verify the request sent to Anthropic includes fixture data in system prompt
+        // Verify the request sent to Anthropic includes fixture data in system prompt.
+        // The system is sent as a structured block array [{type, text, cache_control}].
         $requestBody = json_decode((string) $this->history[0]['request']->getBody(), true);
-        $this->assertStringContainsString('Robert', $requestBody['system']);
-        $this->assertStringContainsString('Henderson', $requestBody['system']);
-        $this->assertStringContainsString('A1c', $requestBody['system']);
+        $systemText = $requestBody['system'][0]['text'] ?? '';
+        $this->assertIsString($systemText);
+        $this->assertStringContainsString('Robert', $systemText);
+        $this->assertStringContainsString('Henderson', $systemText);
+        $this->assertStringContainsString('A1c', $systemText);
     }
 
     public function testCallSubjectHandlesApiError(): void

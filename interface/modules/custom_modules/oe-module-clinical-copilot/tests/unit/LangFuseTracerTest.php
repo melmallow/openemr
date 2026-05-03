@@ -501,6 +501,9 @@ final class LangFuseTracerTest extends TestCase
 
         $tracer->startRun('failing-run', RunType::Chain);
         $tracer->flush(); // Must not throw
+
+        // Verify the attempt was made (history captured the failed request)
+        $this->assertCount(1, $this->history, 'flush() attempted the HTTP call despite the connection error');
     }
 
     // =========================================================================

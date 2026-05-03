@@ -67,7 +67,7 @@ final class LangFuseDatasetUploaderTest extends TestCase
         // GET /datasets/{name} → 404 (dataset not found), POST /datasets, then item POSTs
         $this->mockHandler->append(new Response(404, [], '{"message":"Not found"}'));
         $this->mockHandler->append(new Response(200, [], '{"name":"clinical-copilot-evals"}'));
-        for ($i = 0; $i < 20; $i++) {
+        for ($i = 0; $i < 50; $i++) {
             $this->mockHandler->append(new Response(200, [], '{"id":"item-' . $i . '"}'));
         }
 
@@ -90,7 +90,7 @@ final class LangFuseDatasetUploaderTest extends TestCase
         // POST /datasets → success
         $this->mockHandler->append(new Response(200, [], '{"name":"clinical-copilot-evals"}'));
         // Queue enough responses for item creation
-        for ($i = 0; $i < 20; $i++) {
+        for ($i = 0; $i < 50; $i++) {
             $this->mockHandler->append(new Response(200, [], '{"id":"item-' . $i . '"}'));
         }
 
@@ -117,7 +117,7 @@ final class LangFuseDatasetUploaderTest extends TestCase
             new Response(200, [], json_encode(['name' => 'clinical-copilot-evals', 'id' => 'ds-abc']))
         );
         // Queue item creation responses
-        for ($i = 0; $i < 20; $i++) {
+        for ($i = 0; $i < 50; $i++) {
             $this->mockHandler->append(new Response(200, [], '{"id":"item-' . $i . '"}'));
         }
 
@@ -145,7 +145,7 @@ final class LangFuseDatasetUploaderTest extends TestCase
             new Response(200, [], json_encode(['name' => 'clinical-copilot-evals']))
         );
         // Item creation responses
-        for ($i = 0; $i < 20; $i++) {
+        for ($i = 0; $i < 50; $i++) {
             $this->mockHandler->append(new Response(200, [], '{"id":"item-' . $i . '"}'));
         }
 

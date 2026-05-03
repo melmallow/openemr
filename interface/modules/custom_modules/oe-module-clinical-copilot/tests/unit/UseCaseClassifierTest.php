@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace OpenEMR\Modules\ClinicalCopilot\Tests\Unit;
 
 use OpenEMR\Modules\ClinicalCopilot\Observability\UseCaseClassifier;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
 final class UseCaseClassifierTest extends TestCase
@@ -34,9 +35,7 @@ final class UseCaseClassifierTest extends TestCase
         ];
     }
 
-    /**
-     * @dataProvider messageToUseCaseProvider
-     */
+    #[DataProvider('messageToUseCaseProvider')]
     public function testClassifiesMessageToUseCase(string $message, string $expectedUseCase): void
     {
         $this->assertSame($expectedUseCase, UseCaseClassifier::classify($message));

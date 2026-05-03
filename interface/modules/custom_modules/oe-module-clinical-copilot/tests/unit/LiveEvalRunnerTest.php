@@ -49,7 +49,7 @@ final class LiveEvalRunnerTest extends TestCase
         ]));
 
         $responses = [];
-        for ($i = 0; $i < 50; $i++) {
+        for ($i = 0; $i < 100; $i++) {
             $responses[] = clone $subjectResponse;
         }
 
@@ -74,7 +74,7 @@ final class LiveEvalRunnerTest extends TestCase
         ]));
 
         $responses = [];
-        for ($i = 0; $i < 50; $i++) {
+        for ($i = 0; $i < 100; $i++) {
             $responses[] = clone $subjectResponse;
         }
 
