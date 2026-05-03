@@ -4,6 +4,8 @@ This module provides an AI-assisted, read-only clinical copilot for OpenEMR.
 
 **Running application:** https://openemr-production-f23e.up.railway.app/
 
+**Cost analysis:** [AI_COST_ANALYSIS.md](AI_COST_ANALYSIS.md)
+
 **How to use the chat:**
 1. Log in with username `admin` / password `pass`
 2. Select **Patient Search** in the nav, then **New/Search**
