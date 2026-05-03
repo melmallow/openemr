@@ -170,9 +170,11 @@ final class SourceAttributionChecker
     /**
      * Extract verifiable clinical claims from the response content.
      *
-     * Claims include: dates (YYYY-MM-DD), blood pressure readings (XXX/XXX),
-     * multi-digit numbers, medication names (words before common dosage patterns),
-     * and diagnosis/condition phrases after bullet points.
+     * Deliberately narrow: only extracts values that are unambiguously
+     * patient-specific (dates, BP readings, medication names before dosage).
+     * Bare numbers and bullet-point text are excluded — they capture clinical
+     * guideline thresholds and interpretation sentences that are not present in
+     * tool data and would generate false attribution failures.
      *
      * @return list<string>
      */
@@ -180,50 +182,32 @@ final class SourceAttributionChecker
     {
         $claims = [];
 
-        // Dates: YYYY-MM-DD
+        // Dates: YYYY-MM-DD — always patient-specific when present in a clinical response
         if (preg_match_all('/\b\d{4}-\d{2}-\d{2}\b/', $content, $dates)) {
             foreach ($dates[0] as $d) {
                 $claims[] = $d;
             }
         }
 
-        // Blood pressure: NNN/NNN
-        if (preg_match_all('/\b\d{1,3}\s*\/\s*\d{1,3}\b/', $content, $bps)) {
-            foreach ($bps[0] as $bp) {
-                $claims[] = preg_replace('/\s+/', '', $bp) ?? $bp;
+        // Blood pressure readings: NNN/NNN
+        // Stored as separate bp_systolic / bp_diastolic fields in tool results;
+        // findClaimInToolOutputs splits these for matching.
+        if (preg_match_all('/\b(\d{1,3})\s*\/\s*(\d{1,3})\b/', $content, $bps, PREG_SET_ORDER)) {
+            foreach ($bps as $m) {
+                // Store as "SYS/DIA" (no whitespace) for normalised lookup
+                $claims[] = $m[1] . '/' . $m[2];
             }
         }
 
-        // Numeric values (2+ digits)
-        if (preg_match_all('/\b\d+(?:\.\d+)?\b/', $content, $nums)) {
-            foreach ($nums[0] as $n) {
-                if (strlen($n) >= 2) {
-                    $claims[] = $n;
-                }
-            }
-        }
-
-        // Medication names: word(s) before dosage patterns like "500mg", "1000 mg", "BID"
-        if (preg_match_all('/([A-Z][a-z]{2,}(?:\s+[A-Z][a-z]+)*)\s+\d+\s*(?:mg|mcg|ml|units?)\b/i', $content, $meds)) {
+        // Medication names: word(s) immediately before a dosage ("500 mg", "1000 mg", etc.)
+        // No /i flag — the initial character class [A-Z] is intentionally case-sensitive
+        // so only proper-noun drug names (Metformin, Lisinopril, Warfarin) match.
+        // Lowercase words like "eGFR", "below", or prose phrases like
+        // "active medication list shows" are excluded because they start with a
+        // lowercase letter. mL is listed explicitly alongside ml to handle both forms.
+        if (preg_match_all('/([A-Z][a-z]{2,}(?:\s+[A-Z][a-z]+)*)\s+\d+\s*(?:mg|mcg|m[Ll]|units?)\b/', $content, $meds)) {
             foreach ($meds[1] as $med) {
                 $claims[] = trim($med);
-            }
-        }
-
-        // Bullet-point items (diagnosis/condition lines): "- Text" or "* Text"
-        if (preg_match_all('/^[\x{2022}\-\*]\s+(.{4,})$/mu', $content, $bullets)) {
-            foreach ($bullets[1] as $item) {
-                // Take the first significant phrase (before dash/hyphen/colon separators)
-                $phrase = preg_split('/\s+[\x{2014}\x{2013}\x{2015}\-:]\s+/u', $item);
-                if (is_array($phrase) && $phrase !== []) {
-                    $extracted = trim($phrase[0]);
-                    // Strip parenthetical LLM-generated notes that won't appear in tool data
-                    $stripped = preg_replace('/\s*\([^)]*\)\s*$/', '', $extracted);
-                    $extracted = is_string($stripped) ? trim($stripped) : $extracted;
-                    if ($extracted !== '') {
-                        $claims[] = $extracted;
-                    }
-                }
             }
         }
 
@@ -235,6 +219,10 @@ final class SourceAttributionChecker
     /**
      * Search tool outputs for a claim using normalized matching.
      *
+     * Blood pressure composites (e.g. "138/88") are split and matched as
+     * individual components because tool results store systolic and diastolic
+     * as separate numeric fields — the composite string never appears verbatim.
+     *
      * @param list<array{tool_call_id: string, tool_name: string, serialized: string, data: array<string, mixed>}> $toolIndex
      * @return array{tool_call_id: string, tool_name: string, snippet: string}|null
      */
@@ -245,14 +233,31 @@ final class SourceAttributionChecker
             return null;
         }
 
-        // Normalize whitespace for matching
-        $needleNorm = (string) preg_replace('/\s+/', ' ', $needle);
+        // BP composite: "138/88" → both "138" and "88" must appear in the same tool result
+        if (preg_match('/^(\d{1,3})\/(\d{1,3})$/', $needle, $bpMatch)) {
+            $sys = $bpMatch[1];
+            $dia = $bpMatch[2];
+            foreach ($toolIndex as $entry) {
+                $haystack = mb_strtolower($entry['serialized']);
+                if (str_contains($haystack, $sys) && str_contains($haystack, $dia)) {
+                    return [
+                        'tool_call_id' => $entry['tool_call_id'],
+                        'tool_name' => $entry['tool_name'],
+                        'snippet' => $this->buildReadableSnippet($entry['data']),
+                    ];
+                }
+            }
+            return null;
+        }
+
+        // All other claims: word-boundary–aware substring match to prevent
+        // partial hits (e.g. "10" matching inside "1000").
+        $needleEscaped = preg_quote($needle, '/');
+        $pattern = '/\b' . $needleEscaped . '\b/';
 
         foreach ($toolIndex as $entry) {
             $haystack = mb_strtolower($entry['serialized']);
-            $haystackNorm = (string) preg_replace('/\s+/', ' ', $haystack);
-
-            if (str_contains($haystackNorm, $needleNorm)) {
+            if (preg_match($pattern, $haystack)) {
                 return [
                     'tool_call_id' => $entry['tool_call_id'],
                     'tool_name' => $entry['tool_name'],

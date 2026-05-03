@@ -38,15 +38,29 @@ final class VerificationService implements VerificationServiceInterface
         $rulesViolated = (int) ($rules['rules_violated'] ?? 0);
         $claimsFlagged = (int) ($source['claims_flagged'] ?? 0);
 
-        // Source attribution is informational only — do not block on it.
-        // In the fat-context architecture, the LLM has all patient data in the
-        // system prompt, so it can't hallucinate data it doesn't have. The
-        // SourceAttributionChecker's verbatim matching is too crude to distinguish
-        // paraphrased data from fabricated data (it flags "Patient is on Metformin"
-        // because the tool JSON contains "Metformin 1000mg tablet", not the exact
-        // sentence). Only domain rule violations (impossible vitals, out-of-range
-        // labs) should block the response.
-        $status = $rulesViolated > 0 ? 'failed' : 'passed';
+        // Fail-closed grounding enforcement:
+        //
+        // Two blocking conditions — either alone causes status = 'failed':
+        //
+        // 1. Domain rule violations: impossible vital ranges, extreme lab guard
+        //    bands, or temporal incoherence in the assistant text. These fire on
+        //    tool_results values, not on LLM prose, so they are high-precision.
+        //
+        // 2. Unverified attribution claims when tool data is available: the
+        //    SourceAttributionChecker extracts a narrow set of patient-specific
+        //    claim types (ISO dates, blood pressure readings, medication names
+        //    before dosage) and checks each against the tool result payloads.
+        //    If any extracted claim cannot be traced to a tool result AND we have
+        //    tool data to check against, the response is blocked.
+        //    Claims are narrow by design — clinical guideline text and
+        //    interpretation sentences are not extracted, only values that are
+        //    unambiguously patient-specific.
+        $toolResults = $responsePayload['tool_results'] ?? [];
+        $hasToolData = is_array($toolResults) && $toolResults !== [];
+
+        $status = ($rulesViolated > 0 || ($claimsFlagged > 0 && $hasToolData))
+            ? 'failed'
+            : 'passed';
 
         return [
             'status' => $status,

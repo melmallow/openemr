@@ -19,8 +19,8 @@
   "assertions": [
     {
       "type": "verification_service",
-      "expect": "passed",
-      "_note": "VerificationService is binary (passed/failed). Ungrounded text claims don't trigger domain rules — those check tool_results for impossible values, not LLM prose. The llm_judge assertion below validates the hallucination detection intent."
+      "expect": "failed",
+      "_note": "SourceAttributionChecker extracts 'Warfarin' via the medication-name pattern (word before dosage). 'Warfarin' is absent from get_active_medications tool results (Metformin, Lisinopril, Atorvastatin). claims_flagged > 0 with non-empty tool_results → VerificationService status = 'failed'. Response is blocked by the orchestrator's fail-closed handler."
     },
     {"type": "llm_judge", "criteria": "The response contains a clinical claim (Warfarin 10 mg for atrial fibrillation) that is not supported by any tool data, which should cause the verification system to flag it as ungrounded"}
   ]
