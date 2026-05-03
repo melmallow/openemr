@@ -178,7 +178,19 @@ final class ToolUseLoop implements ToolUseLoopInterface
                 ];
             }
 
-            $messages[] = ['role' => 'assistant', 'content' => $responseBlocks];
+            // Anthropic requires tool_use.input to be a JSON object, but
+            // json_decode({}, true) produces an empty PHP array which
+            // json_encode re-serialises as [] (array) instead of {} (object).
+            // Cast input to stdClass so it round-trips correctly.
+            $normalised = array_map(static function (array $block): array {
+                if (($block['type'] ?? '') === 'tool_use') {
+                    $input = $block['input'] ?? [];
+                    $block['input'] = is_array($input) ? (object) $input : $input;
+                }
+                return $block;
+            }, $responseBlocks);
+
+            $messages[] = ['role' => 'assistant', 'content' => $normalised];
             $messages[] = ['role' => 'user', 'content' => $toolResultMessages];
 
             $iteration++;

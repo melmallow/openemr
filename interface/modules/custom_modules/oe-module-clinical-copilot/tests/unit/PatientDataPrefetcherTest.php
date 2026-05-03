@@ -37,11 +37,12 @@ final class PatientDataPrefetcherTest extends TestCase
         $this->toolExecutor->method('executeOne')
             ->willReturnCallback(fn (string $uuid, string $toolName): array => $toolResults[$toolName]);
 
-        $this->cacheService->expects($this->exactly(10))->method('set');
+        $toolCount = count(PatientDataPrefetcher::ALL_TOOLS);
+        $this->cacheService->expects($this->exactly($toolCount))->method('set');
 
         $result = $this->prefetcher->fetchAll($patientUuid);
 
-        $this->assertCount(10, $result);
+        $this->assertCount($toolCount, $result);
         foreach (PatientDataPrefetcher::ALL_TOOLS as $tool) {
             $this->assertArrayHasKey($tool, $result);
             $this->assertSame($toolResults[$tool], $result[$tool]);
@@ -60,7 +61,7 @@ final class PatientDataPrefetcherTest extends TestCase
 
         $result = $this->prefetcher->fetchAll($patientUuid);
 
-        $this->assertCount(10, $result);
+        $this->assertCount(count(PatientDataPrefetcher::ALL_TOOLS), $result);
         foreach (PatientDataPrefetcher::ALL_TOOLS as $tool) {
             $this->assertSame($cachedData, $result[$tool]);
         }
@@ -81,7 +82,7 @@ final class PatientDataPrefetcherTest extends TestCase
         );
 
         $actualKeys = [];
-        $this->cacheService->expects($this->exactly(10))
+        $this->cacheService->expects($this->exactly(count(PatientDataPrefetcher::ALL_TOOLS)))
             ->method('set')
             ->willReturnCallback(function (string $key, mixed $value) use (&$actualKeys): void {
                 $actualKeys[] = $key;
@@ -106,7 +107,7 @@ final class PatientDataPrefetcherTest extends TestCase
 
         $result = $this->prefetcher->fetchAll($patientUuid);
 
-        $this->assertCount(10, $result);
+        $this->assertCount(count(PatientDataPrefetcher::ALL_TOOLS), $result);
         foreach (PatientDataPrefetcher::ALL_TOOLS as $tool) {
             $this->assertSame($forbiddenResult, $result[$tool]);
         }

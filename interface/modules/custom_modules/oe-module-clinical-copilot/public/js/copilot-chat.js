@@ -59,7 +59,7 @@
         loadingNode: null
     };
     var conversationStorageKey = 'clinicalCopilotConversation:' + state.pid;
-    var BRIEFING_CACHE_VERSION = 3;
+    var BRIEFING_CACHE_VERSION = 4;
     var briefingCacheKey = 'clinicalCopilotBriefing:v' + BRIEFING_CACHE_VERSION + ':' + state.pid;
 
     renderShell();

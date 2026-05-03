@@ -269,11 +269,24 @@ Dual-path storage:
 - Nested spans via `parentRunId`
 
 ### 9.2 Run Hierarchy
+
+**LLM (agentic) path:**
+```
+copilot_request (Chain)
+  +-- tool_use_loop (Chain)
+  |   +-- llm_call_1 (Llm)
+  |   +-- tool_exec:get_active_medications (Tool)
+  |   +-- tool_exec:get_recent_labs (Tool)
+  |   +-- llm_call_2 (Llm)
+  |   +-- tool_exec:check_drug_interactions (Tool)
+  |   +-- llm_call_3 (Llm)
+  +-- verification (Chain)
+```
+
+**Deterministic / briefing path:**
 ```
 copilot_request (Chain)
   +-- patient_data_prefetch (Tool)
-  +-- llm_inference (LLM)
-  +-- llm_inference_followup (LLM) [if tool use]
   +-- briefing_enrichment (Chain) [if briefing]
   +-- verification (Chain)
   +-- response_assembly (Chain)
