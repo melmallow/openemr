@@ -1,0 +1,102 @@
+CDC Recommended Adult Immunization Schedule - 2024 Summary
+
+## Annual Vaccines
+
+### Influenza
+- All adults aged >=6 months: one dose annually during flu season (typically September-March)
+- Inactivated influenza vaccine (IIV4) or recombinant influenza vaccine (RIV4)
+- Adults aged >=65: high-dose (Fluzone HD), adjuvanted (Fluad), or recombinant (Flublok) preferred
+- Live attenuated influenza vaccine (LAIV4): option for non-pregnant adults aged 2-49
+- Egg allergy: IIV4 or RIV4 can be administered regardless of egg allergy severity
+- Administer before onset of flu season; offer through end of season if not yet vaccinated
+
+## Age-Based Vaccines
+
+### Shingles (Herpes Zoster)
+- Adults aged >=50: 2-dose series of recombinant zoster vaccine (Shingrix), 2-8 weeks apart
+- Immunocompromised adults aged >=19: 2-dose series of Shingrix
+- Recommended even if patient previously received Zostavax (live zoster vaccine)
+- Recommended even if patient had prior shingles episode
+- Minimum interval between doses: 4 weeks; no maximum interval
+
+### Pneumococcal
+- Adults aged >=65: PCV20 (single dose) OR PCV15 followed by PPSV23 (8 weeks to 1 year later)
+- Adults aged 19-64 with risk factors: same PCV20 or PCV15+PPSV23 regimen
+- Risk conditions: chronic heart/lung/liver disease, diabetes, alcoholism, smoking, CSF leaks, cochlear implants
+- Immunocompromising conditions: HIV, CKD, nephrotic syndrome, asplenia, immunosuppressive therapy, malignancy
+- Previously vaccinated with PPSV23 only: administer PCV20 at least 1 year after PPSV23
+
+## Routine Adult Vaccines
+
+### Tetanus, Diphtheria, Pertussis (Tdap/Td)
+- All adults: Tdap once if not previously received, then Td or Tdap booster every 10 years
+- Pregnant persons: Tdap during each pregnancy, preferably at 27-36 weeks gestation
+- Wound management: Td or Tdap if >=5 years since last tetanus-containing vaccine for dirty/contaminated wounds
+- Tdap can be administered regardless of interval since last Td dose
+
+### Measles, Mumps, Rubella (MMR)
+- Adults born in 1957 or later without evidence of immunity: 1 dose MMR
+- Healthcare personnel born in 1957 or later: 2 doses MMR (separated by >=28 days)
+- Students in postsecondary education: 2 doses MMR
+- International travelers: ensure 2 doses if born in 1957 or later
+- Evidence of immunity: documented vaccination, laboratory confirmation, birth before 1957, or documented disease
+- Contraindicated in pregnancy; advise avoiding pregnancy for 4 weeks after vaccination
+
+### Varicella
+- Adults without evidence of immunity: 2-dose series, 4-8 weeks apart
+- Evidence of immunity: documented vaccination (2 doses), laboratory confirmation, birth in US before 1980, or documented disease
+- Healthcare personnel: 2 doses regardless of birth year if no evidence of immunity
+- Contraindicated in pregnancy; avoid pregnancy for 4 weeks after vaccination
+- Contraindicated in severely immunocompromised individuals
+
+## High-Risk Group Vaccines
+
+### Hepatitis A
+- Adults at increased risk or who request vaccination: 2-dose series (Havrix at 0 and 6-12 months) or 3-dose series (Twinrix at 0, 1, and 6 months)
+- Risk groups: chronic liver disease, clotting factor disorders, MSM, injection/non-injection drug use
+- Travel to endemic areas, occupational risk (lab workers), homelessness
+- Post-exposure prophylaxis: vaccine preferred for healthy persons aged 12 months-40 years
+
+### Hepatitis B
+- All adults aged 19-59: complete vaccine series (Grade: universal recommendation)
+- Adults aged >=60 with risk factors: recommended; without risk factors: may receive
+- Options: 2-dose (Heplisav-B at 0 and 1 month) or 3-dose (Engerix-B at 0, 1, and 6 months)
+- PreHevbrio: 3-dose series at 0, 1, and 6 months (aged >=18)
+- Risk factors: chronic liver disease, HIV, sexual exposure risk, injection drug use, occupational exposure
+- Check anti-HBs 1-2 months after series completion for healthcare workers and immunocompromised
+
+### Meningococcal
+- MenACWY: adults with asplenia, complement component deficiency, HIV, or first-year college students living in dormitories
+- MenACWY: 2-dose primary series for asplenia/complement deficiency; booster every 5 years
+- MenB: shared clinical decision-making for adolescents and young adults aged 16-23 (preferred age 16-18)
+- MenB: adults with asplenia or complement component deficiency; 2-dose or 3-dose series depending on product
+- Travel to meningococcal-endemic areas: MenACWY required; MenB based on risk assessment
+
+### HPV (Human Papillomavirus)
+- Routine vaccination: ages 9-26 (2-dose series if started before age 15; 3-dose series if started at age 15+)
+- Shared clinical decision-making: ages 27-45 (most adults in this range already exposed; limited benefit)
+- Not recommended after age 45
+- Vaccination recommended regardless of prior HPV infection or abnormal Pap results
+
+## COVID-19
+- All adults aged >=6 months: updated (2024-2025 formula) COVID-19 vaccine
+- Additional doses for immunocompromised persons based on clinical assessment
+- mRNA vaccines (Pfizer, Moderna) or protein subunit (Novavax) available
+- Administer regardless of prior infection history
+- May be coadministered with other vaccines including influenza
+
+## Catch-Up Schedules
+- Adults who missed childhood vaccines should receive age-appropriate catch-up doses
+- MMR: 1-2 doses based on indication; minimum interval 28 days between doses
+- Varicella: 2 doses, minimum 4 weeks apart
+- Hepatitis B: complete 2- or 3-dose series (no need to restart if series interrupted)
+- Polio (IPV): adults at increased risk (travel, occupational) who are unvaccinated: 3-dose series
+- Haemophilus influenzae type b (Hib): 1 dose for asplenia or hematopoietic stem cell transplant recipients
+
+## General Principles
+- Multiple vaccines can be administered at the same visit at different injection sites
+- Live vaccines (MMR, varicella, LAIV) not given on the same day should be separated by >=28 days
+- Inactivated vaccines can be given at any interval relative to other vaccines
+- Pregnancy: avoid live vaccines (MMR, varicella, LAIV, live zoster); inactivated vaccines generally safe
+- Immunocompromised patients: avoid live vaccines; consult ACIP guidelines for specific conditions
+- Document all vaccinations in the patient's record and state immunization registry
