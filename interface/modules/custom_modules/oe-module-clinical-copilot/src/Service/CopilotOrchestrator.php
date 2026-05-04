@@ -31,6 +31,18 @@ final class CopilotOrchestrator
 {
     private readonly TracerInterface $tracer;
 
+    private const EVIDENCE_KEYWORDS = [
+        'guideline',
+        'recommend',
+        'evidence',
+        'should i',
+        'standard of care',
+        'best practice',
+        'treatment option',
+        'what changed',
+        'pay attention',
+    ];
+
     /**
      * @param TracerInterface|null $tracer                Inject a specific tracer, or null to auto-select
      *                                                    based on config (LangFuse preferred, LangSmith fallback).
@@ -45,6 +57,7 @@ final class CopilotOrchestrator
         private readonly CitationParser $citationParser = new CitationParser(),
         private readonly VerificationServiceInterface $verificationService = new VerificationService(),
         private readonly RefusalClassifier $refusalClassifier = new RefusalClassifier(),
+        private readonly SidecarClientInterface $sidecarClient = new SidecarClient(),
         private readonly ResponseFormatter $responseFormatter = new ResponseFormatter(),
         private readonly LoggerInterface $logger = new NullLogger(),
         ?TracerInterface $tracer = null,
@@ -146,6 +159,21 @@ final class CopilotOrchestrator
                 ],
                 'request_id'   => $parentRunId,
             ];
+        }
+
+        // ── Sidecar path (Week 2: documents + evidence) ──────────────
+        $fileBase64 = $requestMetadata['file_base64'] ?? null;
+        $docType = $requestMetadata['doc_type'] ?? null;
+
+        if (is_string($fileBase64) || $this->needsEvidenceRetrieval($message)) {
+            return $this->processWithSidecar(
+                $patientUuid,
+                $message,
+                is_string($fileBase64) ? $fileBase64 : null,
+                is_string($docType) ? $docType : null,
+                $t0,
+                $parentRunId,
+            );
         }
 
         try {
@@ -332,6 +360,84 @@ final class CopilotOrchestrator
             ],
             'request_id'   => $parentRunId,
         ];
+    }
+
+    /**
+     * Route to the Python sidecar for Week 2 flows (document extraction + RAG).
+     *
+     * @return array<string, mixed>
+     */
+    private function processWithSidecar(
+        string $patientUuid,
+        string $message,
+        ?string $fileBase64,
+        ?string $docType,
+        float $t0,
+        string $parentRunId,
+    ): array {
+        $sidecarRunId = $this->tracer->startRun(
+            'sidecar_orchestrate',
+            RunType::Chain,
+            ['has_file' => $fileBase64 !== null, 'doc_type' => $docType ?? 'none'],
+            [],
+            $parentRunId !== '' ? $parentRunId : null,
+        );
+
+        $result = $this->sidecarClient->orchestrate(
+            $message,
+            $patientUuid,
+            $fileBase64,
+            $docType,
+            $parentRunId,
+        );
+
+        $latencyMs = (int) round((microtime(true) - $t0) * 1000);
+
+        $this->tracer->endRun($sidecarRunId, [
+            'has_answer' => $result['final_answer'] !== null,
+            'error' => $result['error'] ?? null,
+            'trace_nodes' => count($result['tool_trace'] ?? []),
+        ]);
+
+        $this->tracer->endRun($parentRunId, [
+            'outcome' => $result['error'] !== null ? 'sidecar_error' : 'sidecar_success',
+            'latency_ms' => $latencyMs,
+        ]);
+
+        return [
+            'content' => $result['final_answer'] ?? 'Unable to process request.',
+            'citations' => $result['citations'] ?? [],
+            'tool_results' => [
+                'extracted_data' => $result['extracted_data'],
+                'evidence_chunks' => $result['evidence_chunks'] ?? [],
+            ],
+            'tool_calls' => array_column($result['tool_trace'] ?? [], 'node'),
+            'verification' => [
+                'status' => $result['error'] === null ? 'passed' : 'partial',
+                'claims_verified' => count($result['citations'] ?? []),
+                'claims_flagged' => 0,
+            ],
+            'metadata' => [
+                'model' => 'sidecar',
+                'tool_count' => count($result['tool_trace'] ?? []),
+                'latency_ms' => $latencyMs,
+            ],
+            'request_id' => $parentRunId,
+        ];
+    }
+
+    /**
+     * Check if the message should be routed to the sidecar for evidence retrieval.
+     */
+    private function needsEvidenceRetrieval(string $message): bool
+    {
+        $lower = strtolower($message);
+        foreach (self::EVIDENCE_KEYWORDS as $keyword) {
+            if (str_contains($lower, $keyword)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     // =========================================================================

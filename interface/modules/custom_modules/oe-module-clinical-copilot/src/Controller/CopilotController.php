@@ -51,6 +51,8 @@ final class CopilotController
 
         $payload = (array) json_decode((string) file_get_contents('php://input'), true);
         $message = (string) ($payload['message'] ?? 'Prepare a pre-visit briefing.');
+        $fileBase64 = isset($payload['file']) && is_string($payload['file']) ? $payload['file'] : null;
+        $docType = isset($payload['doc_type']) && is_string($payload['doc_type']) ? $payload['doc_type'] : null;
         $patientUuid = $this->patientContextResolver->resolveActivePatientUuidString($request);
         $conversationUuid = isset($payload['conversationId']) && $payload['conversationId'] !== ''
             ? (string) $payload['conversationId']
@@ -80,6 +82,8 @@ final class CopilotController
             'patient_context' => $patientUuid !== '' ? 'present' : 'absent',
             'source' => 'openemr_clinical_copilot',
             'environment' => $_SERVER['APP_ENV'] ?? $_ENV['APP_ENV'] ?? getenv('APP_ENV') ?: 'development',
+            'file_base64' => $fileBase64,
+            'doc_type' => $docType,
         ];
 
         // Load prior turns so the LLM can answer follow-up questions in context
