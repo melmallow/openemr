@@ -1,0 +1,59 @@
+"""Intake extractor node: extracts structured data from uploaded documents."""
+
+import time
+from datetime import datetime, timezone
+
+from app.config import settings
+from app.extraction.pdf_extractor import PdfExtractor
+from app.state import CopilotState
+
+
+def intake_extractor(state: CopilotState) -> CopilotState:
+    """Extract structured data from the uploaded document."""
+    t0 = time.time()
+
+    doc_file = state.get("doc_file")
+    doc_type = state.get("doc_type", "lab_pdf")
+    document_id = state.get("document_id", "unknown")
+
+    if doc_file is None:
+        return state
+
+    extractor = PdfExtractor(anthropic_api_key=settings.anthropic_api_key)
+
+    extracted_data: dict | None = None
+    citations: list[dict] = list(state.get("citations", []))
+
+    if doc_type == "lab_pdf":
+        report = extractor.extract_lab(doc_file, document_id=document_id)
+        if report is not None:
+            extracted_data = report.model_dump(mode="json")
+            for result in extracted_data.get("results", []):
+                if "source_citation" in result:
+                    citations.append(result["source_citation"])
+    elif doc_type == "intake_form":
+        form = extractor.extract_intake(doc_file, document_id=document_id)
+        if form is not None:
+            extracted_data = form.model_dump(mode="json")
+            if "source_citation" in extracted_data:
+                citations.append(extracted_data["source_citation"])
+
+    latency_ms = int((time.time() - t0) * 1000)
+
+    trace_entry = {
+        "node": "intake_extractor",
+        "decision": None,
+        "reason": f"Extracted {doc_type}" if extracted_data else f"Failed to extract {doc_type}",
+        "timestamp": datetime.now(timezone.utc).isoformat(),
+        "latency_ms": latency_ms,
+    }
+
+    tool_trace = list(state.get("tool_trace", []))
+    tool_trace.append(trace_entry)
+
+    return {
+        **state,
+        "extracted_data": extracted_data,
+        "citations": citations,
+        "tool_trace": tool_trace,
+    }
