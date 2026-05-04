@@ -93,7 +93,7 @@ def index_corpus(corpus_dir: str | None = None, persist_dir: str | None = None) 
         return 0
 
     # Embed with Cohere
-    co = cohere.Client(api_key=settings.cohere_api_key)
+    co = cohere.ClientV2(api_key=settings.cohere_api_key)
     logger.info("Embedding %d chunks with Cohere...", len(all_chunks))
 
     # Cohere has a batch limit of 96 texts
@@ -101,8 +101,8 @@ def index_corpus(corpus_dir: str | None = None, persist_dir: str | None = None) 
     batch_size = 96
     for i in range(0, len(all_chunks), batch_size):
         batch = all_chunks[i : i + batch_size]
-        response = co.embed(texts=batch, model="embed-english-v3.0", input_type="search_document")
-        embeddings.extend(response.embeddings)
+        response = co.embed(texts=batch, model="embed-english-v3.0", input_type="search_document", embedding_types=["float"])
+        embeddings.extend(response.embeddings.float_)
 
     # Store in ChromaDB
     client = chromadb.PersistentClient(path=chroma_path)
