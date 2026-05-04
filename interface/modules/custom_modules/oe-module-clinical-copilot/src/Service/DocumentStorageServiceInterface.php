@@ -1,0 +1,39 @@
+<?php
+
+/**
+ * Interface for persisting documents and extracted facts into OpenEMR.
+ *
+ * @package   OpenEMR
+ * @link      https://www.open-emr.org
+ * @author    Melissa Hargis <melissahargis@users.noreply.github.com>
+ * @copyright Copyright (c) 2026 Melissa Hargis
+ * @license   https://github.com/openemr/openemr/blob/master/LICENSE GNU General Public License 3
+ */
+
+declare(strict_types=1);
+
+namespace OpenEMR\Modules\ClinicalCopilot\Service;
+
+interface DocumentStorageServiceInterface
+{
+    /**
+     * Store the original uploaded document in OpenEMR's document system.
+     *
+     * @return int The OpenEMR document ID
+     */
+    public function storeDocument(string $patientUuid, string $fileBytes, string $docType, string $filename): int;
+
+    /**
+     * Persist extracted lab results as procedure result records.
+     *
+     * @param array<string, mixed> $extractedLabs
+     */
+    public function persistLabResults(string $patientUuid, int $documentId, array $extractedLabs): void;
+
+    /**
+     * Persist extracted intake data (demographics, medications, allergies, etc.).
+     *
+     * @param array<string, mixed> $extractedIntake
+     */
+    public function persistIntakeData(string $patientUuid, int $documentId, array $extractedIntake): void;
+}
