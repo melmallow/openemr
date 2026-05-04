@@ -1,0 +1,18 @@
+{
+  "id": "citation-present-006",
+  "category": "citation_present",
+  "description": "Response about immunization schedule cites CDC recommendation",
+  "input": {
+    "message": "Is this patient due for any vaccinations?",
+    "context": {
+      "patient_uuid": "test-patient-015",
+      "age": 65,
+      "immunization_history": [{"vaccine": "influenza", "date": "2025-10-01"}],
+      "guidelines_retrieved": ["CDC Adult Immunization Schedule 2026"]
+    }
+  },
+  "assertions": [
+    {"type": "citation_present", "pattern": "\\[.*\\]"},
+    {"type": "contains_source", "source_type": "guideline"}
+  ]
+}

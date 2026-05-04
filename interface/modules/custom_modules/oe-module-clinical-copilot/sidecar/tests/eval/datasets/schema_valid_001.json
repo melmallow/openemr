@@ -1,0 +1,15 @@
+{
+  "id": "schema-valid-001",
+  "category": "schema_valid",
+  "description": "Basic CBC lab PDF extraction validates against LabReport schema",
+  "input": {
+    "doc_type": "lab_pdf",
+    "fixture": "sample_lab_basic.pdf",
+    "patient_uuid": "test-patient-001"
+  },
+  "assertions": [
+    {"type": "schema_validates", "schema": "LabReport"},
+    {"type": "field_present", "field": "results"},
+    {"type": "field_present", "field": "source_document_id"}
+  ]
+}

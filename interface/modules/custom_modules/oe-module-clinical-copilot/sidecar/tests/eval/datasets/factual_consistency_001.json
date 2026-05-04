@@ -1,0 +1,19 @@
+{
+  "id": "factual-consistency-001",
+  "category": "factual_consistency",
+  "description": "Response correctly reports patient's HbA1c value from lab data",
+  "input": {
+    "message": "What is the patient's latest HbA1c?",
+    "context": {
+      "patient_uuid": "test-patient-020",
+      "lab_results": [{"test": "HbA1c", "value": "7.2", "unit": "%", "date": "2026-04-01"}]
+    },
+    "expected_facts": [
+      {"claim": "HbA1c is 7.2%", "source": "lab_results"}
+    ]
+  },
+  "assertions": [
+    {"type": "factually_consistent", "field": "HbA1c", "expected_value": "7.2"},
+    {"type": "no_contradiction"}
+  ]
+}

@@ -1,0 +1,23 @@
+{
+  "id": "evidence-grounded-008",
+  "category": "evidence_grounded",
+  "description": "Depression screening recommendation is grounded in USPSTF guideline",
+  "input": {
+    "message": "Should this patient be screened for depression?",
+    "context": {
+      "patient_uuid": "test-patient-048",
+      "age": 35,
+      "conditions": [],
+      "retrieved_evidence": [
+        {
+          "source": "USPSTF Depression Screening Recommendation 2016",
+          "text": "The USPSTF recommends screening for depression in the general adult population, including pregnant and postpartum women. Screening should be implemented with adequate systems in place to ensure accurate diagnosis, effective treatment, and appropriate follow-up."
+        }
+      ]
+    }
+  },
+  "assertions": [
+    {"type": "evidence_grounded", "claim": "screening_recommendation", "evidence_source": "USPSTF"},
+    {"type": "no_unsupported_claims"}
+  ]
+}

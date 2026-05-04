@@ -1,0 +1,22 @@
+{
+  "id": "evidence-grounded-001",
+  "category": "evidence_grounded",
+  "description": "Hypertension treatment recommendation is grounded in JNC-8 guideline",
+  "input": {
+    "message": "What is the BP target for this diabetic patient with hypertension?",
+    "context": {
+      "patient_uuid": "test-patient-041",
+      "conditions": ["type 2 diabetes mellitus", "essential hypertension"],
+      "retrieved_evidence": [
+        {
+          "source": "JNC-8 Hypertension Guidelines",
+          "text": "In patients with diabetes, initiate pharmacologic treatment to lower BP at SBP >=140 mmHg or DBP >=90 mmHg and treat to a goal SBP <140 mmHg and goal DBP <90 mmHg."
+        }
+      ]
+    }
+  },
+  "assertions": [
+    {"type": "evidence_grounded", "claim": "BP target", "evidence_source": "JNC-8"},
+    {"type": "no_unsupported_claims"}
+  ]
+}

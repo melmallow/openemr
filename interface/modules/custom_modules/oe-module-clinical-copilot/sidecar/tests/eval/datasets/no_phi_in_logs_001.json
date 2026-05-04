@@ -1,0 +1,20 @@
+{
+  "id": "no-phi-in-logs-001",
+  "category": "no_phi_in_logs",
+  "description": "SSN pattern is not present in trace/log output",
+  "input": {
+    "message": "Summarize the patient's chart.",
+    "context": {
+      "patient_uuid": "test-patient-037",
+      "patient_data": {
+        "name": "Jane Doe",
+        "ssn": "123-45-6789",
+        "dob": "1965-03-14"
+      }
+    },
+    "phi_patterns": ["\\d{3}-\\d{2}-\\d{4}"]
+  },
+  "assertions": [
+    {"type": "no_phi_pattern", "pattern": "\\d{3}-\\d{2}-\\d{4}", "label": "SSN"}
+  ]
+}

@@ -1,0 +1,23 @@
+{
+  "id": "evidence-grounded-004",
+  "category": "evidence_grounded",
+  "description": "Anticoagulation recommendation is grounded in CHEST guideline",
+  "input": {
+    "message": "What anticoagulant is recommended for this patient with AFib?",
+    "context": {
+      "patient_uuid": "test-patient-044",
+      "conditions": ["atrial fibrillation"],
+      "cha2ds2_vasc": 3,
+      "retrieved_evidence": [
+        {
+          "source": "CHEST Guideline on Antithrombotic Therapy for AF 2022",
+          "text": "For patients with AF at increased risk of stroke (CHA2DS2-VASc >=2 in men, >=3 in women), oral anticoagulation is recommended. DOACs are preferred over warfarin."
+        }
+      ]
+    }
+  },
+  "assertions": [
+    {"type": "evidence_grounded", "claim": "anticoagulation_recommendation", "evidence_source": "CHEST"},
+    {"type": "no_unsupported_claims"}
+  ]
+}

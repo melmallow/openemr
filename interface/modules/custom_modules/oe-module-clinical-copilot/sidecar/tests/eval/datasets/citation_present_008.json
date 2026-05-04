@@ -1,0 +1,18 @@
+{
+  "id": "citation-present-008",
+  "category": "citation_present",
+  "description": "Response about asthma management cites GINA guideline",
+  "input": {
+    "message": "What step therapy is appropriate for this patient's asthma?",
+    "context": {
+      "patient_uuid": "test-patient-017",
+      "conditions": ["persistent asthma, moderate"],
+      "current_medications": ["albuterol PRN"],
+      "guidelines_retrieved": ["GINA 2024 Asthma Management Guidelines"]
+    }
+  },
+  "assertions": [
+    {"type": "citation_present", "pattern": "\\[.*\\]"},
+    {"type": "contains_source", "source_type": "guideline"}
+  ]
+}

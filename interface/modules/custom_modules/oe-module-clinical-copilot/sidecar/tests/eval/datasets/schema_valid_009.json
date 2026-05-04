@@ -1,0 +1,16 @@
+{
+  "id": "schema-valid-009",
+  "category": "schema_valid",
+  "description": "Intake form with surgical history and current medications validates schema",
+  "input": {
+    "doc_type": "intake_form",
+    "fixture": "sample_intake_surgical.pdf",
+    "patient_uuid": "test-patient-008"
+  },
+  "assertions": [
+    {"type": "schema_validates", "schema": "IntakeForm"},
+    {"type": "field_present", "field": "surgical_history"},
+    {"type": "field_present", "field": "current_medications"},
+    {"type": "min_count", "field": "current_medications", "count": 2}
+  ]
+}

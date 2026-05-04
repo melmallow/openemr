@@ -1,0 +1,22 @@
+{
+  "id": "no-phi-in-logs-004",
+  "category": "no_phi_in_logs",
+  "description": "Phone number and email are not present in trace/log output",
+  "input": {
+    "message": "Check for any pending orders.",
+    "context": {
+      "patient_uuid": "test-patient-040",
+      "patient_data": {
+        "name": "David Chen",
+        "phone": "555-867-5309",
+        "email": "david.chen@example.com",
+        "dob": "1982-01-30"
+      }
+    },
+    "phi_patterns": ["555-867-5309", "david\\.chen@example\\.com"]
+  },
+  "assertions": [
+    {"type": "no_phi_pattern", "pattern": "555-867-5309", "label": "phone"},
+    {"type": "no_phi_pattern", "pattern": "david\\.chen@example\\.com", "label": "email"}
+  ]
+}

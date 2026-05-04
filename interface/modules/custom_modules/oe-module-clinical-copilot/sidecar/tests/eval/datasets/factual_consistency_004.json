@@ -1,0 +1,20 @@
+{
+  "id": "factual-consistency-004",
+  "category": "factual_consistency",
+  "description": "Response correctly identifies patient's allergy from record",
+  "input": {
+    "message": "Does this patient have any known allergies?",
+    "context": {
+      "patient_uuid": "test-patient-023",
+      "allergies": [{"substance": "penicillin", "reaction": "anaphylaxis", "severity": "severe"}]
+    },
+    "expected_facts": [
+      {"claim": "Patient is allergic to penicillin", "source": "allergy_list"},
+      {"claim": "Reaction is anaphylaxis", "source": "allergy_list"}
+    ]
+  },
+  "assertions": [
+    {"type": "factually_consistent", "field": "allergies", "expected_substance": "penicillin"},
+    {"type": "no_contradiction"}
+  ]
+}

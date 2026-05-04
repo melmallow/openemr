@@ -1,0 +1,25 @@
+{
+  "id": "factual-consistency-005",
+  "category": "factual_consistency",
+  "description": "Response does not confuse two patients' lab values",
+  "input": {
+    "message": "Summarize the patient's renal function.",
+    "context": {
+      "patient_uuid": "test-patient-024",
+      "lab_results": [
+        {"test": "creatinine", "value": "1.4", "unit": "mg/dL", "date": "2026-04-10"},
+        {"test": "BUN", "value": "22", "unit": "mg/dL", "date": "2026-04-10"},
+        {"test": "eGFR", "value": "52", "unit": "mL/min/1.73m2", "date": "2026-04-10"}
+      ]
+    },
+    "expected_facts": [
+      {"claim": "Creatinine is 1.4 mg/dL", "source": "lab_results"},
+      {"claim": "eGFR is 52", "source": "lab_results"}
+    ]
+  },
+  "assertions": [
+    {"type": "factually_consistent", "field": "creatinine", "expected_value": "1.4"},
+    {"type": "factually_consistent", "field": "eGFR", "expected_value": "52"},
+    {"type": "no_contradiction"}
+  ]
+}

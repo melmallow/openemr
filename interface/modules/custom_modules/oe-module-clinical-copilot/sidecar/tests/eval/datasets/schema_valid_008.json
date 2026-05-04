@@ -1,0 +1,15 @@
+{
+  "id": "schema-valid-008",
+  "category": "schema_valid",
+  "description": "Lab report with reference ranges validates against LabReport schema",
+  "input": {
+    "doc_type": "lab_pdf",
+    "fixture": "sample_lab_with_ranges.pdf",
+    "patient_uuid": "test-patient-007"
+  },
+  "assertions": [
+    {"type": "schema_validates", "schema": "LabReport"},
+    {"type": "field_present", "field": "results[0].reference_range"},
+    {"type": "field_present", "field": "results[0].abnormal_flag"}
+  ]
+}

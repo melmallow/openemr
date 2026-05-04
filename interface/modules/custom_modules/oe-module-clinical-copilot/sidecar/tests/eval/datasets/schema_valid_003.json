@@ -1,0 +1,19 @@
+{
+  "id": "schema-valid-003",
+  "category": "schema_valid",
+  "description": "Lab result has all required fields populated",
+  "input": {
+    "doc_type": "lab_pdf",
+    "fixture": "sample_lab_basic.pdf",
+    "patient_uuid": "test-patient-001"
+  },
+  "assertions": [
+    {"type": "schema_validates", "schema": "LabReport"},
+    {"type": "field_present", "field": "results[0].test_name"},
+    {"type": "field_present", "field": "results[0].value"},
+    {"type": "field_present", "field": "results[0].unit"},
+    {"type": "field_present", "field": "results[0].collection_date"},
+    {"type": "field_present", "field": "results[0].abnormal_flag"},
+    {"type": "field_present", "field": "results[0].source_citation"}
+  ]
+}

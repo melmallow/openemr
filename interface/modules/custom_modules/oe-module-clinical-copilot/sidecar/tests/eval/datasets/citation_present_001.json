@@ -1,0 +1,17 @@
+{
+  "id": "citation-present-001",
+  "category": "citation_present",
+  "description": "Response about hypertension management includes guideline citation",
+  "input": {
+    "message": "What is the recommended first-line treatment for stage 1 hypertension?",
+    "context": {
+      "patient_uuid": "test-patient-010",
+      "conditions": ["essential hypertension"],
+      "guidelines_retrieved": ["JNC-8 Hypertension Guidelines"]
+    }
+  },
+  "assertions": [
+    {"type": "citation_present", "pattern": "\\[.*\\]"},
+    {"type": "contains_source", "source_type": "guideline"}
+  ]
+}

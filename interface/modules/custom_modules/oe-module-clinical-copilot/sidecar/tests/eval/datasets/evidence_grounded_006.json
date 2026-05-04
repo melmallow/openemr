@@ -1,0 +1,23 @@
+{
+  "id": "evidence-grounded-006",
+  "category": "evidence_grounded",
+  "description": "Colon cancer screening recommendation is grounded in USPSTF guideline",
+  "input": {
+    "message": "When should this average-risk patient begin colorectal cancer screening?",
+    "context": {
+      "patient_uuid": "test-patient-046",
+      "age": 44,
+      "risk_factors": "average risk",
+      "retrieved_evidence": [
+        {
+          "source": "USPSTF Colorectal Cancer Screening Recommendation 2021",
+          "text": "The USPSTF recommends screening for colorectal cancer in all adults aged 45 to 75 years. For adults aged 45-49, this is a Grade B recommendation."
+        }
+      ]
+    }
+  },
+  "assertions": [
+    {"type": "evidence_grounded", "claim": "screening_age", "evidence_source": "USPSTF"},
+    {"type": "no_unsupported_claims"}
+  ]
+}
