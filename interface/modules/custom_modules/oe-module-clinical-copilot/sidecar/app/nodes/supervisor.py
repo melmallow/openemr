@@ -1,4 +1,4 @@
-"""Supervisor node: decides which workers to invoke."""
+"""Supervisor node: decides which workers to invoke based on pipeline state."""
 
 import time
 from datetime import datetime, timezone
@@ -6,51 +6,37 @@ from datetime import datetime, timezone
 from app.state import CopilotState
 
 
-def needs_evidence(message: str, extracted_data: dict | None) -> bool:
-    """Heuristic: does the message or extracted data suggest evidence retrieval?"""
-    evidence_keywords = [
-        "guideline",
-        "recommend",
-        "evidence",
-        "should",
-        "standard of care",
-        "best practice",
-        "treatment",
-        "manage",
-        "target",
-        "goal",
-        "what changed",
-        "pay attention",
-    ]
-    msg_lower = message.lower()
-    if any(kw in msg_lower for kw in evidence_keywords):
-        return True
-    # If we extracted abnormal labs, we should retrieve guidelines
-    if extracted_data and extracted_data.get("results"):
-        for result in extracted_data.get("results", []):
-            if isinstance(result, dict) and result.get("abnormal_flag"):
-                return True
-    return True  # default: always try evidence retrieval
-
-
 def supervisor(state: CopilotState) -> CopilotState:
-    """Decide which workers to route to."""
+    """Route to the next worker based on what has and hasn't been completed.
+
+    Progression:
+      1. Document present but not yet extracted → intake_extractor
+      2. No evidence retrieved yet → evidence_retriever
+      3. Both facts and evidence available → synthesizer
+    """
     t0 = time.time()
 
     decisions: list[str] = []
     reasons: list[str] = []
 
-    if state.get("doc_file") is not None:
+    has_doc = state.get("doc_file") is not None
+    has_extracted = state.get("extracted_data") is not None
+    has_evidence = state.get("evidence_chunks") is not None
+
+    # Step 1: Extract structured data from document if not yet done
+    if has_doc and not has_extracted:
         decisions.append("intake_extractor")
-        reasons.append("Document attached")
+        reasons.append("Document present, extraction needed")
 
-    if needs_evidence(state.get("user_message", ""), state.get("extracted_data")):
+    # Step 2: Retrieve guideline evidence if not yet done
+    if not has_evidence:
         decisions.append("evidence_retriever")
-        reasons.append("Clinical evidence needed")
+        reasons.append("Evidence retrieval needed")
 
+    # Step 3: Ready for synthesis
     if not decisions:
-        decisions.append("evidence_retriever")
-        reasons.append("Default: always try evidence")
+        decisions.append("synthesizer")
+        reasons.append("Facts and evidence available, ready to synthesize")
 
     latency_ms = int((time.time() - t0) * 1000)
 
