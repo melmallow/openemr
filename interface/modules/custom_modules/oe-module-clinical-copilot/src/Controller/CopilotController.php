@@ -285,15 +285,19 @@ final class CopilotController
 
         $results = \OpenEMR\Common\Database\QueryUtils::fetchRecords($sql, [$pid]);
 
+        $storage = new \OpenEMR\Modules\ClinicalCopilot\Service\DocumentStorageService();
+
         $documents = [];
         foreach ($results as $row) {
+            $docId = (int) $row['id'];
             $documents[] = [
-                'id' => (int) $row['id'],
+                'id' => $docId,
                 'name' => $row['name'],
                 'date' => $row['date'],
                 'category' => $row['category'],
                 'mimetype' => $row['mimetype'],
                 'size' => (int) $row['size'],
+                'extracted' => $storage->isDocumentExtracted($docId, $pid),
             ];
         }
 
