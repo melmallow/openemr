@@ -198,13 +198,37 @@
         return div.innerHTML;
     }
 
+    var backButton = document.getElementById('copilot-back');
+
+    function showBackButton() {
+        if (backButton) { backButton.style.display = ''; }
+    }
+
+    function hideBackButton() {
+        if (backButton) { backButton.style.display = 'none'; }
+    }
+
     if (docsButton) {
         docsButton.addEventListener('click', function () {
             if (docsPanelActive) {
                 hideDocumentsPanel();
+                hideBackButton();
             } else {
                 showDocumentsPanel();
+                showBackButton();
             }
+        });
+    }
+
+    if (backButton) {
+        backButton.addEventListener('click', function () {
+            if (docsPanelActive) {
+                hideDocumentsPanel();
+            }
+            hideBackButton();
+            // Reload current conversation to restore chat view
+            restoreConversationId();
+            loadHistoryIfAny();
         });
     }
 
@@ -214,6 +238,7 @@
             '<div class="copilot-header">',
             '<div class="copilot-title">Clinical Co-Pilot</div>',
             '<div class="copilot-controls">',
+            '<button id="copilot-back" type="button" class="copilot-control-btn" style="display:none;">Back to chat</button>',
             '<button id="copilot-new" type="button" class="copilot-control-btn">New conversation</button>',
             '<button id="copilot-history-btn" type="button" class="copilot-control-btn">History</button>',
             '<button id="copilot-docs-btn" type="button" class="copilot-control-btn">Documents</button>',
@@ -1096,6 +1121,7 @@
     if (newButton) {
         newButton.addEventListener('click', function () {
             hideDocumentsPanel();
+            hideBackButton();
             startNewConversation();
         });
     }
@@ -1103,11 +1129,13 @@
         historyButton.addEventListener('click', function () {
             restoreConversationId();
             loadHistoryIfAny();
+            showBackButton();
         });
     }
     if (clearButton) {
         clearButton.addEventListener('click', function () {
             hideDocumentsPanel();
+            hideBackButton();
             clearTranscriptView();
         });
     }
