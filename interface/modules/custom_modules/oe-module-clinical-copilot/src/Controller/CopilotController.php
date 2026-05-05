@@ -438,6 +438,7 @@ final class CopilotController
             'pid' => (string) $pid,
             'apiCsrf' => $apiCsrf,
             'base' => $moduleBase,
+            'webRoot' => $webRoot,
             'v' => $cacheBust,
         ], JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES);
 
@@ -461,6 +462,7 @@ final class CopilotController
             }
             r.dataset.pid = c.pid;
             r.dataset.apiCsrf = c.apiCsrf;
+            r.dataset.webRoot = c.webRoot;
             if (top.ClinicalCopilot && top.ClinicalCopilot.reinit) {
                 top.ClinicalCopilot.reinit(c.pid, c.apiCsrf);
                 return;

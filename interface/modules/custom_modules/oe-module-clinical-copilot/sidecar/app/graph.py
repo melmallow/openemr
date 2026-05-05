@@ -143,6 +143,8 @@ def run_orchestration(
     patient_uuid: str,
     file_b64: str | None = None,
     doc_type: str | None = None,
+    patient_context: str = "",
+    document_references: list[dict] | None = None,
     request_id: str = "",
 ) -> dict[str, Any]:
     """Run the full supervisor flow."""
@@ -159,6 +161,8 @@ def run_orchestration(
         "tool_trace": [],
         "final_answer": None,
         "citations": [],
+        "patient_context": patient_context,
+        "document_references": document_references or [],
         "request_id": request_id,
         "error": None,
     }

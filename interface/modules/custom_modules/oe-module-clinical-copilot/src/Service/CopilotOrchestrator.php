@@ -58,6 +58,7 @@ final class CopilotOrchestrator
         private readonly VerificationServiceInterface $verificationService = new VerificationService(),
         private readonly RefusalClassifier $refusalClassifier = new RefusalClassifier(),
         private readonly SidecarClientInterface $sidecarClient = new SidecarClient(),
+        private readonly DocumentStorageServiceInterface $documentStorage = new DocumentStorageService(),
         private readonly ResponseFormatter $responseFormatter = new ResponseFormatter(),
         private readonly LoggerInterface $logger = new NullLogger(),
         ?TracerInterface $tracer = null,
@@ -383,12 +384,21 @@ final class CopilotOrchestrator
             $parentRunId !== '' ? $parentRunId : null,
         );
 
+        // Pre-fetch structured patient data so the sidecar can ground its answer
+        $toolResults = $this->prefetcher->fetchAll($patientUuid);
+        $patientContext = $this->dataFormatter->format($toolResults);
+
+        // Fetch document references so the synthesizer can cite specific documents
+        $documentReferences = $this->fetchDocumentReferences($patientUuid);
+
         $result = $this->sidecarClient->orchestrate(
             $message,
             $patientUuid,
             $fileBase64,
             $docType,
             $parentRunId,
+            $patientContext,
+            $documentReferences,
         );
 
         $latencyMs = (int) round((microtime(true) - $t0) * 1000);
@@ -424,6 +434,30 @@ final class CopilotOrchestrator
             ],
             'request_id' => $parentRunId,
         ];
+    }
+
+    /**
+     * Fetch the list of patient documents (Lab Report, Patient Information) for citation linking.
+     *
+     * @return list<array{id: int, name: string, date: string, category: string}>
+     */
+    private function fetchDocumentReferences(string $patientUuid): array
+    {
+        $pid = $this->documentStorage->resolvePidFromUuid($patientUuid);
+        if ($pid === 0) {
+            return [];
+        }
+
+        $sql = "SELECT d.id, d.name, d.date, c.name AS category
+                FROM documents d
+                JOIN categories_to_documents ctd ON ctd.document_id = d.id
+                JOIN categories c ON c.id = ctd.category_id
+                WHERE d.foreign_id = ?
+                  AND d.deleted = 0
+                  AND c.name IN ('Lab Report', 'Patient Information')
+                ORDER BY d.date DESC";
+
+        return \OpenEMR\Common\Database\QueryUtils::fetchRecords($sql, [$pid]);
     }
 
     /**

@@ -456,6 +456,25 @@
     font-size: 0.8em;
 }
 
+.copilot-doc-source-link {
+    color: #1d4ed8;
+    text-decoration: underline;
+    cursor: pointer;
+    font-size: 0.85em;
+    font-weight: 500;
+}
+
+.copilot-doc-source-link:hover {
+    color: #1e40af;
+    text-decoration: underline;
+}
+
+.copilot-source-inline {
+    color: #6b7280;
+    font-size: 0.85em;
+    font-style: italic;
+}
+
 @media (max-width: 768px) {
     #clinical-copilot-root {
         right: 0.5rem;

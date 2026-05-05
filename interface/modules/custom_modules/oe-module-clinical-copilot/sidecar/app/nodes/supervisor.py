@@ -21,7 +21,7 @@ def supervisor(state: CopilotState) -> CopilotState:
 
     has_doc = state.get("doc_file") is not None
     has_extracted = state.get("extracted_data") is not None
-    has_evidence = state.get("evidence_chunks") is not None
+    has_evidence = bool(state.get("evidence_chunks"))
 
     # Step 1: Extract structured data from document if not yet done
     if has_doc and not has_extracted:
@@ -33,10 +33,10 @@ def supervisor(state: CopilotState) -> CopilotState:
         decisions.append("evidence_retriever")
         reasons.append("Evidence retrieval needed")
 
-    # Step 3: Ready for synthesis
+    # Default: always retrieve evidence if no other work needed
     if not decisions:
-        decisions.append("synthesizer")
-        reasons.append("Facts and evidence available, ready to synthesize")
+        decisions.append("evidence_retriever")
+        reasons.append("Default to evidence retrieval")
 
     latency_ms = int((time.time() - t0) * 1000)
 

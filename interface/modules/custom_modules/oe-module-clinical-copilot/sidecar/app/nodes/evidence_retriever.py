@@ -1,5 +1,6 @@
 """Evidence retriever node: queries RAG pipeline for guideline evidence."""
 
+import re
 import time
 from datetime import datetime, timezone
 
@@ -9,7 +10,34 @@ from app.rag.retriever import HybridRetriever
 from app.state import CopilotState
 
 
-def _build_retrieval_query(message: str, extracted_data: dict | None) -> str:
+def _extract_clinical_terms(patient_context: str) -> str:
+    """Pull diagnoses, medications, and abnormal labs from patient context.
+
+    The patient context uses [PATIENT_DATA:section] headers from PHP.
+    We extract the high-signal sections (problems, medications, labs)
+    and skip low-signal ones (demographics, encounters) to keep the
+    retrieval query focused.
+    """
+    relevant_sections = {"problems", "medications", "labs", "allergies", "vitals"}
+    terms: list[str] = []
+
+    # Split on [PATIENT_DATA:...] headers
+    sections = re.split(r"\[PATIENT_DATA:(\w+)\]", patient_context)
+    # sections alternates: [preamble, label, content, label, content, ...]
+    for i in range(1, len(sections) - 1, 2):
+        label = sections[i]
+        content = sections[i + 1].strip()
+        if label in relevant_sections and content and content != "None on file.":
+            terms.append(content)
+
+    return " | ".join(terms)
+
+
+def _build_retrieval_query(
+    message: str,
+    extracted_data: dict | None,
+    patient_context: str = "",
+) -> str:
     """Build a retrieval query combining user message with extracted context."""
     parts = [message]
 
@@ -25,6 +53,12 @@ def _build_retrieval_query(message: str, extracted_data: dict | None) -> str:
     if extracted_data and "chief_concern" in extracted_data:
         parts.append(f"Chief concern: {extracted_data['chief_concern']}")
 
+    # Extract clinically relevant terms from patient context for retrieval
+    if patient_context:
+        clinical_terms = _extract_clinical_terms(patient_context)
+        if clinical_terms:
+            parts.append(clinical_terms)
+
     return " | ".join(parts)
 
 
@@ -37,7 +71,11 @@ def evidence_retriever(state: CopilotState) -> CopilotState:
         chroma_persist_dir=settings.chroma_persist_dir,
     )
 
-    query = _build_retrieval_query(state.get("user_message", ""), state.get("extracted_data"))
+    query = _build_retrieval_query(
+        state.get("user_message", ""),
+        state.get("extracted_data"),
+        state.get("patient_context", ""),
+    )
     chunks = retriever.retrieve(query, top_k=5)
 
     # Build citations for retrieved evidence
