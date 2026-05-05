@@ -176,10 +176,13 @@
             var dateStr = doc.date ? new Date(doc.date).toLocaleDateString() : '';
             var sizeStr = doc.size ? formatFileSize(doc.size) : '';
             var meta = [dateStr, doc.category, sizeStr].filter(Boolean).join(' \u00B7 ');
+            var statusHtml = doc.extracted
+                ? '<span class="copilot-doc-status copilot-doc-extracted" title="Extracted">&#x2713;</span>'
+                : '';
             html += '<div class="copilot-doc-item">' +
                 '<span class="copilot-doc-icon">' + icon + '</span>' +
                 '<div class="copilot-doc-info">' +
-                '<div class="copilot-doc-name">' + escapeHtml(doc.name || 'Untitled') + '</div>' +
+                '<div class="copilot-doc-name">' + escapeHtml(doc.name || 'Untitled') + statusHtml + '</div>' +
                 '<div class="copilot-doc-meta">' + escapeHtml(meta) + '</div>' +
                 '</div></div>';
         });
@@ -196,6 +199,24 @@
         var div = document.createElement('div');
         div.appendChild(document.createTextNode(str));
         return div.innerHTML;
+    }
+
+    function triggerExtraction() {
+        var apiCsrf = getApiCsrfToken();
+        if (!apiCsrf) { return; }
+        try {
+            if (typeof top !== 'undefined' && typeof top.restoreSession === 'function') {
+                top.restoreSession();
+            }
+            fetch(resolveApiBaseUrl() + '/apis/default/api/copilot/extract-documents', {
+                method: 'POST',
+                credentials: 'same-origin',
+                headers: { APICSRFTOKEN: apiCsrf }
+            });
+            // Fire and forget — no .then()
+        } catch (e) {
+            // Silently ignore extraction errors
+        }
     }
 
     var backButton = document.getElementById('copilot-back');
@@ -1237,6 +1258,8 @@
         fetchBriefing();
     }
 
+    triggerExtraction();
+
     // Expose reinit for patient switches. The demographics iframe calls this
     // via the inline bootstrap script when a new patient is loaded.
     window.ClinicalCopilot = {
@@ -1278,6 +1301,7 @@
             } else {
                 fetchBriefing();
             }
+            triggerExtraction();
         }
     };
 })();
