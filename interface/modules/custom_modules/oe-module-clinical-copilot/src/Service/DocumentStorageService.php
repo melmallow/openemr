@@ -142,15 +142,86 @@ final class DocumentStorageService implements DocumentStorageServiceInterface
 
     public function persistIntakeData(string $patientUuid, int $documentId, array $extractedIntake): void
     {
-        $this->logger->info('Persisting intake data', [
+        $pid = $this->resolvePidFromUuid($patientUuid);
+        if ($pid <= 0) {
+            $this->logger->warning('Cannot persist intake data: unable to resolve pid', [
+                'patient_uuid' => $patientUuid,
+            ]);
+            return;
+        }
+
+        $now = date('Y-m-d H:i:s');
+        $marker = '[copilot:extracted:doc_id:' . $documentId . ']';
+
+        // Allergies
+        $allergies = $extractedIntake['allergies'] ?? [];
+        if (is_array($allergies)) {
+            foreach ($allergies as $allergy) {
+                if (!is_array($allergy)) {
+                    continue;
+                }
+                $title = $allergy['name'] ?? $allergy['title'] ?? '';
+                if ($title === '') {
+                    continue;
+                }
+                $this->insertListRow($pid, 'allergy', $title, $now, $marker);
+            }
+        }
+
+        // Medications
+        $medications = $extractedIntake['current_medications'] ?? [];
+        if (is_array($medications)) {
+            foreach ($medications as $med) {
+                if (!is_array($med)) {
+                    continue;
+                }
+                $title = $med['name'] ?? $med['title'] ?? '';
+                if ($title === '') {
+                    continue;
+                }
+                $this->insertListRow($pid, 'medication', $title, $now, $marker);
+            }
+        }
+
+        // Chief concern as medical problem
+        $chiefConcern = $extractedIntake['chief_concern'] ?? '';
+        if (is_string($chiefConcern) && $chiefConcern !== '') {
+            $this->insertListRow($pid, 'medical_problem', $chiefConcern, $now, $marker);
+        }
+
+        // Family history
+        $familyHistory = $extractedIntake['family_history'] ?? [];
+        if (is_array($familyHistory)) {
+            foreach ($familyHistory as $entry) {
+                if (!is_array($entry)) {
+                    continue;
+                }
+                $condition = $entry['condition'] ?? $entry['title'] ?? '';
+                if ($condition === '') {
+                    continue;
+                }
+                $relation = $entry['relation'] ?? '';
+                $comment = ($relation !== '' ? $relation . ' — ' : '') . $marker;
+                $this->insertListRow($pid, 'family_history', $condition, $now, $comment);
+            }
+        }
+
+        $this->logger->info('Persisted intake data', [
             'patient_uuid' => $patientUuid,
             'document_id' => $documentId,
-            'has_demographics' => isset($extractedIntake['demographics']),
-            'medication_count' => count($extractedIntake['current_medications'] ?? []),
-            'allergy_count' => count($extractedIntake['allergies'] ?? []),
+            'allergy_count' => is_array($allergies) ? count($allergies) : 0,
+            'medication_count' => is_array($medications) ? count($medications) : 0,
+            'family_history_count' => is_array($familyHistory) ? count($familyHistory) : 0,
+            'has_chief_concern' => $chiefConcern !== '',
         ]);
+    }
 
-        // TODO: Update patient demographics, create allergy/medication/problem entries
-        // when running in full OpenEMR context
+    private function insertListRow(int $pid, string $type, string $title, string $date, string $comments): void
+    {
+        \OpenEMR\Common\Database\QueryUtils::sqlInsert(
+            "INSERT INTO lists (pid, type, title, begdate, `date`, comments, activity, `user`)
+             VALUES (?, ?, ?, ?, ?, ?, 1, 'copilot')",
+            [$pid, $type, $title, $date, $date, $comments]
+        );
     }
 }
