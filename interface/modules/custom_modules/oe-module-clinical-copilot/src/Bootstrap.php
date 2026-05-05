@@ -70,6 +70,10 @@ final class Bootstrap
             return (new CopilotController())->feedback($request);
         });
 
+        $event->addToRouteMap('GET /api/copilot/documents', static function ($request) {
+            return (new CopilotController())->documents($request);
+        });
+
         return $event;
     }
 
