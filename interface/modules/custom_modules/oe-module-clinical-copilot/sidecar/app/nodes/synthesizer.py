@@ -26,7 +26,7 @@ def synthesizer(state: CopilotState) -> CopilotState:
     """Generate the final grounded answer."""
     t0 = time.time()
 
-    client = Anthropic(api_key=settings.anthropic_api_key)
+    client = Anthropic(api_key=settings.copilot_anthropic_api_key)
 
     # Build context from extracted data and evidence
     context_parts: list[str] = []

@@ -26,9 +26,18 @@ final class SidecarClient implements SidecarClientInterface
 
     public function __construct(
         private readonly ?Client $http = null,
-        private readonly string $baseUrl = self::DEFAULT_BASE_URL,
+        private readonly string $baseUrl = '',
         private readonly LoggerInterface $logger = new NullLogger(),
     ) {
+    }
+
+    private function resolveBaseUrl(): string
+    {
+        if ($this->baseUrl !== '') {
+            return $this->baseUrl;
+        }
+
+        return getenv('COPILOT_SIDECAR_URL') ?: self::DEFAULT_BASE_URL;
     }
 
     public function extract(string $fileBase64, string $docType, string $patientUuid, string $requestId = ''): array
@@ -94,7 +103,7 @@ final class SidecarClient implements SidecarClientInterface
     private function post(string $path, array $payload): ?array
     {
         $client = $this->http ?? new Client([
-            'base_uri' => $this->baseUrl,
+            'base_uri' => $this->resolveBaseUrl(),
             'timeout' => self::TIMEOUT_SECONDS,
         ]);
 

@@ -36,4 +36,9 @@ interface DocumentStorageServiceInterface
      * @param array<string, mixed> $extractedIntake
      */
     public function persistIntakeData(string $patientUuid, int $documentId, array $extractedIntake): void;
+
+    /**
+     * Check if a document has already been extracted (dedup guard).
+     */
+    public function isDocumentExtracted(int $documentId, int $pid): bool;
 }
