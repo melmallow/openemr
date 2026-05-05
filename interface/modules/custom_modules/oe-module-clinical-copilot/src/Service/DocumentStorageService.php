@@ -47,23 +47,97 @@ final class DocumentStorageService implements DocumentStorageServiceInterface
     public function persistLabResults(string $patientUuid, int $documentId, array $extractedLabs): void
     {
         $results = $extractedLabs['results'] ?? [];
-        if (!is_array($results)) {
+        if (!is_array($results) || $results === []) {
             return;
         }
 
+        // Resolve pid from UUID
+        $pid = $this->resolvePidFromUuid($patientUuid);
+        if ($pid <= 0) {
+            $this->logger->warning('Cannot persist lab results: unable to resolve pid', [
+                'patient_uuid' => $patientUuid,
+            ]);
+            return;
+        }
+
+        // Determine earliest collection date from results
+        $earliestDate = null;
+        foreach ($results as $r) {
+            if (!is_array($r)) {
+                continue;
+            }
+            $d = $r['collection_date'] ?? null;
+            if (is_string($d) && ($earliestDate === null || $d < $earliestDate)) {
+                $earliestDate = $d;
+            }
+        }
+        $collectionDate = $earliestDate ?? date('Y-m-d H:i:s');
+        $now = date('Y-m-d H:i:s');
+
+        // 1. Create procedure_order
+        $orderId = \OpenEMR\Common\Database\QueryUtils::sqlInsert(
+            "INSERT INTO procedure_order
+                (patient_id, date_ordered, date_collected, order_status,
+                 history_order, procedure_order_type, activity)
+             VALUES (?, ?, ?, 'complete', '1', 'laboratory_test', 1)",
+            [$pid, $now, $collectionDate]
+        );
+
+        // 2. Create procedure_report
+        $reportId = \OpenEMR\Common\Database\QueryUtils::sqlInsert(
+            "INSERT INTO procedure_report
+                (procedure_order_id, procedure_order_seq, date_collected,
+                 date_report, report_status)
+             VALUES (?, 1, ?, ?, 'final')",
+            [$orderId, $collectionDate, $now]
+        );
+
+        // 3. Create procedure_result per extracted test
         foreach ($results as $result) {
             if (!is_array($result)) {
                 continue;
             }
-            $this->logger->info('Persisting lab result', [
+            $abnormal = !empty($result['abnormal_flag']) ? 'yes' : 'no';
+            $resultDate = $result['collection_date'] ?? $collectionDate;
+
+            \OpenEMR\Common\Database\QueryUtils::sqlInsert(
+                "INSERT INTO procedure_result
+                    (procedure_report_id, result_text, result, units, `range`,
+                     `date`, abnormal, document_id, result_status)
+                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'final')",
+                [
+                    $reportId,
+                    $result['test_name'] ?? '',
+                    $result['value'] ?? '',
+                    $result['unit'] ?? '',
+                    $result['reference_range'] ?? '',
+                    $resultDate,
+                    $abnormal,
+                    $documentId,
+                ]
+            );
+
+            $this->logger->info('Persisted lab result', [
                 'patient_uuid' => $patientUuid,
                 'document_id' => $documentId,
                 'test_name' => $result['test_name'] ?? 'unknown',
+                'procedure_report_id' => $reportId,
             ]);
-
-            // TODO: Create procedure_result or Observation-equivalent record
-            // when running in full OpenEMR context
         }
+    }
+
+    private function resolvePidFromUuid(string $patientUuid): int
+    {
+        $row = \OpenEMR\Common\Database\QueryUtils::fetchRecords(
+            "SELECT pid FROM patient_data WHERE uuid = ?",
+            [\OpenEMR\Common\Uuid\UuidRegistry::uuidToBytes($patientUuid)]
+        );
+
+        if ($row === [] || !isset($row[0]['pid'])) {
+            return 0;
+        }
+
+        return (int) $row[0]['pid'];
     }
 
     public function persistIntakeData(string $patientUuid, int $documentId, array $extractedIntake): void
