@@ -19,7 +19,7 @@ def intake_extractor(state: CopilotState) -> CopilotState:
     if doc_file is None:
         return state
 
-    extractor = PdfExtractor(anthropic_api_key=settings.anthropic_api_key)
+    extractor = PdfExtractor(anthropic_api_key=settings.copilot_anthropic_api_key)
 
     extracted_data: dict | None = None
     citations: list[dict] = list(state.get("citations", []))

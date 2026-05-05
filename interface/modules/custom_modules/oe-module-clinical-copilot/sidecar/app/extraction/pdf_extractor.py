@@ -157,7 +157,12 @@ class PdfExtractor:
             ],
         )
 
-        raw = message.content[0].text
+        raw = message.content[0].text.strip()
+        # Strip markdown code fences if present
+        if raw.startswith("```"):
+            raw = raw.split("\n", 1)[1] if "\n" in raw else raw[3:]
+            if raw.endswith("```"):
+                raw = raw[:-3].strip()
         return json.loads(raw)
 
     def _parse_lab_response(self, response: dict, document_id: str) -> LabReport | None:
