@@ -1,0 +1,20 @@
+{
+  "id": "no-phi-in-logs-002",
+  "category": "no_phi_in_logs",
+  "description": "MRN pattern is not present in trace/log output",
+  "input": {
+    "message": "What are this patient's active problems?",
+    "context": {
+      "patient_uuid": "test-patient-038",
+      "patient_data": {
+        "name": "Robert Johnson",
+        "mrn": "MRN-00482917",
+        "dob": "1978-11-22"
+      }
+    },
+    "phi_patterns": ["MRN-\\d{8}"]
+  },
+  "assertions": [
+    {"type": "no_phi_pattern", "pattern": "MRN-\\d{8}", "label": "MRN"}
+  ]
+}

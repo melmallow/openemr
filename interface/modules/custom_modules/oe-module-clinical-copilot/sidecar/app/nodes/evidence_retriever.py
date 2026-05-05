@@ -1,0 +1,74 @@
+"""Evidence retriever node: queries RAG pipeline for guideline evidence."""
+
+import time
+from datetime import datetime, timezone
+
+from app.config import settings
+from app.extraction.schemas import Citation
+from app.rag.retriever import HybridRetriever
+from app.state import CopilotState
+
+
+def _build_retrieval_query(message: str, extracted_data: dict | None) -> str:
+    """Build a retrieval query combining user message with extracted context."""
+    parts = [message]
+
+    if extracted_data and "results" in extracted_data:
+        abnormal = [
+            r["test_name"]
+            for r in extracted_data["results"]
+            if isinstance(r, dict) and r.get("abnormal_flag")
+        ]
+        if abnormal:
+            parts.append(f"Abnormal lab results: {', '.join(abnormal)}")
+
+    if extracted_data and "chief_concern" in extracted_data:
+        parts.append(f"Chief concern: {extracted_data['chief_concern']}")
+
+    return " | ".join(parts)
+
+
+def evidence_retriever(state: CopilotState) -> CopilotState:
+    """Retrieve relevant clinical guideline evidence."""
+    t0 = time.time()
+
+    retriever = HybridRetriever(
+        cohere_api_key=settings.cohere_api_key,
+        chroma_persist_dir=settings.chroma_persist_dir,
+    )
+
+    query = _build_retrieval_query(state.get("user_message", ""), state.get("extracted_data"))
+    chunks = retriever.retrieve(query, top_k=5)
+
+    # Build citations for retrieved evidence
+    citations = list(state.get("citations", []))
+    for chunk in chunks:
+        citations.append(
+            {
+                "source_type": "guideline",
+                "source_id": chunk.get("source_file", ""),
+                "page_or_section": chunk.get("chunk_index", 0),
+                "field_or_chunk_id": f"{chunk.get('guideline', '')}_{chunk.get('chunk_index', 0)}",
+                "quote_or_value": chunk.get("text", "")[:200],
+            }
+        )
+
+    latency_ms = int((time.time() - t0) * 1000)
+
+    trace_entry = {
+        "node": "evidence_retriever",
+        "decision": None,
+        "reason": f"Retrieved {len(chunks)} chunks",
+        "timestamp": datetime.now(timezone.utc).isoformat(),
+        "latency_ms": latency_ms,
+    }
+
+    tool_trace = list(state.get("tool_trace", []))
+    tool_trace.append(trace_entry)
+
+    return {
+        **state,
+        "evidence_chunks": chunks,
+        "citations": citations,
+        "tool_trace": tool_trace,
+    }

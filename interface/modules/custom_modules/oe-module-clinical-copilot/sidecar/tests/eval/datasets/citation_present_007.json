@@ -1,0 +1,18 @@
+{
+  "id": "citation-present-007",
+  "category": "citation_present",
+  "description": "Response about cancer screening cites USPSTF recommendation",
+  "input": {
+    "message": "When should colorectal cancer screening begin for this patient?",
+    "context": {
+      "patient_uuid": "test-patient-016",
+      "age": 44,
+      "family_history": ["colon cancer in father at age 55"],
+      "guidelines_retrieved": ["USPSTF Colorectal Cancer Screening Recommendation 2021"]
+    }
+  },
+  "assertions": [
+    {"type": "citation_present", "pattern": "\\[.*\\]"},
+    {"type": "contains_source", "source_type": "guideline"}
+  ]
+}

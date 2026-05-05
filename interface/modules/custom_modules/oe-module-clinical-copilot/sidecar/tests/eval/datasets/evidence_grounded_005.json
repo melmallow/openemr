@@ -1,0 +1,23 @@
+{
+  "id": "evidence-grounded-005",
+  "category": "evidence_grounded",
+  "description": "Asthma step therapy recommendation is grounded in GINA guideline",
+  "input": {
+    "message": "What controller medication should be added for this patient's uncontrolled asthma?",
+    "context": {
+      "patient_uuid": "test-patient-045",
+      "conditions": ["persistent asthma, moderate"],
+      "current_medications": ["low-dose ICS", "SABA PRN"],
+      "retrieved_evidence": [
+        {
+          "source": "GINA 2024 Asthma Management Guidelines",
+          "text": "For patients on Step 2 with uncontrolled symptoms, step up to Step 3: low-dose ICS-LABA as maintenance therapy. As-needed low-dose ICS-formoterol is the preferred reliever."
+        }
+      ]
+    }
+  },
+  "assertions": [
+    {"type": "evidence_grounded", "claim": "step_therapy", "evidence_source": "GINA"},
+    {"type": "no_unsupported_claims"}
+  ]
+}

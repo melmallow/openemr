@@ -1,0 +1,28 @@
+"""LangGraph state schema for the copilot sidecar."""
+
+from typing import TypedDict
+
+
+class TraceEntry(TypedDict):
+    node: str
+    decision: list[str] | None
+    reason: str
+    timestamp: str
+    latency_ms: int
+
+
+class CopilotState(TypedDict, total=False):
+    """State passed through the LangGraph supervisor graph."""
+
+    patient_uuid: str
+    user_message: str
+    doc_file: bytes | None
+    doc_type: str | None  # "lab_pdf" | "intake_form"
+    document_id: str  # OpenEMR document ID (passed from PHP)
+    extracted_data: dict | None
+    evidence_chunks: list[dict]
+    tool_trace: list[TraceEntry]
+    final_answer: str | None
+    citations: list[dict]
+    request_id: str
+    error: str | None

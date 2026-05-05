@@ -1,0 +1,23 @@
+{
+  "id": "factual-consistency-007",
+  "category": "factual_consistency",
+  "description": "Response correctly identifies number of active conditions",
+  "input": {
+    "message": "How many active conditions does this patient have?",
+    "context": {
+      "patient_uuid": "test-patient-026",
+      "conditions": [
+        {"name": "type 2 diabetes mellitus", "status": "active"},
+        {"name": "essential hypertension", "status": "active"},
+        {"name": "appendectomy", "status": "resolved"}
+      ]
+    },
+    "expected_facts": [
+      {"claim": "Patient has 2 active conditions", "source": "problem_list"}
+    ]
+  },
+  "assertions": [
+    {"type": "factually_consistent", "field": "active_condition_count", "expected_value": "2"},
+    {"type": "no_contradiction"}
+  ]
+}

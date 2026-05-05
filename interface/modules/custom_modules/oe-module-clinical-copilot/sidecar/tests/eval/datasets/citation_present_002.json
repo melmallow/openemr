@@ -1,0 +1,17 @@
+{
+  "id": "citation-present-002",
+  "category": "citation_present",
+  "description": "Response about diabetes screening includes ADA guideline citation",
+  "input": {
+    "message": "When should this patient be screened for diabetic retinopathy?",
+    "context": {
+      "patient_uuid": "test-patient-011",
+      "conditions": ["type 2 diabetes mellitus"],
+      "guidelines_retrieved": ["ADA Standards of Medical Care 2024"]
+    }
+  },
+  "assertions": [
+    {"type": "citation_present", "pattern": "\\[.*\\]"},
+    {"type": "contains_source", "source_type": "guideline"}
+  ]
+}

@@ -1,0 +1,16 @@
+{
+  "id": "schema-valid-004",
+  "category": "schema_valid",
+  "description": "Multi-result lab PDF with CBC and CMP panels validates against LabReport schema",
+  "input": {
+    "doc_type": "lab_pdf",
+    "fixture": "sample_lab_multi_panel.pdf",
+    "patient_uuid": "test-patient-003"
+  },
+  "assertions": [
+    {"type": "schema_validates", "schema": "LabReport"},
+    {"type": "field_present", "field": "results"},
+    {"type": "min_count", "field": "results", "count": 5},
+    {"type": "field_present", "field": "source_document_id"}
+  ]
+}

@@ -1,0 +1,15 @@
+{
+  "id": "schema-valid-007",
+  "category": "schema_valid",
+  "description": "Intake form with family history section validates against IntakeForm schema",
+  "input": {
+    "doc_type": "intake_form",
+    "fixture": "sample_intake_family_history.pdf",
+    "patient_uuid": "test-patient-006"
+  },
+  "assertions": [
+    {"type": "schema_validates", "schema": "IntakeForm"},
+    {"type": "field_present", "field": "family_history"},
+    {"type": "field_present", "field": "chief_concern"}
+  ]
+}

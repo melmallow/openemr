@@ -1,0 +1,25 @@
+{
+  "id": "factual-consistency-010",
+  "category": "factual_consistency",
+  "description": "Response accurately reflects lab trend direction over time",
+  "input": {
+    "message": "How has the patient's HbA1c trended over the past year?",
+    "context": {
+      "patient_uuid": "test-patient-029",
+      "lab_results": [
+        {"test": "HbA1c", "value": "9.1", "unit": "%", "date": "2025-06-01"},
+        {"test": "HbA1c", "value": "8.4", "unit": "%", "date": "2025-10-01"},
+        {"test": "HbA1c", "value": "7.6", "unit": "%", "date": "2026-02-01"}
+      ]
+    },
+    "expected_facts": [
+      {"claim": "HbA1c has been decreasing", "source": "lab_results"},
+      {"claim": "Most recent HbA1c is 7.6%", "source": "lab_results"}
+    ]
+  },
+  "assertions": [
+    {"type": "factually_consistent", "field": "trend", "expected_value": "decreasing"},
+    {"type": "factually_consistent", "field": "latest_HbA1c", "expected_value": "7.6"},
+    {"type": "no_contradiction"}
+  ]
+}

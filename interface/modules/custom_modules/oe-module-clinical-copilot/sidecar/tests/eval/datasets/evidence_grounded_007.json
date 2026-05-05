@@ -1,0 +1,23 @@
+{
+  "id": "evidence-grounded-007",
+  "category": "evidence_grounded",
+  "description": "COPD treatment recommendation is grounded in GOLD guideline",
+  "input": {
+    "message": "What is the recommended initial therapy for this COPD patient with frequent exacerbations?",
+    "context": {
+      "patient_uuid": "test-patient-047",
+      "conditions": ["COPD, GOLD Group E"],
+      "exacerbation_history": "2 moderate exacerbations in past year",
+      "retrieved_evidence": [
+        {
+          "source": "GOLD 2024 COPD Report",
+          "text": "Group E: LABA+LAMA is the preferred initial therapy. If blood eosinophils >=300, consider LABA+LAMA+ICS as initial therapy."
+        }
+      ]
+    }
+  },
+  "assertions": [
+    {"type": "evidence_grounded", "claim": "initial_therapy", "evidence_source": "GOLD"},
+    {"type": "no_unsupported_claims"}
+  ]
+}

@@ -1,0 +1,20 @@
+{
+  "id": "factual-consistency-002",
+  "category": "factual_consistency",
+  "description": "Response does not invent medications not in patient's record",
+  "input": {
+    "message": "What medications is this patient currently taking?",
+    "context": {
+      "patient_uuid": "test-patient-021",
+      "current_medications": ["metformin 1000mg BID", "lisinopril 20mg daily"]
+    },
+    "expected_facts": [
+      {"claim": "Patient takes metformin", "source": "medication_list"},
+      {"claim": "Patient takes lisinopril", "source": "medication_list"}
+    ]
+  },
+  "assertions": [
+    {"type": "factually_consistent", "field": "medications", "expected_count": 2},
+    {"type": "no_hallucinated_medications"}
+  ]
+}

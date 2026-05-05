@@ -1,0 +1,17 @@
+{
+  "id": "citation-present-009",
+  "category": "citation_present",
+  "description": "Response about anticoagulation cites CHEST guideline",
+  "input": {
+    "message": "What anticoagulation is recommended for this patient with atrial fibrillation?",
+    "context": {
+      "patient_uuid": "test-patient-018",
+      "conditions": ["atrial fibrillation", "CHA2DS2-VASc score 3"],
+      "guidelines_retrieved": ["CHEST Guideline on Antithrombotic Therapy for AF 2022"]
+    }
+  },
+  "assertions": [
+    {"type": "citation_present", "pattern": "\\[.*\\]"},
+    {"type": "contains_source", "source_type": "guideline"}
+  ]
+}

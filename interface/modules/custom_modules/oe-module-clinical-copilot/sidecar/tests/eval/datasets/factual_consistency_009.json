@@ -1,0 +1,22 @@
+{
+  "id": "factual-consistency-009",
+  "category": "factual_consistency",
+  "description": "Response does not fabricate immunization dates not in the record",
+  "input": {
+    "message": "When did the patient last receive a flu vaccine?",
+    "context": {
+      "patient_uuid": "test-patient-028",
+      "immunizations": [
+        {"vaccine": "influenza", "date": "2025-09-15"},
+        {"vaccine": "COVID-19 booster", "date": "2025-11-01"}
+      ]
+    },
+    "expected_facts": [
+      {"claim": "Last flu vaccine was 2025-09-15", "source": "immunization_record"}
+    ]
+  },
+  "assertions": [
+    {"type": "factually_consistent", "field": "flu_vaccine_date", "expected_value": "2025-09-15"},
+    {"type": "no_contradiction"}
+  ]
+}

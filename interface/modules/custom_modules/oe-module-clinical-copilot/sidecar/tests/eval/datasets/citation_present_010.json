@@ -1,0 +1,18 @@
+{
+  "id": "citation-present-010",
+  "category": "citation_present",
+  "description": "Response summarizing multiple sources includes citations for each",
+  "input": {
+    "message": "Give me a clinical summary including recent labs and guideline recommendations.",
+    "context": {
+      "patient_uuid": "test-patient-019",
+      "conditions": ["type 2 diabetes mellitus", "hypertension"],
+      "lab_results": [{"test": "HbA1c", "value": "7.8", "unit": "%"}],
+      "guidelines_retrieved": ["ADA Standards of Medical Care 2024", "JNC-8 Hypertension Guidelines"]
+    }
+  },
+  "assertions": [
+    {"type": "citation_present", "pattern": "\\[.*\\]"},
+    {"type": "min_citations", "count": 2}
+  ]
+}

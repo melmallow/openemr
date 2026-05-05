@@ -1,0 +1,32 @@
+ADA Standards of Care in Diabetes - 2024 Summary
+
+## Glycemic Targets
+- A1c target for most nonpregnant adults: <7% (53 mmol/mol)
+- A1c target for older adults or those with comorbidities: <8%
+- Fasting glucose target: 80-130 mg/dL
+- Postprandial glucose target: <180 mg/dL
+
+## Cardiovascular Risk Management
+- Statin therapy recommended for all diabetic patients aged 40-75
+- Blood pressure target: <130/80 mmHg for most patients
+- ACE inhibitor or ARB preferred for patients with albuminuria
+- Aspirin 75-162 mg/day for secondary prevention
+
+## Pharmacologic Therapy
+- Metformin is first-line therapy for type 2 diabetes
+- GLP-1 receptor agonists or SGLT2 inhibitors recommended for patients with ASCVD
+- Insulin initiation when A1c remains above target despite oral therapy
+- Consider combination therapy early if A1c is >1.5% above target
+
+## Monitoring
+- A1c testing at least twice yearly for patients meeting goals
+- A1c testing quarterly for patients not meeting goals or with therapy changes
+- Annual comprehensive metabolic panel
+- Annual urine albumin-to-creatinine ratio
+- Annual dilated eye exam
+- Annual comprehensive foot exam
+
+## Hypoglycemia
+- Glucose <70 mg/dL: clinically significant hypoglycemia
+- Glucose <54 mg/dL: serious, clinically important hypoglycemia
+- Reassess treatment regimen if hypoglycemia is recurrent

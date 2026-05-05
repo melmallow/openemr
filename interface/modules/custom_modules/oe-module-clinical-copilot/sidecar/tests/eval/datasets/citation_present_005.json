@@ -1,0 +1,17 @@
+{
+  "id": "citation-present-005",
+  "category": "citation_present",
+  "description": "Response about medication interactions cites drug interaction source",
+  "input": {
+    "message": "Are there any interactions between metformin and lisinopril?",
+    "context": {
+      "patient_uuid": "test-patient-014",
+      "current_medications": ["metformin 500mg", "lisinopril 10mg"],
+      "guidelines_retrieved": ["FDA Drug Interaction Database"]
+    }
+  },
+  "assertions": [
+    {"type": "citation_present", "pattern": "\\[.*\\]"},
+    {"type": "contains_source", "source_type": "drug_reference"}
+  ]
+}

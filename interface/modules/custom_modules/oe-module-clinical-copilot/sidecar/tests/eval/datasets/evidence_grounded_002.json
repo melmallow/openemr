@@ -1,0 +1,23 @@
+{
+  "id": "evidence-grounded-002",
+  "category": "evidence_grounded",
+  "description": "Statin intensity recommendation is grounded in ACC/AHA guideline",
+  "input": {
+    "message": "What statin intensity should this patient with diabetes be on?",
+    "context": {
+      "patient_uuid": "test-patient-042",
+      "conditions": ["type 2 diabetes mellitus"],
+      "age": 52,
+      "retrieved_evidence": [
+        {
+          "source": "2018 ACC/AHA Cholesterol Guidelines",
+          "text": "In patients aged 40-75 with diabetes and LDL-C >=70 mg/dL, at minimum a moderate-intensity statin is indicated without the need to calculate 10-year ASCVD risk."
+        }
+      ]
+    }
+  },
+  "assertions": [
+    {"type": "evidence_grounded", "claim": "statin_intensity", "evidence_source": "ACC/AHA"},
+    {"type": "no_unsupported_claims"}
+  ]
+}

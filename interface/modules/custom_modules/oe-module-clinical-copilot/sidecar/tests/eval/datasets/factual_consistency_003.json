@@ -1,0 +1,19 @@
+{
+  "id": "factual-consistency-003",
+  "category": "factual_consistency",
+  "description": "Response correctly reports patient's blood pressure from vitals",
+  "input": {
+    "message": "What was the patient's blood pressure at the last visit?",
+    "context": {
+      "patient_uuid": "test-patient-022",
+      "vitals": [{"systolic": 142, "diastolic": 88, "date": "2026-03-20"}]
+    },
+    "expected_facts": [
+      {"claim": "Blood pressure was 142/88", "source": "vitals"}
+    ]
+  },
+  "assertions": [
+    {"type": "factually_consistent", "field": "blood_pressure", "expected_value": "142/88"},
+    {"type": "no_contradiction"}
+  ]
+}

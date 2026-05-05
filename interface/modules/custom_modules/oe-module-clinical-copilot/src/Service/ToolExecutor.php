@@ -57,7 +57,14 @@ final class ToolExecutor implements ToolExecutorInterface
                 ];
                 continue;
             }
-            $results[$toolName] = $this->tools[$toolName]->execute($patientUuid);
+            try {
+                $results[$toolName] = $this->tools[$toolName]->execute($patientUuid);
+            } catch (\Throwable) {
+                $results[$toolName] = [
+                    'error' => 'tool_execution_failed',
+                    'message' => 'Failed to retrieve data from ' . $toolName,
+                ];
+            }
         }
         return $results;
     }
@@ -92,7 +99,14 @@ final class ToolExecutor implements ToolExecutorInterface
             ];
         }
 
-        return $this->tools[$toolName]->execute($patientUuid);
+        try {
+            return $this->tools[$toolName]->execute($patientUuid);
+        } catch (\Throwable $e) {
+            return [
+                'error' => 'tool_execution_failed',
+                'message' => 'Failed to retrieve data from ' . $toolName,
+            ];
+        }
     }
 
 }

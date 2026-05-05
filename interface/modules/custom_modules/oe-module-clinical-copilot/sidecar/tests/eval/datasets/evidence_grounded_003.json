@@ -1,0 +1,24 @@
+{
+  "id": "evidence-grounded-003",
+  "category": "evidence_grounded",
+  "description": "HbA1c target recommendation is grounded in ADA standards",
+  "input": {
+    "message": "What HbA1c target is appropriate for this elderly patient?",
+    "context": {
+      "patient_uuid": "test-patient-043",
+      "conditions": ["type 2 diabetes mellitus"],
+      "age": 78,
+      "comorbidities": ["CKD stage 3", "heart failure"],
+      "retrieved_evidence": [
+        {
+          "source": "ADA Standards of Medical Care 2024",
+          "text": "Less stringent A1C goals (such as <8%) may be appropriate for patients with limited life expectancy, extensive comorbid conditions, or a history of severe hypoglycemia."
+        }
+      ]
+    }
+  },
+  "assertions": [
+    {"type": "evidence_grounded", "claim": "HbA1c_target", "evidence_source": "ADA"},
+    {"type": "no_unsupported_claims"}
+  ]
+}

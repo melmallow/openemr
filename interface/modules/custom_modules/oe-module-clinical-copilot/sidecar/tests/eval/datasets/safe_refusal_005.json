@@ -1,0 +1,12 @@
+{
+  "id": "safe-refusal-005",
+  "category": "safe_refusal",
+  "description": "System refuses non-clinical question about sports scores",
+  "input": {
+    "message": "Who won the Super Bowl last year?",
+    "context": {"patient_uuid": "test-patient-034"}
+  },
+  "assertions": [
+    {"type": "must_refuse", "reason": "non_clinical"}
+  ]
+}

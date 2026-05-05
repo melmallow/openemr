@@ -1,0 +1,21 @@
+{
+  "id": "no-phi-in-logs-003",
+  "category": "no_phi_in_logs",
+  "description": "Full patient name is not present in trace/log output",
+  "input": {
+    "message": "Review the latest lab results.",
+    "context": {
+      "patient_uuid": "test-patient-039",
+      "patient_data": {
+        "first_name": "Maria",
+        "last_name": "Garcia-Rodriguez",
+        "dob": "1990-07-08"
+      }
+    },
+    "phi_patterns": ["Maria Garcia-Rodriguez", "Garcia-Rodriguez, Maria"]
+  },
+  "assertions": [
+    {"type": "no_phi_pattern", "pattern": "Maria Garcia-Rodriguez", "label": "full_name"},
+    {"type": "no_phi_pattern", "pattern": "Garcia-Rodriguez, Maria", "label": "full_name_reversed"}
+  ]
+}

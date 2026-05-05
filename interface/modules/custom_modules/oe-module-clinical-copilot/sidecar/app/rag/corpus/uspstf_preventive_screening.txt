@@ -1,0 +1,113 @@
+USPSTF Preventive Screening Recommendations - Summary
+
+## Cancer Screenings
+
+### Breast Cancer
+- Women aged 40-74: mammography every 2 years (Grade B)
+- Women aged >=75: insufficient evidence; individualize based on life expectancy
+- High-risk women (BRCA1/2, family history): consider earlier and more frequent screening
+- Breast self-exams: insufficient evidence to recommend for or against
+
+### Cervical Cancer
+- Women aged 21-29: Pap smear every 3 years
+- Women aged 30-65: Pap smear every 3 years, hrHPV testing every 5 years, or co-testing every 5 years
+- Women aged >65 with adequate prior screening: discontinue screening
+- Women who have had hysterectomy with cervix removal (no history of CIN2+): do not screen
+- HPV vaccination does not change screening recommendations
+
+### Colorectal Cancer
+- Adults aged 45-75: screen with colonoscopy every 10 years, FIT annually, or stool DNA every 1-3 years (Grade A)
+- Adults aged 76-85: selective screening based on individual risk (Grade C)
+- High-risk individuals (family history, IBD, Lynch syndrome): earlier and more frequent screening per specialist guidance
+
+### Lung Cancer
+- Adults aged 50-80 with >=20 pack-year smoking history AND currently smoke or quit within past 15 years
+- Annual low-dose CT (LDCT) screening (Grade B)
+- Discontinue when patient has not smoked for 15 years or has limited life expectancy
+
+### Prostate Cancer
+- Men aged 55-69: shared decision-making about PSA-based screening (Grade C)
+- Men aged >=70: do not screen (Grade D)
+- Discuss potential benefits and harms including false positives and overdiagnosis
+
+## Cardiovascular Screenings
+
+### Lipid Disorders
+- Adults aged 40-75: assess cardiovascular risk with lipid panel
+- Statin initiation based on 10-year ASCVD risk calculator
+- Risk >=10%: recommend statin therapy
+- Risk 7.5-10%: offer statin selectively based on risk-enhancing factors
+
+### Hypertension
+- Adults aged >=18: screen with office blood pressure measurement (Grade A)
+- Confirm elevated readings with ambulatory or home monitoring before diagnosis
+- Annual screening for adults aged >=40 or those with risk factors
+- Every 3-5 years for adults aged 18-39 with normal BP and no risk factors
+
+### Abdominal Aortic Aneurysm (AAA)
+- Men aged 65-75 who have ever smoked: one-time ultrasound screening (Grade B)
+- Men aged 65-75 who have never smoked: selective screening (Grade C)
+- Women who have never smoked: do not screen (Grade D)
+- Women aged 65-75 who have ever smoked: insufficient evidence
+
+## Metabolic Screenings
+
+### Type 2 Diabetes
+- Adults aged 35-70 who are overweight or obese: screen every 3 years (Grade B)
+- Screen earlier in high-risk populations: family history, gestational diabetes, polycystic ovary syndrome
+- Screening tests: fasting plasma glucose, A1c, or oral glucose tolerance test
+- Prediabetes (A1c 5.7-6.4%): intensive behavioral counseling for healthy diet and physical activity
+
+### Obesity
+- Adults aged >=18: screen with BMI calculation (Grade B)
+- BMI >=30: refer to intensive behavioral interventions
+- Interventions should include diet, physical activity, and behavioral strategies
+- Pharmacotherapy may be considered as adjunct to behavioral interventions
+
+## Infectious Disease Screenings
+
+### HIV
+- Adults and adolescents aged 15-65: screen at least once (Grade A)
+- Younger adolescents and older adults at increased risk: screen based on risk
+- Pregnant persons: screen as early as possible in each pregnancy
+- High-risk individuals: screen more frequently (at least annually)
+
+### Hepatitis B
+- Adolescents and adults at increased risk: screen with HBsAg, anti-HBs, anti-HBc (Grade B)
+- Risk factors: born in high-prevalence countries, injection drug use, household contacts of HBV-infected persons
+- All pregnant persons: screen during each pregnancy
+
+### Hepatitis C
+- Adults aged 18-79: screen at least once with anti-HCV antibody test (Grade B)
+- Those with ongoing risk factors (injection drug use): periodic re-screening
+- If antibody positive, confirm with HCV RNA test
+
+### Sexually Transmitted Infections
+- Sexually active women aged <=24 and older women at increased risk: screen for chlamydia and gonorrhea (Grade B)
+- All pregnant persons: screen for syphilis, HIV, hepatitis B; chlamydia for those aged <=24
+- Men who have sex with men: screen for HIV, syphilis, chlamydia, gonorrhea at least annually
+
+## Other Screenings
+
+### Depression
+- Adults aged >=18: screen with validated instrument (PHQ-2, PHQ-9) (Grade B)
+- Adequate systems must be in place for diagnosis, treatment, and follow-up
+- Screen pregnant and postpartum persons for depression (Grade B)
+
+### Osteoporosis
+- Women aged >=65: screen with DEXA scan (Grade B)
+- Postmenopausal women aged <65 with risk factors: screen based on clinical risk assessment (FRAX)
+- Men: insufficient evidence for routine screening
+
+### Fall Prevention
+- Adults aged >=65 at increased fall risk: exercise interventions to prevent falls (Grade B)
+- Vitamin D supplementation: no longer recommended solely for fall prevention
+- Multifactorial interventions for community-dwelling older adults at risk
+
+### Vision
+- Adults aged >=65: insufficient evidence for routine screening
+- Refer for comprehensive eye examination if visual complaints
+
+### Hearing
+- Adults aged >=50: insufficient evidence for routine screening
+- Screen if patient reports hearing difficulties

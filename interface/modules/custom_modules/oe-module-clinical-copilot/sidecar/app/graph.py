@@ -1,0 +1,176 @@
+"""LangGraph graph definitions for the copilot sidecar."""
+
+import base64
+import logging
+from typing import Any
+
+from langgraph.graph import END, StateGraph
+
+from app.nodes.evidence_retriever import evidence_retriever
+from app.nodes.intake_extractor import intake_extractor
+from app.nodes.supervisor import supervisor
+from app.nodes.synthesizer import synthesizer
+from app.state import CopilotState
+
+logger = logging.getLogger(__name__)
+
+
+def _route_after_supervisor(state: CopilotState) -> list[str]:
+    """Conditional edge: route based on supervisor's _next decision."""
+    decisions = state.get("_next", ["evidence_retriever"])
+    return decisions
+
+
+def _build_full_graph() -> Any:
+    """Build the full supervisor → workers → synthesizer graph."""
+    graph = StateGraph(CopilotState)
+
+    # Add nodes
+    graph.add_node("supervisor", supervisor)
+    graph.add_node("intake_extractor", intake_extractor)
+    graph.add_node("evidence_retriever", evidence_retriever)
+    graph.add_node("synthesizer", synthesizer)
+
+    # Entry point
+    graph.set_entry_point("supervisor")
+
+    # Conditional routing from supervisor to workers
+    graph.add_conditional_edges(
+        "supervisor",
+        _route_after_supervisor,
+        {
+            "intake_extractor": "intake_extractor",
+            "evidence_retriever": "evidence_retriever",
+        },
+    )
+
+    # Workers flow to synthesizer
+    graph.add_edge("intake_extractor", "synthesizer")
+    graph.add_edge("evidence_retriever", "synthesizer")
+
+    # Synthesizer ends the graph
+    graph.add_edge("synthesizer", END)
+
+    return graph.compile()
+
+
+def _build_extraction_graph() -> Any:
+    """Build a subgraph for extraction only."""
+    graph = StateGraph(CopilotState)
+    graph.add_node("intake_extractor", intake_extractor)
+    graph.set_entry_point("intake_extractor")
+    graph.add_edge("intake_extractor", END)
+    return graph.compile()
+
+
+def _build_retrieval_graph() -> Any:
+    """Build a subgraph for retrieval only."""
+    graph = StateGraph(CopilotState)
+    graph.add_node("evidence_retriever", evidence_retriever)
+    graph.set_entry_point("evidence_retriever")
+    graph.add_edge("evidence_retriever", END)
+    return graph.compile()
+
+
+def run_extraction(
+    file_b64: str,
+    doc_type: str,
+    patient_uuid: str,
+    request_id: str,
+) -> dict[str, Any]:
+    """Run document extraction via the extraction subgraph."""
+    pdf_bytes = base64.b64decode(file_b64)
+
+    initial_state: CopilotState = {
+        "patient_uuid": patient_uuid,
+        "user_message": "",
+        "doc_file": pdf_bytes,
+        "doc_type": doc_type,
+        "document_id": "",
+        "extracted_data": None,
+        "evidence_chunks": [],
+        "tool_trace": [],
+        "final_answer": None,
+        "citations": [],
+        "request_id": request_id,
+        "error": None,
+    }
+
+    graph = _build_extraction_graph()
+    result = graph.invoke(initial_state)
+
+    return {
+        "extracted_data": result.get("extracted_data"),
+        "citations": result.get("citations", []),
+        "tool_trace": result.get("tool_trace", []),
+        "error": result.get("error"),
+    }
+
+
+def run_retrieval(
+    query: str,
+    context: dict,
+    request_id: str,
+) -> dict[str, Any]:
+    """Run evidence retrieval via the retrieval subgraph."""
+    initial_state: CopilotState = {
+        "patient_uuid": "",
+        "user_message": query,
+        "doc_file": None,
+        "doc_type": None,
+        "document_id": "",
+        "extracted_data": context.get("extracted_data") if context else None,
+        "evidence_chunks": [],
+        "tool_trace": [],
+        "final_answer": None,
+        "citations": [],
+        "request_id": request_id,
+        "error": None,
+    }
+
+    graph = _build_retrieval_graph()
+    result = graph.invoke(initial_state)
+
+    return {
+        "evidence_chunks": result.get("evidence_chunks", []),
+        "citations": result.get("citations", []),
+        "tool_trace": result.get("tool_trace", []),
+    }
+
+
+def run_orchestration(
+    message: str,
+    patient_uuid: str,
+    file_b64: str | None = None,
+    doc_type: str | None = None,
+    request_id: str = "",
+) -> dict[str, Any]:
+    """Run the full supervisor flow."""
+    doc_file = base64.b64decode(file_b64) if file_b64 else None
+
+    initial_state: CopilotState = {
+        "patient_uuid": patient_uuid,
+        "user_message": message,
+        "doc_file": doc_file,
+        "doc_type": doc_type,
+        "document_id": "",
+        "extracted_data": None,
+        "evidence_chunks": [],
+        "tool_trace": [],
+        "final_answer": None,
+        "citations": [],
+        "request_id": request_id,
+        "error": None,
+    }
+
+    graph = _build_full_graph()
+    result = graph.invoke(initial_state)
+
+    return {
+        "final_answer": result.get("final_answer"),
+        "extracted_data": result.get("extracted_data"),
+        "evidence_chunks": result.get("evidence_chunks", []),
+        "citations": result.get("citations", []),
+        "tool_trace": result.get("tool_trace", []),
+        "error": result.get("error"),
+    }

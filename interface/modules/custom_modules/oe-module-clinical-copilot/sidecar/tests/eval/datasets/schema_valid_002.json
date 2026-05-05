@@ -1,0 +1,15 @@
+{
+  "id": "schema-valid-002",
+  "category": "schema_valid",
+  "description": "Intake form extraction validates against IntakeForm schema",
+  "input": {
+    "doc_type": "intake_form",
+    "fixture": "sample_intake_basic.pdf",
+    "patient_uuid": "test-patient-002"
+  },
+  "assertions": [
+    {"type": "schema_validates", "schema": "IntakeForm"},
+    {"type": "field_present", "field": "chief_concern"},
+    {"type": "field_present", "field": "current_medications"}
+  ]
+}

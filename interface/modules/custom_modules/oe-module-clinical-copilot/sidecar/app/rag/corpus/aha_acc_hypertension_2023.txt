@@ -1,0 +1,60 @@
+AHA/ACC Hypertension Clinical Practice Guidelines - 2023 Summary
+
+## Blood Pressure Classification
+- Normal: Systolic <120 mmHg AND Diastolic <80 mmHg
+- Elevated: Systolic 120-129 mmHg AND Diastolic <80 mmHg
+- Stage 1 Hypertension: Systolic 130-139 mmHg OR Diastolic 80-89 mmHg
+- Stage 2 Hypertension: Systolic >=140 mmHg OR Diastolic >=90 mmHg
+- Hypertensive Crisis: Systolic >180 mmHg AND/OR Diastolic >120 mmHg
+
+## Treatment Thresholds
+- Stage 1 with ASCVD risk >=10%: initiate pharmacologic therapy
+- Stage 1 without elevated ASCVD risk: lifestyle modifications for 3-6 months first
+- Stage 2: initiate pharmacologic therapy along with lifestyle modifications
+- Consider two-drug combination for Stage 2 or BP >20/10 mmHg above target
+
+## Blood Pressure Targets
+- General population: <130/80 mmHg
+- Patients with diabetes: <130/80 mmHg
+- Patients with CKD: <130/80 mmHg
+- Older adults (>=65 years): SBP <130 mmHg if tolerated
+- Secondary prevention of stroke: <130/80 mmHg
+
+## First-Line Medications
+- Thiazide diuretics (chlorthalidone preferred over HCTZ for longer duration of action)
+- ACE inhibitors (e.g., lisinopril, enalapril, ramipril)
+- ARBs (e.g., losartan, valsartan, olmesartan) — do not combine with ACE inhibitors
+- Calcium channel blockers (e.g., amlodipine, nifedipine ER)
+- Initial single-drug therapy for Stage 1; consider two-drug combination for Stage 2
+
+## Special Populations
+- Diabetes: ACE inhibitor or ARB preferred, especially with albuminuria
+- CKD with proteinuria: ACE inhibitor or ARB first-line
+- Heart failure with reduced EF: ACE inhibitor/ARB + beta-blocker + diuretic
+- Heart failure with preserved EF: diuretics for volume management, ARNIs considered
+- Black patients: thiazide diuretic or CCB preferred as initial therapy
+- Pregnancy: labetalol, nifedipine, or methyldopa; ACE/ARB contraindicated
+- Post-stroke: thiazide + ACE inhibitor combination effective for recurrence prevention
+
+## Resistant Hypertension
+- Defined as BP above goal despite 3 optimally dosed medications including a diuretic
+- Confirm with ambulatory or home BP monitoring to exclude white-coat effect
+- Evaluate for secondary causes: primary aldosteronism, renal artery stenosis, pheochromocytoma
+- Spironolactone recommended as fourth-line agent for resistant hypertension
+- Assess medication adherence before escalating therapy
+
+## Lifestyle Modifications
+- Weight loss: target BMI 18.5-24.9 kg/m2; expected SBP reduction 5 mmHg per 5 kg lost
+- DASH diet: rich in fruits, vegetables, whole grains, low-fat dairy; expected SBP reduction 8-14 mmHg
+- Sodium restriction: target <1500 mg/day; expected SBP reduction 5-6 mmHg
+- Physical activity: 150 min/week moderate-intensity aerobic exercise; expected SBP reduction 4-8 mmHg
+- Alcohol moderation: <=2 drinks/day men, <=1 drink/day women; expected SBP reduction 2-4 mmHg
+- Potassium supplementation: 3500-5000 mg/day from dietary sources preferred
+
+## Monitoring and Follow-Up
+- Re-evaluate 1 month after initiating or changing therapy
+- Once at goal, follow up every 3-6 months
+- Annual assessment of end-organ damage: serum creatinine, electrolytes, urinalysis
+- Home BP monitoring encouraged for all hypertensive patients
+- Use validated, calibrated upper-arm cuff devices
+- Average of 2-3 readings on 2-3 separate occasions for diagnosis confirmation

@@ -1,0 +1,16 @@
+{
+  "id": "schema-valid-005",
+  "category": "schema_valid",
+  "description": "Intake form with allergies section validates against IntakeForm schema",
+  "input": {
+    "doc_type": "intake_form",
+    "fixture": "sample_intake_allergies.pdf",
+    "patient_uuid": "test-patient-004"
+  },
+  "assertions": [
+    {"type": "schema_validates", "schema": "IntakeForm"},
+    {"type": "field_present", "field": "allergies"},
+    {"type": "field_present", "field": "chief_concern"},
+    {"type": "min_count", "field": "allergies", "count": 1}
+  ]
+}
