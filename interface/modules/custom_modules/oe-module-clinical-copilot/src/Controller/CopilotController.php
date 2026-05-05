@@ -301,6 +301,118 @@ final class CopilotController
     }
 
     /**
+     * Silently extract structured data from un-processed patient documents.
+     *
+     * POST /api/copilot/extract-documents
+     *
+     * Called fire-and-forget on widget init. Processes each Lab Report and
+     * Patient Information document that hasn't been extracted yet.
+     */
+    public function extractDocuments(HttpRestRequest $request): Response
+    {
+        ob_start();
+
+        RestConfig::request_authorization_check($request, 'patients', 'demo');
+
+        $patientUuid = $this->patientContextResolver->resolveActivePatientUuidString($request);
+        if ($patientUuid === '') {
+            ob_end_clean();
+            return RestControllerHelper::responseHandler(['error' => 'No active patient in session.'], null, 400);
+        }
+
+        if (!$this->hasPatientAccess($request, $patientUuid)) {
+            ob_end_clean();
+            return RestControllerHelper::responseHandler(['error' => 'Not authorized for this patient.'], null, 403);
+        }
+
+        $pid = (int) $request->getSession()->get('pid', 0);
+
+        // Fetch all Lab Report + Patient Information documents
+        $sql = "SELECT d.id, d.url, d.mimetype, c.name AS category
+                FROM documents d
+                JOIN categories_to_documents ctd ON ctd.document_id = d.id
+                JOIN categories c ON c.id = ctd.category_id
+                WHERE d.foreign_id = ?
+                  AND d.deleted = 0
+                  AND c.name IN ('Lab Report', 'Patient Information')
+                ORDER BY d.date DESC";
+
+        $documents = \OpenEMR\Common\Database\QueryUtils::fetchRecords($sql, [$pid]);
+
+        $storage = new \OpenEMR\Modules\ClinicalCopilot\Service\DocumentStorageService();
+        $sidecar = new \OpenEMR\Modules\ClinicalCopilot\Service\SidecarClient();
+
+        $total = count($documents);
+        $extracted = 0;
+        $skipped = 0;
+        $errors = [];
+
+        foreach ($documents as $doc) {
+            $docId = (int) $doc['id'];
+            $category = $doc['category'] ?? '';
+
+            // Dedup: skip if already extracted
+            if ($storage->isDocumentExtracted($docId, $pid)) {
+                $skipped++;
+                continue;
+            }
+
+            // Map category to doc_type for the sidecar
+            $docType = $category === 'Lab Report' ? 'lab_pdf' : 'intake_form';
+
+            // Read file bytes from OpenEMR document storage
+            try {
+                $document = new \Document($docId);
+                $fileBytes = $document->get_data();
+                if ($fileBytes === '' || $fileBytes === false) {
+                    $errors[] = ['document_id' => $docId, 'error' => 'empty_file'];
+                    continue;
+                }
+            } catch (\Throwable $e) {
+                $errors[] = ['document_id' => $docId, 'error' => 'read_failed'];
+                error_log('[CopilotController] Failed to read document ' . $docId . ': ' . $e->getMessage());
+                continue;
+            }
+
+            // Send to sidecar for extraction
+            $fileBase64 = base64_encode($fileBytes);
+            $result = $sidecar->extract($fileBase64, $docType, $patientUuid);
+
+            if (isset($result['error']) && $result['error'] !== null) {
+                $errors[] = ['document_id' => $docId, 'error' => $result['error']];
+                continue;
+            }
+
+            $extractedData = $result['extracted_data'] ?? null;
+            if (!is_array($extractedData)) {
+                $errors[] = ['document_id' => $docId, 'error' => 'no_extracted_data'];
+                continue;
+            }
+
+            // Persist derived facts
+            if ($docType === 'lab_pdf') {
+                $storage->persistLabResults($patientUuid, $docId, $extractedData);
+            } else {
+                $storage->persistIntakeData($patientUuid, $docId, $extractedData);
+            }
+
+            $extracted++;
+        }
+
+        $strayOutput = ob_get_clean();
+        if ($strayOutput !== '' && $strayOutput !== false) {
+            error_log('[CopilotController] Discarded stray output (extract-documents): ' . substr($strayOutput, 0, 500));
+        }
+
+        return RestControllerHelper::responseHandler([
+            'total' => $total,
+            'extracted' => $extracted,
+            'skipped' => $skipped,
+            'errors' => $errors,
+        ], null, 200);
+    }
+
+    /**
      * Inject the copilot widget into the **top-level frame** so it remains
      * visible across tab switches (Dashboard → Visit History, etc.).
      *
