@@ -110,7 +110,7 @@ def index_corpus(corpus_dir: str | None = None, persist_dir: str | None = None) 
     # Delete existing collection if re-indexing
     try:
         client.delete_collection(COLLECTION_NAME)
-    except ValueError:
+    except Exception:
         pass
 
     collection = client.create_collection(

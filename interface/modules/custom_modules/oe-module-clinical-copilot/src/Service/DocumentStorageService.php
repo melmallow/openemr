@@ -150,7 +150,7 @@ final class DocumentStorageService implements DocumentStorageServiceInterface
         return false;
     }
 
-    private function resolvePidFromUuid(string $patientUuid): int
+    public function resolvePidFromUuid(string $patientUuid): int
     {
         $row = \OpenEMR\Common\Database\QueryUtils::fetchRecords(
             "SELECT pid FROM patient_data WHERE uuid = ?",

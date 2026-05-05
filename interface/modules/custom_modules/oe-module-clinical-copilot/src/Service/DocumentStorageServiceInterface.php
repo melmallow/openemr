@@ -41,4 +41,9 @@ interface DocumentStorageServiceInterface
      * Check if a document has already been extracted (dedup guard).
      */
     public function isDocumentExtracted(int $documentId, int $pid): bool;
+
+    /**
+     * Resolve a patient UUID to a numeric pid.
+     */
+    public function resolvePidFromUuid(string $patientUuid): int;
 }

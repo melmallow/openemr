@@ -41,6 +41,8 @@ class OrchestrateRequest(BaseModel):
     patient_uuid: str
     file: str | None = None
     doc_type: str | None = None
+    patient_context: str = ""
+    document_references: list[dict] = []
     request_id: str = ""
 
 
@@ -67,5 +69,7 @@ def orchestrate(req: OrchestrateRequest) -> dict:
         patient_uuid=req.patient_uuid,
         file_b64=req.file,
         doc_type=req.doc_type,
+        patient_context=req.patient_context,
+        document_references=req.document_references,
         request_id=req.request_id,
     )

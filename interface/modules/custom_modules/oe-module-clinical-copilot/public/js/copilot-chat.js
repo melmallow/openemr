@@ -50,6 +50,8 @@
     }
 
     var pid = String(root.dataset.pid || '0');
+    // Resolve the OpenEMR web root for building document URLs (set by renderWidget)
+    var webRoot = root.dataset.webRoot || '';
     var state = {
         conversationId: '',
         pid: pid,
@@ -526,23 +528,52 @@
      * Process [UNVERIFIED: ...] markers in text, returning a document fragment
      * with unverified claims rendered in warning style.
      */
-    function processUnverifiedMarkers(text) {
+    /**
+     * Convert inline markers ([UNVERIFIED:...] and [Source: Doc #ID - name]) to DOM elements.
+     * Document sources become clickable links that open the PDF in OpenEMR's document viewer.
+     */
+    function processInlineMarkers(text) {
         var frag = document.createDocumentFragment();
-        var pattern = /\[UNVERIFIED:\s*([^\]]+)\]/g;
+        // Combined pattern: unverified markers OR document source links OR guideline/record sources
+        var pattern = /\[UNVERIFIED:\s*([^\]]+)\]|\[Source:\s*Doc\s*#(\d+)\s*-\s*([^\]]+)\]|\[Source:\s*([^\]]+)\]/g;
         var lastIndex = 0;
         var match;
+        var found = false;
 
         while ((match = pattern.exec(text)) !== null) {
+            found = true;
             // Add text before the marker
             if (match.index > lastIndex) {
                 frag.appendChild(document.createTextNode(text.substring(lastIndex, match.index)));
             }
-            // Add the unverified claim with warning styling
-            var warn = document.createElement('span');
-            warn.className = 'copilot-unverified-claim';
-            warn.textContent = '\u26A0\uFE0F ' + match[1];
-            warn.title = 'This claim could not be verified against source data';
-            frag.appendChild(warn);
+
+            if (match[1]) {
+                // [UNVERIFIED: claim text]
+                var warn = document.createElement('span');
+                warn.className = 'copilot-unverified-claim';
+                warn.textContent = '\u26A0\uFE0F ' + match[1];
+                warn.title = 'This claim could not be verified against source data';
+                frag.appendChild(warn);
+            } else if (match[2]) {
+                // [Source: Doc #ID - filename] → clickable link to PDF
+                var docId = match[2];
+                var docName = match[3].trim();
+                var link = document.createElement('a');
+                link.className = 'copilot-doc-source-link';
+                link.href = webRoot + '/controller.php?document&retrieve&patient_id='
+                    + encodeURIComponent(pid) + '&document_id=' + encodeURIComponent(docId);
+                link.target = '_blank';
+                link.title = 'Open document: ' + docName;
+                link.textContent = '[Source: ' + docName + ']';
+                frag.appendChild(link);
+            } else if (match[4]) {
+                // [Source: Guideline - ...] or [Source: Patient Record - ...] → styled span
+                var sourceSpan = document.createElement('span');
+                sourceSpan.className = 'copilot-source-inline';
+                sourceSpan.textContent = '[Source: ' + match[4].trim() + ']';
+                frag.appendChild(sourceSpan);
+            }
+
             lastIndex = match.index + match[0].length;
         }
 
@@ -550,7 +581,12 @@
             frag.appendChild(document.createTextNode(text.substring(lastIndex)));
         }
 
-        return lastIndex > 0 ? frag : null;
+        return found ? frag : null;
+    }
+
+    // Keep backward compat — processUnverifiedMarkers delegates to the combined handler
+    function processUnverifiedMarkers(text) {
+        return processInlineMarkers(text);
     }
 
     function formatAssistantContent(text, citations) {

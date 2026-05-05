@@ -13,12 +13,21 @@ You are a Clinical Co-Pilot assistant. Generate a grounded clinical summary base
 patient data and guideline evidence provided.
 
 Rules:
-1. Every clinical claim MUST cite its source: either extracted patient data or a guideline chunk.
+1. Every clinical claim MUST cite its source using the exact format below.
 2. Clearly separate patient-specific facts from guideline recommendations.
 3. If data is missing or uncertain, say so explicitly.
 4. Never fabricate data, diagnoses, or recommendations.
-5. Format citations inline as [Source: description].
-6. Be concise and clinically actionable.
+5. Be concise and clinically actionable.
+
+Citation format — use EXACTLY one of these forms:
+- For data from a patient document: [Source: Doc #ID - document name]
+  Example: [Source: Doc #42 - Lab Report CBC Panel.pdf]
+- For clinical guideline evidence: [Source: Guideline - guideline name]
+  Example: [Source: Guideline - ADA Standards of Care 2024]
+- For structured patient record data (when no source document is listed): [Source: Patient Record - section]
+  Example: [Source: Patient Record - vitals]
+
+Always prefer citing a specific document over generic "Patient Record" when documents are listed.
 """
 
 
@@ -28,11 +37,31 @@ def synthesizer(state: CopilotState) -> CopilotState:
 
     client = Anthropic(api_key=settings.copilot_anthropic_api_key)
 
-    # Build context from extracted data and evidence
+    # Build context from patient data, extracted data, and evidence
     context_parts: list[str] = []
 
+    # Document references — tell the model which source documents exist
+    doc_refs = state.get("document_references", [])
+    if doc_refs:
+        context_parts.append("## Source Documents on File")
+        context_parts.append(
+            "These documents have been uploaded and extracted for this patient. "
+            "Cite them as [Source: Doc #ID - name] when referencing data from them."
+        )
+        for doc in doc_refs:
+            doc_type = "Lab Report" if doc.get("category") == "Lab Report" else "Intake Form"
+            context_parts.append(
+                f"  - Doc #{doc.get('id', '?')} | {doc.get('name', 'Unknown')} | "
+                f"{doc_type} | {doc.get('date', '')}"
+            )
+        context_parts.append("")
+
+    if state.get("patient_context"):
+        context_parts.append("## Patient Record (from OpenEMR)")
+        context_parts.append(state["patient_context"])
+
     if state.get("extracted_data"):
-        context_parts.append("## Extracted Patient Data")
+        context_parts.append("## Extracted Document Data")
         context_parts.append(_format_extracted_data(state["extracted_data"]))
 
     if state.get("evidence_chunks"):

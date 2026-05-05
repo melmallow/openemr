@@ -24,5 +24,7 @@ class CopilotState(TypedDict, total=False):
     tool_trace: list[TraceEntry]
     final_answer: str | None
     citations: list[dict]
+    patient_context: str  # pre-fetched patient data from PHP (labs, meds, vitals, etc.)
+    document_references: list[dict]  # [{id, name, date, category, doc_type}] from OpenEMR
     request_id: str
     error: str | None

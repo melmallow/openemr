@@ -51,5 +51,7 @@ interface SidecarClientInterface
         ?string $fileBase64 = null,
         ?string $docType = null,
         string $requestId = '',
+        string $patientContext = '',
+        array $documentReferences = [],
     ): array;
 }

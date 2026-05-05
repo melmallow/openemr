@@ -74,11 +74,15 @@ final class SidecarClient implements SidecarClientInterface
         ?string $fileBase64 = null,
         ?string $docType = null,
         string $requestId = '',
+        string $patientContext = '',
+        array $documentReferences = [],
     ): array {
         $payload = [
             'message' => $message,
             'patient_uuid' => $patientUuid,
             'request_id' => $requestId,
+            'patient_context' => $patientContext,
+            'document_references' => $documentReferences,
         ];
         if ($fileBase64 !== null) {
             $payload['file'] = $fileBase64;

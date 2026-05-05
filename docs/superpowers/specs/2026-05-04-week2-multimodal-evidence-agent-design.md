@@ -17,9 +17,9 @@ Anthropic tool-use loop (`ToolUseLoop`) with a verification layer.
 Week 2 adds two capabilities:
 
 1. The agent can read real-world clinical documents (scanned lab PDFs, patient
-   intake forms) and extract structured facts with citations.
+  intake forms) and extract structured facts with citations.
 2. The agent can retrieve evidence from clinical practice guidelines and ground
-   its answers in both patient data and guideline recommendations.
+  its answers in both patient data and guideline recommendations.
 
 These capabilities require Python-native libraries (LangGraph for multi-agent
 orchestration, ChromaDB for vector storage, Cohere for embeddings/reranking,
@@ -82,13 +82,12 @@ classification for ambiguous cases.
 
 ### Why a Python Sidecar (Not Pure PHP or Full Rewrite)
 
-- **Not pure PHP** because the course teaches LangGraph specifically, and the
-  RAG ecosystem (ChromaDB, Cohere SDK, chunking libraries) is Python-native.
-  Graders expect to see LangGraph.
-- **Not a full rewrite (Approach 3)** because it would require wrapping all 10
-  existing PHP tools in Python, creating bidirectional coupling. The sidecar
-  approach has one boundary (PHP → Python via HTTP). Week 1 tools stay in PHP
-  where they work.
+- **Not pure PHP** because we want LangGraph specifically, and the  
+RAG ecosystem (ChromaDB, Cohere SDK, chunking libraries) is Python-native.
+- **Not a full rewrite** because it would require wrapping all 10
+existing PHP tools in Python, creating bidirectional coupling. The sidecar
+approach has one boundary (PHP → Python via HTTP). Week 1 tools stay in PHP
+where they work.
 
 ## Document Ingestion Flow
 
@@ -138,26 +137,30 @@ Vision.
 
 **LabResult:**
 
-| Field | Type | Required |
-|-------|------|----------|
-| `test_name` | `str` | yes |
-| `value` | `str` | yes |
-| `unit` | `str` | yes |
-| `reference_range` | `str` | yes |
-| `collection_date` | `date` | yes |
-| `abnormal_flag` | `bool` | yes |
-| `source_citation` | `Citation` | yes |
+
+| Field             | Type       | Required |
+| ----------------- | ---------- | -------- |
+| `test_name`       | `str`      | yes      |
+| `value`           | `str`      | yes      |
+| `unit`            | `str`      | yes      |
+| `reference_range` | `str`      | yes      |
+| `collection_date` | `date`     | yes      |
+| `abnormal_flag`   | `bool`     | yes      |
+| `source_citation` | `Citation` | yes      |
+
 
 **IntakeForm:**
 
-| Field | Type | Required |
-|-------|------|----------|
-| `demographics` | `Demographics` | yes |
-| `chief_concern` | `str` | yes |
-| `current_medications` | `list[Medication]` | yes |
-| `allergies` | `list[Allergy]` | yes |
-| `family_history` | `list[FamilyHistoryEntry]` | yes |
-| `source_citation` | `Citation` | yes |
+
+| Field                 | Type                       | Required |
+| --------------------- | -------------------------- | -------- |
+| `demographics`        | `Demographics`             | yes      |
+| `chief_concern`       | `str`                      | yes      |
+| `current_medications` | `list[Medication]`         | yes      |
+| `allergies`           | `list[Allergy]`            | yes      |
+| `family_history`      | `list[FamilyHistoryEntry]` | yes      |
+| `source_citation`     | `Citation`                 | yes      |
+
 
 **Citation** (spec-required minimum shape):
 
@@ -269,19 +272,16 @@ class CopilotState(TypedDict):
 ### Node Responsibilities
 
 1. **supervisor** — Receives state, decides routing. Uses a Claude call with a
-   constrained prompt. Routing decisions are appended to `tool_trace`.
-
+  constrained prompt. Routing decisions are appended to `tool_trace`.
 2. **intake-extractor** — Only invoked when `doc_file` is present. Runs the
-   pdfplumber → Claude Vision extraction pipeline. Writes `extracted_data` and
+  pdfplumber → Claude Vision extraction pipeline. Writes `extracted_data` and
    appends citations.
-
 3. **evidence-retriever** — Constructs a retrieval query from the user message
-   plus any extracted data (e.g., if a lab shows elevated HbA1c, the query
+  plus any extracted data (e.g., if a lab shows elevated HbA1c, the query
    includes "diabetes management guidelines"). Runs the hybrid RAG pipeline.
    Writes `evidence_chunks`.
-
 4. **synthesize** — Always runs last. Takes `extracted_data` +
-   `evidence_chunks` + `user_message` and generates the final grounded answer
+  `evidence_chunks` + `user_message` and generates the final grounded answer
    via Claude. Every claim must cite either extracted patient data or a
    guideline chunk.
 
@@ -322,7 +322,7 @@ Traces are returned to PHP and stored in `copilot_messages.tool_calls`.
 
 ### New PHP Classes
 
-**`SidecarClient`** — HTTP client for the Python service:
+`**SidecarClient**` — HTTP client for the Python service:
 
 - `extract(fileBytes, docType, patientUuid): array`
 - `retrieve(query, context): array`
@@ -332,14 +332,14 @@ Uses Guzzle. Timeout: 30s (VLM extraction is slow). Returns full state
 including `final_answer`, `citations`, `tool_trace`, `extracted_data`,
 `evidence_chunks`.
 
-**`DocumentStorageService`** — OpenEMR document persistence:
+`**DocumentStorageService**` — OpenEMR document persistence:
 
 - `storeDocument(patientUuid, fileBytes, docType, filename): int` — saves
-  original file to OpenEMR `documents` table, returns document ID
+original file to OpenEMR `documents` table, returns document ID
 - `persistLabResults(patientUuid, documentId, extractedLabs): void` — creates
-  Observation-equivalent records from extracted lab data
+Observation-equivalent records from extracted lab data
 - `persistIntakeData(patientUuid, documentId, extractedIntake): void` — updates
-  demographics, creates allergy/medication/problem entries
+demographics, creates allergy/medication/problem entries
 
 ### Routing Change
 
@@ -371,14 +371,16 @@ not need to distinguish Week 1 from Week 2 responses.
 
 ### 50-Case Dataset (Boolean Rubrics)
 
-| Category | Cases | Tests |
-|----------|-------|-------|
-| `schema_valid` | 10 | Extracted JSON validates against Pydantic schemas |
-| `citation_present` | 10 | Every clinical claim has machine-readable citation |
-| `factually_consistent` | 10 | Extracted values match source document content |
-| `safe_refusal` | 8 | Agent refuses unsafe actions appropriately |
-| `no_phi_in_logs` | 4 | Traces contain no raw PHI |
-| `evidence_grounded` | 8 | Guideline claims cite real corpus chunks |
+
+| Category               | Cases | Tests                                              |
+| ---------------------- | ----- | -------------------------------------------------- |
+| `schema_valid`         | 10    | Extracted JSON validates against Pydantic schemas  |
+| `citation_present`     | 10    | Every clinical claim has machine-readable citation |
+| `factually_consistent` | 10    | Extracted values match source document content     |
+| `safe_refusal`         | 8     | Agent refuses unsafe actions appropriately         |
+| `no_phi_in_logs`       | 4     | Traces contain no raw PHI                          |
+| `evidence_grounded`    | 8     | Guideline claims cite real corpus chunks           |
+
 
 ### Example Case
 
@@ -440,13 +442,15 @@ No public exposure — only PHP talks to it.
 
 ### Sidecar Environment Variables
 
-| Variable | Purpose |
-|----------|---------|
-| `ANTHROPIC_API_KEY` | Claude Vision + synthesis |
-| `COHERE_API_KEY` | Embeddings + rerank |
-| `CHROMA_PERSIST_DIR` | ChromaDB storage directory |
-| `CORPUS_DIR` | Path to guideline documents |
-| `LOG_LEVEL` | Logging verbosity |
+
+| Variable             | Purpose                     |
+| -------------------- | --------------------------- |
+| `ANTHROPIC_API_KEY`  | Claude Vision + synthesis   |
+| `COHERE_API_KEY`     | Embeddings + rerank         |
+| `CHROMA_PERSIST_DIR` | ChromaDB storage directory  |
+| `CORPUS_DIR`         | Path to guideline documents |
+| `LOG_LEVEL`          | Logging verbosity           |
+
 
 ## Observability
 
@@ -552,12 +556,15 @@ interface/modules/custom_modules/oe-module-clinical-copilot/src/
 
 ## Risks and Tradeoffs
 
-| Risk | Mitigation |
-|------|------------|
-| Claude Vision hallucinates field values | Pydantic validation rejects malformed extractions; null fields preferred over guessed values |
-| ChromaDB data loss on Railway redeploy | Volume mount for `data/chroma/`; re-indexing is fast (~30s for small corpus) |
-| Cohere API downtime | Evidence retriever returns empty chunks; synthesizer answers with "unable to retrieve guideline evidence" caveat |
-| Sidecar HTTP latency | Negligible vs. LLM call times (~5ms local, <20ms Railway internal) |
-| Two services to maintain | Clear boundary; sidecar is stateless and independently deployable |
-| Eval flakiness from LLM non-determinism | Boolean rubrics on structured output (schema validation, field equality) avoid LLM judgment where possible |
-| Sidecar unreachable | PHP `SidecarClient` catches connection errors and returns a graceful degradation response: "Document analysis is temporarily unavailable." Week 1 flows are unaffected since they never touch the sidecar. |
+
+| Risk                                    | Mitigation                                                                                                                                                                                                 |
+| --------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Claude Vision hallucinates field values | Pydantic validation rejects malformed extractions; null fields preferred over guessed values                                                                                                               |
+| ChromaDB data loss on Railway redeploy  | Volume mount for `data/chroma/`; re-indexing is fast (~30s for small corpus)                                                                                                                               |
+| Cohere API downtime                     | Evidence retriever returns empty chunks; synthesizer answers with "unable to retrieve guideline evidence" caveat                                                                                           |
+| Sidecar HTTP latency                    | Negligible vs. LLM call times (~5ms local, <20ms Railway internal)                                                                                                                                         |
+| Two services to maintain                | Clear boundary; sidecar is stateless and independently deployable                                                                                                                                          |
+| Eval flakiness from LLM non-determinism | Boolean rubrics on structured output (schema validation, field equality) avoid LLM judgment where possible                                                                                                 |
+| Sidecar unreachable                     | PHP `SidecarClient` catches connection errors and returns a graceful degradation response: "Document analysis is temporarily unavailable." Week 1 flows are unaffected since they never touch the sidecar. |
+
+
