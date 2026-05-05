@@ -255,6 +255,52 @@ final class CopilotController
     }
 
     /**
+     * List lab reports and intake forms for the active patient.
+     *
+     * GET /api/copilot/documents
+     */
+    public function documents(HttpRestRequest $request): Response
+    {
+        RestConfig::request_authorization_check($request, 'patients', 'demo');
+
+        $patientUuid = $this->patientContextResolver->resolveActivePatientUuidString($request);
+        if ($patientUuid === '') {
+            return RestControllerHelper::responseHandler(['error' => 'No active patient in session. Open a patient chart first.'], null, 400);
+        }
+
+        if (!$this->hasPatientAccess($request, $patientUuid)) {
+            return RestControllerHelper::responseHandler(['error' => 'Not authorized for this patient.'], null, 403);
+        }
+
+        $pid = (int) $request->getSession()->get('pid', 0);
+
+        $sql = "SELECT d.id, d.name, d.date, d.mimetype, d.size, c.name AS category
+                FROM documents d
+                JOIN categories_to_documents ctd ON ctd.document_id = d.id
+                JOIN categories c ON c.id = ctd.category_id
+                WHERE d.foreign_id = ?
+                  AND d.deleted = 0
+                  AND c.name IN ('Lab Report', 'Patient Information')
+                ORDER BY d.date DESC";
+
+        $results = \OpenEMR\Common\Database\QueryUtils::fetchRecords($sql, [$pid]);
+
+        $documents = [];
+        foreach ($results as $row) {
+            $documents[] = [
+                'id' => (int) $row['id'],
+                'name' => $row['name'],
+                'date' => $row['date'],
+                'category' => $row['category'],
+                'mimetype' => $row['mimetype'],
+                'size' => (int) $row['size'],
+            ];
+        }
+
+        return RestControllerHelper::responseHandler($documents, null, 200);
+    }
+
+    /**
      * Inject the copilot widget into the **top-level frame** so it remains
      * visible across tab switches (Dashboard → Visit History, etc.).
      *
