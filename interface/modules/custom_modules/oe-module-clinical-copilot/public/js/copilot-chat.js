@@ -73,6 +73,39 @@
     var retryButton = document.getElementById('copilot-retry');
     var suggestionsEl = document.getElementById('copilot-suggestions');
 
+    var minimizeButton = document.getElementById('copilot-minimize');
+    var collapsedStorageKey = 'clinicalCopilotCollapsed:' + state.pid;
+
+    function isCollapsed() {
+        return root.classList.contains('copilot-collapsed');
+    }
+
+    function setCollapsed(collapsed) {
+        if (collapsed) {
+            root.classList.add('copilot-collapsed');
+            if (minimizeButton) { minimizeButton.innerHTML = '&#x002B;'; minimizeButton.title = 'Expand'; }
+        } else {
+            root.classList.remove('copilot-collapsed');
+            if (minimizeButton) { minimizeButton.innerHTML = '&#x2212;'; minimizeButton.title = 'Minimize'; }
+        }
+        try { sessionStorage.setItem(collapsedStorageKey, collapsed ? '1' : '0'); } catch (e) {}
+    }
+
+    // Restore collapsed state
+    (function () {
+        try {
+            if (sessionStorage.getItem(collapsedStorageKey) === '1') {
+                setCollapsed(true);
+            }
+        } catch (e) {}
+    })();
+
+    if (minimizeButton) {
+        minimizeButton.addEventListener('click', function () {
+            setCollapsed(!isCollapsed());
+        });
+    }
+
     function renderShell() {
         root.innerHTML = [
             '<div class="copilot-resize-handle" id="copilot-resize-handle"></div>',
@@ -83,6 +116,7 @@
             '<button id="copilot-history-btn" type="button" class="copilot-control-btn">History</button>',
             '<button id="copilot-clear" type="button" class="copilot-control-btn">Clear view</button>',
             '<button id="copilot-retry" type="button" class="copilot-control-btn" disabled>Retry</button>',
+            '<button id="copilot-minimize" type="button" class="copilot-minimize-btn" title="Minimize">&#x2212;</button>',
             '</div>',
             '</div>',
             '<div class="copilot-history" id="copilot-history"></div>',
@@ -1084,6 +1118,7 @@
             root.dataset.apiCsrf = newCsrf;
             conversationStorageKey = 'clinicalCopilotConversation:' + pid;
             briefingCacheKey = 'clinicalCopilotBriefing:v' + BRIEFING_CACHE_VERSION + ':' + pid;
+            collapsedStorageKey = 'clinicalCopilotCollapsed:' + pid;
             activeTab = categoryOrder[0];
             if (retryButton) { retryButton.disabled = true; }
             if (sendButton) { sendButton.disabled = false; }

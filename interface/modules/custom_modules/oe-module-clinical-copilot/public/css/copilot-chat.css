@@ -499,3 +499,31 @@
     cursor: default;
     color: #6b7280;
 }
+
+/* -- Collapsed widget state -- */
+
+#clinical-copilot-root.copilot-collapsed {
+    height: auto !important;
+    min-height: unset;
+}
+
+#clinical-copilot-root.copilot-collapsed .copilot-history,
+#clinical-copilot-root.copilot-collapsed .copilot-composer,
+#clinical-copilot-root.copilot-collapsed .copilot-suggestions,
+#clinical-copilot-root.copilot-collapsed .copilot-resize-handle,
+#clinical-copilot-root.copilot-collapsed .copilot-documents-panel {
+    display: none;
+}
+
+#clinical-copilot-root.copilot-collapsed .copilot-header {
+    border-bottom: none;
+}
+
+.copilot-minimize-btn {
+    font-size: 0.7rem;
+    border: 1px solid #d3d3d3;
+    background: #fafafa;
+    border-radius: 4px;
+    padding: 0.2rem 0.45rem;
+    cursor: pointer;
+}
