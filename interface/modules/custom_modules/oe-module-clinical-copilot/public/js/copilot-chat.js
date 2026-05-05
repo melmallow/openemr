@@ -106,6 +106,108 @@
         });
     }
 
+    var docsButton = document.getElementById('copilot-docs-btn');
+    var docsPanel = document.getElementById('copilot-documents-panel');
+    var docsPanelActive = false;
+
+    function showDocumentsPanel() {
+        docsPanelActive = true;
+        if (historyEl) { historyEl.style.display = 'none'; }
+        if (suggestionsEl) { suggestionsEl.style.display = 'none'; }
+        var composer = root.querySelector('.copilot-composer');
+        if (composer) { composer.style.display = 'none'; }
+        if (docsPanel) { docsPanel.style.display = ''; }
+        fetchDocuments();
+    }
+
+    function hideDocumentsPanel() {
+        docsPanelActive = false;
+        if (docsPanel) { docsPanel.style.display = 'none'; }
+        if (historyEl) { historyEl.style.display = ''; }
+        if (suggestionsEl) { suggestionsEl.style.display = ''; }
+        var composer = root.querySelector('.copilot-composer');
+        if (composer) { composer.style.display = ''; }
+    }
+
+    async function fetchDocuments() {
+        if (!docsPanel) { return; }
+        docsPanel.innerHTML = '<div class="copilot-doc-loading">Loading documents...</div>';
+
+        var apiCsrf = getApiCsrfToken();
+        if (!apiCsrf) {
+            docsPanel.innerHTML = '<div class="copilot-doc-empty">Unable to load documents (no CSRF token).</div>';
+            return;
+        }
+
+        try {
+            if (typeof top !== 'undefined' && typeof top.restoreSession === 'function') {
+                top.restoreSession();
+            }
+            var url = resolveApiBaseUrl() + '/apis/default/api/copilot/documents';
+            var response = await fetch(url, {
+                method: 'GET',
+                credentials: 'same-origin',
+                headers: { APICSRFTOKEN: apiCsrf }
+            });
+            var payload = await response.json().catch(function () { return {}; });
+            var docs = unwrapApiPayload(payload);
+
+            if (!response.ok) {
+                docsPanel.innerHTML = '<div class="copilot-doc-empty">Failed to load documents.</div>';
+                return;
+            }
+
+            if (!Array.isArray(docs) || docs.length === 0) {
+                docsPanel.innerHTML = '<div class="copilot-doc-empty">No lab reports or intake forms found for this patient.</div>';
+                return;
+            }
+
+            renderDocumentsList(docs);
+        } catch (e) {
+            docsPanel.innerHTML = '<div class="copilot-doc-empty">Error loading documents.</div>';
+        }
+    }
+
+    function renderDocumentsList(docs) {
+        if (!docsPanel) { return; }
+        var html = '<h3>Patient Documents</h3>';
+        docs.forEach(function (doc) {
+            var icon = doc.mimetype === 'application/pdf' ? '&#x1F4C4;' : '&#x1F4CE;';
+            var dateStr = doc.date ? new Date(doc.date).toLocaleDateString() : '';
+            var sizeStr = doc.size ? formatFileSize(doc.size) : '';
+            var meta = [dateStr, doc.category, sizeStr].filter(Boolean).join(' \u00B7 ');
+            html += '<div class="copilot-doc-item">' +
+                '<span class="copilot-doc-icon">' + icon + '</span>' +
+                '<div class="copilot-doc-info">' +
+                '<div class="copilot-doc-name">' + escapeHtml(doc.name || 'Untitled') + '</div>' +
+                '<div class="copilot-doc-meta">' + escapeHtml(meta) + '</div>' +
+                '</div></div>';
+        });
+        docsPanel.innerHTML = html;
+    }
+
+    function formatFileSize(bytes) {
+        if (bytes < 1024) { return bytes + ' B'; }
+        if (bytes < 1048576) { return Math.round(bytes / 1024) + ' KB'; }
+        return (bytes / 1048576).toFixed(1) + ' MB';
+    }
+
+    function escapeHtml(str) {
+        var div = document.createElement('div');
+        div.appendChild(document.createTextNode(str));
+        return div.innerHTML;
+    }
+
+    if (docsButton) {
+        docsButton.addEventListener('click', function () {
+            if (docsPanelActive) {
+                hideDocumentsPanel();
+            } else {
+                showDocumentsPanel();
+            }
+        });
+    }
+
     function renderShell() {
         root.innerHTML = [
             '<div class="copilot-resize-handle" id="copilot-resize-handle"></div>',
@@ -114,12 +216,14 @@
             '<div class="copilot-controls">',
             '<button id="copilot-new" type="button" class="copilot-control-btn">New conversation</button>',
             '<button id="copilot-history-btn" type="button" class="copilot-control-btn">History</button>',
+            '<button id="copilot-docs-btn" type="button" class="copilot-control-btn">Documents</button>',
             '<button id="copilot-clear" type="button" class="copilot-control-btn">Clear view</button>',
             '<button id="copilot-retry" type="button" class="copilot-control-btn" disabled>Retry</button>',
             '<button id="copilot-minimize" type="button" class="copilot-minimize-btn" title="Minimize">&#x2212;</button>',
             '</div>',
             '</div>',
             '<div class="copilot-history" id="copilot-history"></div>',
+            '<div class="copilot-documents-panel" id="copilot-documents-panel" style="display:none;"></div>',
             '<div class="copilot-composer">',
             '<textarea id="copilot-message" placeholder="Ask about this patient..."></textarea>',
             '<button id="copilot-send" type="button">Send</button>',
@@ -991,6 +1095,7 @@
     }
     if (newButton) {
         newButton.addEventListener('click', function () {
+            hideDocumentsPanel();
             startNewConversation();
         });
     }
@@ -1002,6 +1107,7 @@
     }
     if (clearButton) {
         clearButton.addEventListener('click', function () {
+            hideDocumentsPanel();
             clearTranscriptView();
         });
     }
@@ -1124,6 +1230,12 @@
             if (sendButton) { sendButton.disabled = false; }
             if (messageInput) { messageInput.disabled = false; messageInput.value = ''; }
             clearTranscriptView();
+            docsPanelActive = false;
+            if (docsPanel) { docsPanel.style.display = 'none'; docsPanel.innerHTML = ''; }
+            if (historyEl) { historyEl.style.display = ''; }
+            if (suggestionsEl) { suggestionsEl.style.display = ''; }
+            var composer = root.querySelector('.copilot-composer');
+            if (composer) { composer.style.display = ''; }
             renderSuggestions();
             var cached = restoreCachedBriefing();
             if (cached) {
