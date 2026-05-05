@@ -126,6 +126,30 @@ final class DocumentStorageService implements DocumentStorageServiceInterface
         }
     }
 
+    public function isDocumentExtracted(int $documentId, int $pid): bool
+    {
+        // Check labs: procedure_result rows linked to this document
+        $labRows = \OpenEMR\Common\Database\QueryUtils::fetchRecords(
+            "SELECT COUNT(*) AS cnt FROM procedure_result WHERE document_id = ?",
+            [$documentId]
+        );
+        if (isset($labRows[0]['cnt']) && (int) $labRows[0]['cnt'] > 0) {
+            return true;
+        }
+
+        // Check intake: lists rows with the copilot extraction marker
+        $marker = '%[copilot:extracted:doc_id:' . $documentId . ']%';
+        $listRows = \OpenEMR\Common\Database\QueryUtils::fetchRecords(
+            "SELECT COUNT(*) AS cnt FROM lists WHERE pid = ? AND comments LIKE ?",
+            [$pid, $marker]
+        );
+        if (isset($listRows[0]['cnt']) && (int) $listRows[0]['cnt'] > 0) {
+            return true;
+        }
+
+        return false;
+    }
+
     private function resolvePidFromUuid(string $patientUuid): int
     {
         $row = \OpenEMR\Common\Database\QueryUtils::fetchRecords(
