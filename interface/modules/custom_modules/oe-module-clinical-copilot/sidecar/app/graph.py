@@ -147,10 +147,15 @@ def run_orchestration(
     doc_type: str | None = None,
     patient_context: str = "",
     document_references: list[dict] | None = None,
+    previous_extractions: dict | None = None,
     request_id: str = "",
 ) -> dict[str, Any]:
     """Run the full supervisor flow."""
     doc_file = base64.b64decode(file_b64) if file_b64 else None
+
+    # For question-only flows, seed extracted_data from previously stored extractions
+    # so the synthesizer can build document-level citations
+    initial_extracted = previous_extractions if (doc_file is None and previous_extractions) else None
 
     initial_state: CopilotState = {
         "patient_uuid": patient_uuid,
@@ -158,7 +163,7 @@ def run_orchestration(
         "doc_file": doc_file,
         "doc_type": doc_type,
         "document_id": "",
-        "extracted_data": None,
+        "extracted_data": initial_extracted,
         "evidence_chunks": [],
         "tool_trace": [],
         "final_answer": None,
