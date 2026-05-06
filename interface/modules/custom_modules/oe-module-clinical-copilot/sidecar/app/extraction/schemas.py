@@ -1,6 +1,5 @@
 """Pydantic schemas for document extraction results."""
 
-from datetime import date
 from typing import Literal
 
 from pydantic import BaseModel
@@ -34,11 +33,11 @@ class LabResult(BaseModel):
 
     test_name: str
     value: str
-    unit: str
-    reference_range: str
-    collection_date: date
-    abnormal_flag: bool
-    source_citation: Citation
+    unit: str | None = None
+    reference_range: str | None = None
+    collection_date: str | None = None  # kept as str; date parsing varies across lab PDFs
+    abnormal_flag: bool | None = None
+    source_citation: Citation | None = None
 
 
 class LabReport(BaseModel):
@@ -55,10 +54,16 @@ class Demographics(BaseModel):
     last_name: str | None = None
     dob: str | None = None
     sex: str | None = None
+    gender_identity: str | None = None
+    race: str | None = None
+    ethnicity: str | None = None
     address: str | None = None
     phone: str | None = None
     email: str | None = None
     insurance: str | None = None
+    insurance_member_id: str | None = None
+    insurance_group: str | None = None
+    mrn: str | None = None
 
 
 class Medication(BaseModel):
@@ -67,6 +72,10 @@ class Medication(BaseModel):
     name: str
     dose: str
     frequency: str
+    route: str | None = None
+    rxnorm: str | None = None
+    reason: str | None = None
+    started: str | None = None  # year or date string
 
 
 class Allergy(BaseModel):
@@ -74,6 +83,28 @@ class Allergy(BaseModel):
 
     substance: str
     reaction: str
+    severity: str | None = None
+    onset: str | None = None
+    snomed_code: str | None = None
+
+
+class ActiveProblem(BaseModel):
+    """An active medical problem from the patient's problem list."""
+
+    condition: str
+    icd10: str | None = None
+    snomed_code: str | None = None
+
+
+class SocialHistory(BaseModel):
+    """Patient social history fields from an intake form."""
+
+    tobacco: str | None = None
+    alcohol: str | None = None
+    recreational_drugs: str | None = None
+    exercise: str | None = None
+    occupation: str | None = None
+    caffeine: str | None = None
 
 
 class FamilyHistoryEntry(BaseModel):
@@ -90,6 +121,9 @@ class IntakeForm(BaseModel):
     chief_concern: str
     current_medications: list[Medication]
     allergies: list[Allergy]
+    active_problems: list[ActiveProblem] = []
+    surgical_history: list[str] = []
+    social_history: SocialHistory | None = None
     family_history: list[FamilyHistoryEntry]
     source_citation: Citation
     source_document_id: str

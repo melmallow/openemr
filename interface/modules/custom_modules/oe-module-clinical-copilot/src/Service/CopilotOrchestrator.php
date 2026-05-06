@@ -36,11 +36,16 @@ final class CopilotOrchestrator
         'recommend',
         'evidence',
         'should i',
+        'should we',
         'standard of care',
         'best practice',
         'treatment option',
         'what changed',
         'pay attention',
+        'screening',
+        'immunization',
+        'vaccine',
+        'management of',
     ];
 
     /**
@@ -391,6 +396,9 @@ final class CopilotOrchestrator
         // Fetch document references so the synthesizer can cite specific documents
         $documentReferences = $this->fetchDocumentReferences($patientUuid);
 
+        // Fetch previously extracted data so question-only flows can cite source documents
+        $previousExtractions = $this->fetchPreviousExtractions($patientUuid);
+
         $result = $this->sidecarClient->orchestrate(
             $message,
             $patientUuid,
@@ -399,6 +407,7 @@ final class CopilotOrchestrator
             $parentRunId,
             $patientContext,
             $documentReferences,
+            $previousExtractions,
         );
 
         $latencyMs = (int) round((microtime(true) - $t0) * 1000);
@@ -458,6 +467,64 @@ final class CopilotOrchestrator
                 ORDER BY d.date DESC";
 
         return \OpenEMR\Common\Database\QueryUtils::fetchRecords($sql, [$pid]);
+    }
+
+    /**
+     * Fetch previously extracted data (raw extraction JSONs) so question-only flows
+     * can build document-level citations without re-extracting.
+     *
+     * Merges all raw extractions into a single dict with combined results, medications, etc.
+     *
+     * @return array<string, mixed>
+     */
+    private function fetchPreviousExtractions(string $patientUuid): array
+    {
+        $pid = $this->documentStorage->resolvePidFromUuid($patientUuid);
+        if ($pid === 0) {
+            return [];
+        }
+
+        $rawExtractions = $this->documentStorage->getRawExtractions($pid);
+        if ($rawExtractions === []) {
+            return [];
+        }
+
+        // Merge all extractions into a single dict, replacing source_id placeholders
+        $merged = [];
+        foreach ($rawExtractions as $extraction) {
+            $data = $extraction['extracted_data'];
+            $docId = (string) $extraction['document_id'];
+
+            // Lab results — replace source_id placeholder with actual document ID
+            if (isset($data['results']) && is_array($data['results'])) {
+                foreach ($data['results'] as &$result) {
+                    if (isset($result['source_citation']['source_id'])) {
+                        $result['source_citation']['source_id'] = $docId;
+                    }
+                }
+                unset($result);
+                $merged['results'] = array_merge($merged['results'] ?? [], $data['results']);
+            }
+
+            // Intake top-level citation
+            if (isset($data['source_citation']['source_id'])) {
+                $data['source_citation']['source_id'] = $docId;
+            }
+
+            // Intake fields
+            foreach (['chief_concern', 'demographics', 'source_citation'] as $key) {
+                if (isset($data[$key]) && !isset($merged[$key])) {
+                    $merged[$key] = $data[$key];
+                }
+            }
+            foreach (['current_medications', 'allergies', 'active_problems', 'family_history'] as $key) {
+                if (isset($data[$key]) && is_array($data[$key])) {
+                    $merged[$key] = array_merge($merged[$key] ?? [], $data[$key]);
+                }
+            }
+        }
+
+        return $merged;
     }
 
     /**

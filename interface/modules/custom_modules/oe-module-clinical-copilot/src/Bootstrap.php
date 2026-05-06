@@ -78,6 +78,10 @@ final class Bootstrap
             return (new CopilotController())->extractDocuments($request);
         });
 
+        $event->addToRouteMap('GET /api/copilot/extracted-data', static function ($request) {
+            return (new CopilotController())->extractedData($request);
+        });
+
         return $event;
     }
 

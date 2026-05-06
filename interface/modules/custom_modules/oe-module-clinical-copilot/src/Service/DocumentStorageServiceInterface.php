@@ -38,6 +38,20 @@ interface DocumentStorageServiceInterface
     public function persistIntakeData(string $patientUuid, int $documentId, array $extractedIntake): void;
 
     /**
+     * Persist the raw strict-schema extraction JSON for a document.
+     *
+     * @param array<string, mixed> $extractedData
+     */
+    public function persistRawExtraction(int $pid, int $documentId, string $docType, array $extractedData): void;
+
+    /**
+     * Retrieve all raw extraction JSONs for a patient.
+     *
+     * @return list<array{document_id: int, doc_type: string, extracted_data: array<string, mixed>}>
+     */
+    public function getRawExtractions(int $pid): array;
+
+    /**
      * Check if a document has already been extracted (dedup guard).
      */
     public function isDocumentExtracted(int $documentId, int $pid): bool;

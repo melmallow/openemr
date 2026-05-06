@@ -53,10 +53,27 @@ Rules:
 - Return strict JSON matching this schema:
 
 {
-  "demographics": {"first_name": "", "last_name": "", "dob": "", "sex": "", "address": "", "phone": "", "email": "", "insurance": ""},
+  "demographics": {
+    "first_name": "", "last_name": "", "dob": "YYYY-MM-DD",
+    "sex": "", "gender_identity": "", "race": "", "ethnicity": "",
+    "address": "", "phone": "", "email": "",
+    "insurance": "", "insurance_member_id": "", "insurance_group": "",
+    "mrn": ""
+  },
   "chief_concern": "string",
-  "current_medications": [{"name": "", "dose": "", "frequency": ""}],
-  "allergies": [{"substance": "", "reaction": ""}],
+  "current_medications": [
+    {"name": "", "dose": "", "frequency": "", "route": "", "rxnorm": "", "reason": "", "started": ""}
+  ],
+  "allergies": [
+    {"substance": "", "reaction": "", "severity": "", "onset": "", "snomed_code": ""}
+  ],
+  "active_problems": [
+    {"condition": "", "icd10": "", "snomed_code": ""}
+  ],
+  "surgical_history": ["string"],
+  "social_history": {
+    "tobacco": "", "alcohol": "", "recreational_drugs": "", "exercise": "", "occupation": "", "caffeine": ""
+  },
   "family_history": [{"relation": "", "condition": ""}],
   "source_citation": {
     "source_type": "intake_form",
@@ -264,8 +281,14 @@ class PdfExtractor:
                 results=response["results"],
                 source_document_id=document_id,
             )
-        except (KeyError, ValueError, TypeError):
-            logger.warning("Failed to parse lab response", extra={"document_id": document_id})
+        except Exception as exc:
+            logger.warning(
+                "Failed to parse lab response: %s | raw response keys: %s | first result: %s",
+                exc,
+                list(response.keys()),
+                response.get("results", [{}])[0] if response.get("results") else "no results",
+                extra={"document_id": document_id},
+            )
             return None
 
     def _parse_intake_response(self, response: dict, document_id: str) -> IntakeForm | None:
@@ -276,10 +299,18 @@ class PdfExtractor:
                 chief_concern=response["chief_concern"],
                 current_medications=response["current_medications"],
                 allergies=response["allergies"],
+                active_problems=response.get("active_problems", []),
+                surgical_history=response.get("surgical_history", []),
+                social_history=response.get("social_history"),
                 family_history=response["family_history"],
                 source_citation=response["source_citation"],
                 source_document_id=document_id,
             )
-        except (KeyError, ValueError, TypeError):
-            logger.warning("Failed to parse intake response", extra={"document_id": document_id})
+        except Exception as exc:
+            logger.warning(
+                "Failed to parse intake response: %s | raw response keys: %s",
+                exc,
+                list(response.keys()),
+                extra={"document_id": document_id},
+            )
             return None

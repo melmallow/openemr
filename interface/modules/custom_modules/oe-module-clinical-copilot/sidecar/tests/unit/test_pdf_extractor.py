@@ -7,7 +7,7 @@ from unittest.mock import MagicMock, patch
 import pytest
 
 from app.extraction.pdf_extractor import PdfExtractor
-from app.extraction.schemas import LabReport
+from app.extraction.schemas import IntakeForm, LabReport
 
 
 class TestExtractText:
@@ -112,3 +112,122 @@ class TestExtractLab:
             report = self.extractor.extract_lab(b"fake-pdf", "doc-123")
 
         assert report is None
+
+
+class TestExtractIntake:
+    """Tests for extract_intake method."""
+
+    def setup_method(self) -> None:
+        self.extractor = PdfExtractor(anthropic_api_key="test-key")
+
+    def _minimal_claude_response(self) -> dict:
+        """Minimal valid response Claude might return for an intake form."""
+        return {
+            "demographics": {
+                "first_name": "Margaret", "last_name": "Chen", "dob": "1953-09-14",
+                "sex": "Female", "gender_identity": "Female", "race": "Asian",
+                "ethnicity": "Not Hispanic or Latino", "address": "4421 Magnolia Ave, Berkeley CA",
+                "phone": "(510) 555-0148", "email": "mchen@example.com",
+                "insurance": "BlueCross BlueShield", "insurance_member_id": "BCB-XX-887421",
+                "insurance_group": "GRP22019", "mrn": "MRN-2026-04481",
+            },
+            "chief_concern": "Follow-up, ankle swelling",
+            "current_medications": [
+                {"name": "Metformin", "dose": "1000mg", "frequency": "twice daily",
+                 "route": "PO", "rxnorm": "861007", "reason": "Type 2 diabetes", "started": "2020"},
+                {"name": "Furosemide", "dose": "20mg", "frequency": "daily",
+                 "route": "PO", "rxnorm": "310429", "reason": "Fluid retention", "started": "2025"},
+            ],
+            "allergies": [
+                {"substance": "Penicillin", "reaction": "Hives", "severity": "Moderate",
+                 "onset": "1999", "snomed_code": "91936005"},
+            ],
+            "active_problems": [
+                {"condition": "Type 2 diabetes mellitus", "icd10": "E11.9", "snomed_code": "44054006"},
+                {"condition": "Atrial fibrillation", "icd10": "I48.91", "snomed_code": "49436004"},
+            ],
+            "surgical_history": ["Laparoscopic cholecystectomy (2014)"],
+            "social_history": {
+                "tobacco": "Former smoker (quit 2008)", "alcohol": "2-3 glasses/week",
+                "recreational_drugs": "None", "exercise": "Walking 3x/week",
+                "occupation": "Librarian", "caffeine": "2 cups/day",
+            },
+            "family_history": [{"relation": "Father", "condition": "Myocardial infarction"}],
+            "source_citation": {
+                "source_type": "intake_form",
+                "source_id": "intake-001",
+                "page_or_section": 1,
+                "field_or_chunk_id": "demographics",
+                "quote_or_value": "Chen, Margaret L.",
+            },
+        }
+
+    def test_extract_intake_parses_full_response(self) -> None:
+        """extract_intake returns IntakeForm with all new fields populated."""
+        with (
+            patch.object(self.extractor, "_extract_text", return_value="intake form text " * 10),
+            patch.object(self.extractor, "_call_claude", return_value=self._minimal_claude_response()),
+        ):
+            form = self.extractor.extract_intake(b"fake-pdf", "intake-001")
+
+        assert form is not None
+        assert isinstance(form, IntakeForm)
+        assert form.demographics.first_name == "Margaret"
+        assert form.demographics.dob == "1953-09-14"
+        assert form.demographics.mrn == "MRN-2026-04481"
+        assert form.demographics.race == "Asian"
+        assert form.demographics.insurance_member_id == "BCB-XX-887421"
+        assert len(form.current_medications) == 2
+        assert form.current_medications[0].name == "Metformin"
+        assert form.current_medications[0].route == "PO"
+        assert form.current_medications[0].rxnorm == "861007"
+        assert form.current_medications[1].name == "Furosemide"
+        assert len(form.allergies) == 1
+        assert form.allergies[0].severity == "Moderate"
+        assert form.allergies[0].snomed_code == "91936005"
+        assert len(form.active_problems) == 2
+        assert form.active_problems[0].condition == "Type 2 diabetes mellitus"
+        assert form.active_problems[0].icd10 == "E11.9"
+        assert form.surgical_history == ["Laparoscopic cholecystectomy (2014)"]
+        assert form.social_history is not None
+        assert form.social_history.tobacco == "Former smoker (quit 2008)"
+        assert form.social_history.occupation == "Librarian"
+        assert form.source_document_id == "intake-001"
+
+    def test_extract_intake_handles_missing_optional_sections(self) -> None:
+        """extract_intake succeeds when Claude omits optional sections."""
+        response = self._minimal_claude_response()
+        del response["active_problems"]
+        del response["surgical_history"]
+        del response["social_history"]
+
+        with (
+            patch.object(self.extractor, "_extract_text", return_value="intake form text " * 10),
+            patch.object(self.extractor, "_call_claude", return_value=response),
+        ):
+            form = self.extractor.extract_intake(b"fake-pdf", "intake-001")
+
+        assert form is not None
+        assert form.active_problems == []
+        assert form.surgical_history == []
+        assert form.social_history is None
+
+    def test_extract_intake_returns_none_on_invalid_response(self) -> None:
+        """extract_intake returns None when Claude returns an unparseable structure."""
+        with (
+            patch.object(self.extractor, "_extract_text", return_value="intake form text " * 10),
+            patch.object(self.extractor, "_call_claude", return_value={"invalid": "structure"}),
+        ):
+            form = self.extractor.extract_intake(b"fake-pdf", "intake-001")
+
+        assert form is None
+
+    def test_extract_intake_returns_none_on_exception(self) -> None:
+        """extract_intake returns None when _call_claude raises an exception."""
+        with (
+            patch.object(self.extractor, "_extract_text", return_value="intake form text " * 10),
+            patch.object(self.extractor, "_call_claude", side_effect=Exception("API error")),
+        ):
+            form = self.extractor.extract_intake(b"fake-pdf", "intake-001")
+
+        assert form is None

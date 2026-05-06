@@ -73,7 +73,9 @@
         isLoading: false,
         lastUserMessage: '',
         hadHistoryFromServer: false,
-        loadingNode: null
+        loadingNode: null,
+        lastRagDebug: null,        // stores the most recent sidecar response for the dev debug panel
+        lastExtractionDebug: null  // stores the most recent extraction result for the dev debug panel
     };
     var conversationStorageKey = 'clinicalCopilotConversation:' + state.pid;
     var BRIEFING_CACHE_VERSION = 4;
@@ -309,12 +311,17 @@
 
             if (!Array.isArray(docs) || docs.length === 0) {
                 docsPanel.innerHTML = '<div class="copilot-doc-empty">No lab reports or intake forms found for this patient.</div>';
+                renderDebugSection();
+                await renderExtractionDebugAfterPanel();
                 return;
             }
 
             renderDocumentsList(docs);
+            await renderExtractionDebugAfterPanel();
         } catch (e) {
             docsPanel.innerHTML = '<div class="copilot-doc-empty">Error loading documents.</div>';
+            renderDebugSection();
+            await renderExtractionDebugAfterPanel();
         }
     }
 
@@ -337,6 +344,79 @@
                 '</div></div>';
         });
         docsPanel.innerHTML = html;
+        renderDebugSection();
+        // Extraction debug is appended by renderExtractionDebugAfterPanel(), called from fetchDocuments()
+    }
+
+    /**
+     * Render extraction debug section after the panel HTML is stable.
+     * Uses cached state if available; otherwise fetches from the API.
+     * Must be called after docsPanel.innerHTML has been set.
+     */
+    async function renderExtractionDebugAfterPanel() {
+        if (!docsPanel) { return; }
+        // Always fetch fresh extraction data from the DB so it shows
+        // regardless of whether a chat question was asked this session.
+        await fetchExtractionDebug();
+    }
+
+    /**
+     * Dev debug section \u2014 appended to the Documents panel.
+     * Shows the raw JSON from the most recent sidecar (RAG) response so you can
+     * inspect evidence chunks and citations without leaving the UI.
+     * Only visible when a sidecar response has been received in this session.
+     */
+    function renderDebugSection() {
+        if (!docsPanel || !state.lastRagDebug) { return; }
+        var wrapper = document.createElement('div');
+        wrapper.className = 'copilot-debug-section';
+
+        var toggle = document.createElement('button');
+        toggle.type = 'button';
+        toggle.className = 'copilot-debug-toggle';
+        toggle.textContent = '\uD83D\uDEE0 Dev: Last RAG Response';
+        wrapper.appendChild(toggle);
+
+        var pre = document.createElement('pre');
+        pre.className = 'copilot-debug-pre';
+        pre.style.display = 'none';
+        pre.textContent = JSON.stringify(state.lastRagDebug, null, 2);
+        wrapper.appendChild(pre);
+
+        var copyBtn = document.createElement('button');
+        copyBtn.type = 'button';
+        copyBtn.className = 'copilot-debug-copy';
+        copyBtn.textContent = 'Copy JSON';
+        copyBtn.style.display = 'none';
+        wrapper.appendChild(copyBtn);
+
+        toggle.addEventListener('click', function () {
+            var open = pre.style.display !== 'none';
+            pre.style.display = open ? 'none' : 'block';
+            copyBtn.style.display = open ? 'none' : 'inline-block';
+            toggle.textContent = open ? '\uD83D\uDEE0 Dev: Last RAG Response' : '\uD83D\uDEE0 Dev: Last RAG Response \u25B2';
+        });
+
+        copyBtn.addEventListener('click', function () {
+            if (navigator.clipboard) {
+                navigator.clipboard.writeText(pre.textContent).then(function () {
+                    copyBtn.textContent = 'Copied!';
+                    setTimeout(function () { copyBtn.textContent = 'Copy JSON'; }, 2000);
+                });
+            } else {
+                // Fallback for older browsers
+                var ta = document.createElement('textarea');
+                ta.value = pre.textContent;
+                document.body.appendChild(ta);
+                ta.select();
+                document.execCommand('copy');
+                document.body.removeChild(ta);
+                copyBtn.textContent = 'Copied!';
+                setTimeout(function () { copyBtn.textContent = 'Copy JSON'; }, 2000);
+            }
+        });
+
+        docsPanel.appendChild(wrapper);
     }
 
     function formatFileSize(bytes) {
@@ -351,19 +431,108 @@
         return div.innerHTML;
     }
 
-    function triggerExtraction() {
+    async function fetchExtractionDebug() {
         var apiCsrf = getApiCsrfToken();
         if (!apiCsrf) { return; }
         try {
             if (typeof top !== 'undefined' && typeof top.restoreSession === 'function') {
                 top.restoreSession();
             }
-            fetch(resolveApiBaseUrl() + '/apis/default/api/copilot/extract-documents', {
+            var response = await fetch(resolveApiBaseUrl() + '/apis/default/api/copilot/extracted-data', {
+                method: 'GET',
+                credentials: 'same-origin',
+                headers: { APICSRFTOKEN: apiCsrf }
+            });
+            var payload = await response.json().catch(function () { return {}; });
+            var data = unwrapApiPayload(payload);
+            if (!response.ok || !data) { return; }
+
+            var hasLabs = Array.isArray(data.lab_results) && data.lab_results.length > 0;
+            var hasIntake = Array.isArray(data.intake_data) && data.intake_data.length > 0;
+            var hasRaw = Array.isArray(data.raw_extractions) && data.raw_extractions.length > 0;
+            if (!hasLabs && !hasIntake && !hasRaw) { return; }
+
+            // Persist in state so it survives panel rebuilds, then render
+            state.lastExtractionDebug = data;
+            renderExtractionDebugSection(data);
+        } catch (e) {
+            // Non-critical — silently skip
+        }
+    }
+
+    function renderExtractionDebugSection(data) {
+        if (!docsPanel) { return; }
+        var wrapper = document.createElement('div');
+        wrapper.className = 'copilot-debug-section copilot-debug-extraction';
+
+        var toggle = document.createElement('button');
+        toggle.type = 'button';
+        toggle.className = 'copilot-debug-toggle';
+        toggle.textContent = '🧪 Dev: Extracted Document Data';
+        wrapper.appendChild(toggle);
+
+        var pre = document.createElement('pre');
+        pre.className = 'copilot-debug-pre';
+        pre.style.display = 'none';
+        pre.textContent = JSON.stringify(data, null, 2);
+        wrapper.appendChild(pre);
+
+        var copyBtn = document.createElement('button');
+        copyBtn.type = 'button';
+        copyBtn.className = 'copilot-debug-copy';
+        copyBtn.textContent = 'Copy JSON';
+        copyBtn.style.display = 'none';
+        wrapper.appendChild(copyBtn);
+
+        toggle.addEventListener('click', function () {
+            var open = pre.style.display !== 'none';
+            pre.style.display = open ? 'none' : 'block';
+            copyBtn.style.display = open ? 'none' : 'inline-block';
+            toggle.textContent = open ? '🧪 Dev: Extracted Document Data' : '🧪 Dev: Extracted Document Data ▲';
+        });
+
+        copyBtn.addEventListener('click', function () {
+            if (navigator.clipboard) {
+                navigator.clipboard.writeText(pre.textContent).then(function () {
+                    copyBtn.textContent = 'Copied!';
+                    setTimeout(function () { copyBtn.textContent = 'Copy JSON'; }, 2000);
+                });
+            } else {
+                var ta = document.createElement('textarea');
+                ta.value = pre.textContent;
+                document.body.appendChild(ta);
+                ta.select();
+                document.execCommand('copy');
+                document.body.removeChild(ta);
+                copyBtn.textContent = 'Copied!';
+                setTimeout(function () { copyBtn.textContent = 'Copy JSON'; }, 2000);
+            }
+        });
+
+        docsPanel.appendChild(wrapper);
+    }
+
+    async function triggerExtraction() {
+        var apiCsrf = getApiCsrfToken();
+        if (!apiCsrf) { return; }
+        try {
+            if (typeof top !== 'undefined' && typeof top.restoreSession === 'function') {
+                top.restoreSession();
+            }
+            var response = await fetch(resolveApiBaseUrl() + '/apis/default/api/copilot/extract-documents', {
                 method: 'POST',
                 credentials: 'same-origin',
                 headers: { APICSRFTOKEN: apiCsrf }
             });
-            // Fire and forget — no .then()
+            var payload = await response.json().catch(function () { return {}; });
+            var result = unwrapApiPayload(payload);
+            // Fetch extraction debug whenever there is any extracted data on file —
+            // either newly extracted this session or previously skipped (already done).
+            // This pre-loads state.lastExtractionDebug so the Documents panel can render
+            // it immediately on first open.
+            if (result && (result.extracted > 0 || result.skipped > 0)) {
+                fetchExtractionDebug();
+            }
         } catch (e) {
             // Silently ignore extraction errors
         }
@@ -519,6 +688,26 @@
 
     function getToolDisplayName(toolName) {
         return toolDisplayNames[toolName] || toolName;
+    }
+
+    /**
+     * Convert a sidecar source_id (corpus filename) into a human-readable label.
+     * e.g. "ada_diabetes_standards_2024.txt" → "ADA Diabetes Standards 2024"
+     *      "aha_acc_hypertension_2023.txt"    → "AHA/ACC Hypertension 2023"
+     */
+    function getGuidelineDisplayName(sourceId) {
+        var knownNames = {
+            'ada_diabetes_standards_2024.txt':  'ADA Diabetes Standards 2024',
+            'aha_acc_hypertension_2023.txt':    'AHA/ACC Hypertension 2023',
+            'uspstf_preventive_screening.txt':  'USPSTF Preventive Screening',
+            'cdc_immunization_schedule_2024.txt': 'CDC Immunization Schedule 2024'
+        };
+        if (knownNames[sourceId]) { return knownNames[sourceId]; }
+        // Generic fallback: strip extension, replace separators, title-case
+        return sourceId
+            .replace(/\.[^.]+$/, '')          // remove extension
+            .replace(/[_-]/g, ' ')            // underscores/hyphens → spaces
+            .replace(/\b\w/g, function(c) { return c.toUpperCase(); }); // title-case
     }
 
     /**
@@ -867,7 +1056,10 @@
             card.appendChild(feedbackRow);
         }
 
-        // Render source attribution list for assistant messages with citations
+        // Render source attribution list for assistant messages with citations.
+        // Handles two citation formats:
+        //   Week 1 (tool-use): { tool, name, snippet }
+        //   Week 2 (sidecar):  { source_type, source_id, page_or_section, field_or_chunk_id, quote_or_value }
         if (isAssistant && Array.isArray(message.citations) && message.citations.length > 0) {
             var sourcesDiv = document.createElement('div');
             sourcesDiv.className = 'copilot-sources';
@@ -878,16 +1070,34 @@
             var seen = {};
             for (var ci = 0; ci < message.citations.length; ci++) {
                 var cit = message.citations[ci];
-                var toolName = cit.tool || cit.name || '';
-                if (!toolName || seen[toolName]) {
-                    continue;
+                var displayKey, displayLabel, snippetText, popupContent;
+
+                if (cit.source_type) {
+                    // ── Week 2 sidecar guideline citation ──
+                    displayKey = cit.source_id || cit.field_or_chunk_id || '';
+                    if (!displayKey) { continue; }
+                    if (seen[displayKey]) { continue; }
+                    displayLabel = getGuidelineDisplayName(cit.source_id || '');
+                    var quoteText = cit.quote_or_value || '';
+                    var section = cit.page_or_section ? ' (§' + cit.page_or_section + ')' : '';
+                    popupContent = quoteText
+                        ? ('"' + quoteText.substring(0, 280) + (quoteText.length > 280 ? '…' : '') + '"' + section)
+                        : (displayLabel + section);
+                } else {
+                    // ── Week 1 tool-use citation ──
+                    var toolName = cit.tool || cit.name || '';
+                    if (!toolName || seen[toolName]) { continue; }
+                    var rawSnippet = cit.snippet || '';
+                    if (/tool_exception|error/i.test(rawSnippet) && /failed to fetch/i.test(rawSnippet)) {
+                        continue;
+                    }
+                    displayKey = toolName;
+                    displayLabel = getToolDisplayName(toolName);
+                    snippetText = formatSnippet(rawSnippet);
+                    popupContent = snippetText || 'Data from ' + displayLabel;
                 }
-                // Skip citations that contain error data
-                var snippet = cit.snippet || '';
-                if (/tool_exception|error/i.test(snippet) && /failed to fetch/i.test(snippet)) {
-                    continue;
-                }
-                seen[toolName] = true;
+
+                seen[displayKey] = true;
                 if (Object.keys(seen).length > 1) {
                     sourcesDiv.appendChild(document.createTextNode(' '));
                 }
@@ -895,18 +1105,16 @@
                 tagWrapper.className = 'copilot-source-wrapper';
                 var sourceTag = document.createElement('span');
                 sourceTag.className = 'copilot-source-tag';
-                sourceTag.textContent = getToolDisplayName(toolName);
+                sourceTag.textContent = displayLabel;
                 tagWrapper.appendChild(sourceTag);
 
-                var snippetText = formatSnippet(snippet);
                 var popup = document.createElement('div');
                 popup.className = 'copilot-source-popup';
                 popup.style.display = 'none';
-                popup.textContent = snippetText || 'Data from ' + getToolDisplayName(toolName);
+                popup.textContent = popupContent;
                 sourceTag.addEventListener('click', (function(p) {
                     return function(e) {
                         e.stopPropagation();
-                        // Close any other open popups
                         var allPopups = root.querySelectorAll('.copilot-source-popup');
                         for (var pi = 0; pi < allPopups.length; pi++) {
                             if (allPopups[pi] !== p) { allPopups[pi].style.display = 'none'; }
@@ -1309,6 +1517,14 @@
                 cacheBriefing(data);
             }
             storeBboxesFromCitations(data.citations);
+            // Stash sidecar responses (Week 2 citations) for the dev debug panel
+            if (Array.isArray(data.citations) && data.citations.some(function(c) { return c.source_type; })) {
+                state.lastRagDebug = data;
+            }
+            // Stash extracted document data (strict-schema JSON) for the dev debug panel
+            if (data.tool_results && data.tool_results.extracted_data) {
+                state.lastExtractionDebug = { extracted_data: data.tool_results.extracted_data };
+            }
             var body = data.content || 'No response content returned.';
             var citationCount = Array.isArray(data.citations) ? data.citations.length : 0;
             var footer = formatStatusLine(data.verification || null, citationCount);

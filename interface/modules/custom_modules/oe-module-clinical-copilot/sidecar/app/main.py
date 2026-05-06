@@ -62,6 +62,7 @@ class OrchestrateRequest(BaseModel):
     doc_type: str | None = None
     patient_context: str = ""
     document_references: list[dict] = []
+    previous_extractions: dict | None = None
     request_id: str = ""
 
 
@@ -90,5 +91,6 @@ def orchestrate(req: OrchestrateRequest) -> dict:
         doc_type=req.doc_type,
         patient_context=req.patient_context,
         document_references=req.document_references,
+        previous_extractions=req.previous_extractions,
         request_id=req.request_id,
     )
