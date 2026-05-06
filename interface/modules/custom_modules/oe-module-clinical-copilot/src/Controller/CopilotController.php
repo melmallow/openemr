@@ -452,7 +452,8 @@ final class CopilotController
                     pr.abnormal,
                     pr.date         AS collection_date,
                     pr.document_id,
-                    d.name          AS document_name
+                    d.name          AS document_name,
+                    pr.comments     AS source_citation_json
                  FROM procedure_result pr
                  LEFT JOIN documents d ON d.id = pr.document_id
                  WHERE d.foreign_id = ?
@@ -460,6 +461,14 @@ final class CopilotController
                  ORDER BY pr.document_id, pr.procedure_result_id",
                 [$pid]
             );
+
+            // Decode source_citation JSON stored in comments
+            foreach ($labRows as &$row) {
+                $raw = $row['source_citation_json'] ?? null;
+                unset($row['source_citation_json']);
+                $row['source_citation'] = is_string($raw) ? json_decode($raw, true) : null;
+            }
+            unset($row);
 
             // ── Intake data extracted from documents ──────────────────────────────
             $intakeRows = \OpenEMR\Common\Database\QueryUtils::fetchRecords(

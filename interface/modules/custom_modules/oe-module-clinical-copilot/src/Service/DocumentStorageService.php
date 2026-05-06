@@ -99,12 +99,15 @@ final class DocumentStorageService implements DocumentStorageServiceInterface
             }
             $abnormal = !empty($result['abnormal_flag']) ? 'yes' : 'no';
             $resultDate = $result['collection_date'] ?? $collectionDate;
+            $comments = isset($result['source_citation']) && is_array($result['source_citation'])
+                ? json_encode($result['source_citation'], JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE)
+                : null;
 
             \OpenEMR\Common\Database\QueryUtils::sqlInsert(
                 "INSERT INTO procedure_result
                     (procedure_report_id, result_text, result, units, `range`,
-                     `date`, abnormal, document_id, result_status)
-                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'final')",
+                     `date`, abnormal, document_id, result_status, comments)
+                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'final', ?)",
                 [
                     $reportId,
                     $result['test_name'] ?? '',
@@ -114,6 +117,7 @@ final class DocumentStorageService implements DocumentStorageServiceInterface
                     $resultDate,
                     $abnormal,
                     $documentId,
+                    $comments,
                 ]
             );
 
