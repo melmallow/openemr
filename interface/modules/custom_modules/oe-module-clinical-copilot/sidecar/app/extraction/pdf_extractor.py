@@ -8,7 +8,7 @@ import logging
 import anthropic
 import pdfplumber
 
-from app.extraction.schemas import IntakeForm, LabReport
+from app.extraction.schemas import BoundingBox, IntakeForm, LabReport
 
 logger = logging.getLogger(__name__)
 
@@ -53,7 +53,7 @@ Rules:
 - Return strict JSON matching this schema:
 
 {
-  "demographics": {"first_name": "", "last_name": "", "dob": "", ...},
+  "demographics": {"first_name": "", "last_name": "", "dob": "", "sex": "", "address": "", "phone": "", "email": "", "insurance": ""},
   "chief_concern": "string",
   "current_medications": [{"name": "", "dose": "", "frequency": ""}],
   "allergies": [{"substance": "", "reaction": ""}],
@@ -72,6 +72,85 @@ Return ONLY valid JSON. No markdown, no explanation."""
 _MIN_TEXT_LENGTH = 50
 
 
+def _extract_page_words(pdf_bytes: bytes) -> list[dict]:
+    """Extract words with positions from each page using pdfplumber.
+
+    Returns a list of page dicts: {page_index, width, height, words: [{text, x0, y0, x1, y1}]}.
+    """
+    pages = []
+    with pdfplumber.open(io.BytesIO(pdf_bytes)) as pdf:
+        for i, page in enumerate(pdf.pages):
+            words = page.extract_words() or []
+            pages.append({
+                "page_index": i,
+                "width": float(page.width),
+                "height": float(page.height),
+                "words": words,
+            })
+    return pages
+
+
+def _find_bbox_for_quote(quote: str, page_words: list[dict]) -> BoundingBox | None:
+    """Search page words for a substring match and return the enclosing bounding box."""
+    if not quote or not quote.strip():
+        return None
+
+    needle = quote.lower().strip()
+
+    for page in page_words:
+        words = page["words"]
+        if not words:
+            continue
+
+        # Build a running text with word indices so we can map character offsets back to words
+        running_text = ""
+        word_spans: list[tuple[int, int, int]] = []  # (char_start, char_end, word_index)
+        for wi, w in enumerate(words):
+            char_start = len(running_text)
+            running_text += w["text"].lower()
+            char_end = len(running_text)
+            word_spans.append((char_start, char_end, wi))
+            running_text += " "  # space between words
+
+        # Search for the needle in the running text
+        pos = running_text.find(needle)
+        if pos == -1:
+            continue
+
+        # Find which words overlap with the matched range
+        match_end = pos + len(needle)
+        x0, y0, x1, y1 = float("inf"), float("inf"), 0.0, 0.0
+        for char_start, char_end, wi in word_spans:
+            if char_end > pos and char_start < match_end:
+                w = words[wi]
+                x0 = min(x0, float(w["x0"]))
+                y0 = min(y0, float(w["top"]))
+                x1 = max(x1, float(w["x1"]))
+                y1 = max(y1, float(w["bottom"]))
+
+        if x0 < float("inf"):
+            return BoundingBox(
+                page=page["page_index"],
+                x0=x0,
+                y0=y0,
+                x1=x1,
+                y1=y1,
+                page_width=page["width"],
+                page_height=page["height"],
+            )
+
+    return None
+
+
+def _enrich_citation_with_bbox(citation_dict: dict, page_words: list[dict]) -> dict:
+    """Add bbox to a citation dict if the quote can be located in the PDF."""
+    quote = citation_dict.get("quote_or_value", "")
+    bbox = _find_bbox_for_quote(quote, page_words)
+    if bbox:
+        citation_dict["bbox"] = bbox.model_dump()
+    return citation_dict
+
+
 class PdfExtractor:
     """Extracts structured data from PDF documents using pdfplumber and Claude."""
 
@@ -81,8 +160,15 @@ class PdfExtractor:
     def extract_lab(self, pdf_bytes: bytes, document_id: str) -> LabReport | None:
         """Extract lab results from a PDF and return a LabReport, or None on failure."""
         try:
+            page_words = _extract_page_words(pdf_bytes)
             text = self._extract_text(pdf_bytes)
             response = self._call_claude(LAB_SYSTEM_PROMPT, text)
+
+            # Enrich each result's citation with bbox
+            for result in response.get("results", []):
+                if "source_citation" in result:
+                    _enrich_citation_with_bbox(result["source_citation"], page_words)
+
             return self._parse_lab_response(response, document_id)
         except Exception:
             logger.exception("Failed to extract lab results", extra={"document_id": document_id})
@@ -91,8 +177,14 @@ class PdfExtractor:
     def extract_intake(self, pdf_bytes: bytes, document_id: str) -> IntakeForm | None:
         """Extract intake form data from a PDF and return an IntakeForm, or None on failure."""
         try:
+            page_words = _extract_page_words(pdf_bytes)
             text = self._extract_text(pdf_bytes)
             response = self._call_claude(INTAKE_SYSTEM_PROMPT, text)
+
+            # Enrich the top-level citation with bbox
+            if "source_citation" in response:
+                _enrich_citation_with_bbox(response["source_citation"], page_words)
+
             return self._parse_intake_response(response, document_id)
         except Exception:
             logger.exception("Failed to extract intake form", extra={"document_id": document_id})

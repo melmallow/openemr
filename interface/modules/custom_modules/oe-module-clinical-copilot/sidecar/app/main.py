@@ -1,6 +1,9 @@
 """FastAPI application for the Clinical Co-Pilot sidecar."""
 
 import logging
+from collections.abc import AsyncGenerator
+from contextlib import asynccontextmanager
+from pathlib import Path
 
 from fastapi import FastAPI, status
 from pydantic import BaseModel
@@ -10,7 +13,23 @@ from app.config import settings
 logging.basicConfig(level=getattr(logging, settings.log_level.upper(), logging.INFO))
 logger = logging.getLogger(__name__)
 
-app = FastAPI(title="Clinical Co-Pilot Sidecar", version="0.1.0")
+
+@asynccontextmanager
+async def lifespan(app: FastAPI) -> AsyncGenerator[None]:
+    """Index the clinical guideline corpus on startup if not already indexed."""
+    chroma_dir = Path(settings.chroma_persist_dir)
+    bm25_path = chroma_dir / "bm25_index.json"
+    if not chroma_dir.exists() or not bm25_path.exists():
+        logger.info("Corpus index not found — building on startup...")
+        from app.rag.indexer import index_corpus
+        count = index_corpus()
+        logger.info("Indexed %d chunks on startup.", count)
+    else:
+        logger.info("Corpus index already exists at %s, skipping.", chroma_dir)
+    yield
+
+
+app = FastAPI(title="Clinical Co-Pilot Sidecar", version="0.1.0", lifespan=lifespan)
 
 
 class HealthResponse(BaseModel):

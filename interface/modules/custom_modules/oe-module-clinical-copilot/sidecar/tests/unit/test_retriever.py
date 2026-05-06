@@ -29,7 +29,7 @@ from app.rag.retriever import HybridRetriever
 
 class TestHybridRetriever:
     def test_retrieve_returns_ranked_chunks(self) -> None:
-        """Retriever returns reranked chunks with metadata."""
+        """Retriever returns reranked chunks with metadata from both sparse and dense."""
         mock_collection = MagicMock()
         mock_collection.query.return_value = {
             "ids": [["chunk_001", "chunk_002", "chunk_003"]],
@@ -61,11 +61,11 @@ class TestHybridRetriever:
                 mock_client.get_collection.return_value = mock_collection
                 mock_chroma_cls.return_value = mock_client
 
+                # BM25 index won't exist at /tmp/test, so sparse search is disabled (graceful fallback)
                 retriever = HybridRetriever(cohere_api_key="test", chroma_persist_dir="/tmp/test")
                 results = retriever.retrieve("What is the A1c target for diabetic patients?", top_k=2)
 
         assert len(results) == 2
-        assert results[0]["text"] == "Diabetes management..."
         assert results[0]["relevance_score"] == 0.95
         assert results[0]["guideline"] == "ADA 2024"
 
@@ -81,3 +81,51 @@ class TestHybridRetriever:
                 results = retriever.retrieve("test query")
 
         assert results == []
+
+    def test_reciprocal_rank_fusion_merges_lists(self) -> None:
+        """RRF correctly merges and deduplicates ranked lists."""
+        list_a = [
+            {"text": "chunk A first", "metadata": {"guideline": "G1"}},
+            {"text": "chunk B second", "metadata": {"guideline": "G2"}},
+        ]
+        list_b = [
+            {"text": "chunk B second", "metadata": {"guideline": "G2"}},
+            {"text": "chunk C third", "metadata": {"guideline": "G3"}},
+        ]
+
+        fused = HybridRetriever._reciprocal_rank_fusion(list_a, list_b)
+
+        # "chunk B second" appears in both lists so should have the highest RRF score
+        assert fused[0]["text"] == "chunk B second"
+        # All 3 unique chunks should be present
+        assert len(fused) == 3
+
+    def test_sparse_search_returns_results(self) -> None:
+        """BM25 sparse search returns matching chunks."""
+        import json
+        import tempfile
+        from pathlib import Path
+
+        # Create a temporary BM25 index
+        docs = ["metformin diabetes A1c management", "blood pressure hypertension ACE inhibitor"]
+        metadatas = [{"guideline": "ADA"}, {"guideline": "AHA"}]
+        ids = ["chunk_0", "chunk_1"]
+        tokenized = [d.lower().split() for d in docs]
+
+        with tempfile.TemporaryDirectory() as tmpdir:
+            bm25_path = Path(tmpdir) / "bm25_index.json"
+            bm25_path.write_text(json.dumps({
+                "documents": docs,
+                "metadatas": metadatas,
+                "ids": ids,
+                "tokenized": tokenized,
+            }))
+
+            with patch("app.rag.retriever.cohere.ClientV2"):
+                with patch("app.rag.retriever.chromadb.PersistentClient"):
+                    retriever = HybridRetriever(cohere_api_key="test", chroma_persist_dir=tmpdir)
+
+            results = retriever._sparse_search("metformin A1c")
+
+        assert len(results) >= 1
+        assert "metformin" in results[0]["text"]

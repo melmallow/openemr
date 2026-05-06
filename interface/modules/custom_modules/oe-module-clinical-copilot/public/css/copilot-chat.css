@@ -647,3 +647,55 @@
     text-align: center;
     font-weight: 700;
 }
+
+/* -- PDF viewer with bounding-box overlay -- */
+
+.copilot-pdf-viewer {
+    overflow-y: auto;
+    padding: 0.5rem;
+    flex: 1 1 0;
+    background: #fff;
+}
+
+.copilot-pdf-title {
+    font-size: 0.8rem;
+    font-weight: 600;
+    color: #333;
+    margin-bottom: 0.5rem;
+    padding: 0 0.25rem;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.copilot-pdf-loading {
+    text-align: center;
+    color: #6b7280;
+    font-size: 0.85rem;
+    padding: 2rem 0;
+}
+
+.copilot-pdf-page-wrapper {
+    position: relative;
+    display: block;
+    overflow: hidden;
+    background: #fff;
+}
+
+.copilot-pdf-canvas {
+    display: block;
+    border: 1px solid #e5e7eb;
+    border-radius: 4px;
+}
+
+.copilot-pdf-highlight {
+    position: absolute;
+    background: rgba(255, 220, 0, 0.3);
+    border: 2px solid rgba(255, 180, 0, 0.6);
+    border-radius: 2px;
+    pointer-events: none;
+}
+
+#clinical-copilot-root.copilot-collapsed .copilot-pdf-viewer {
+    display: none;
+}
