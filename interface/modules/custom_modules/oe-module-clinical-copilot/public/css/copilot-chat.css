@@ -648,6 +648,62 @@
     font-weight: 700;
 }
 
+/* -- Dev debug section (RAG response dump) -- */
+
+.copilot-debug-section {
+    margin-top: 1.25rem;
+    border-top: 1px dashed #d1d5db;
+    padding-top: 0.75rem;
+}
+
+.copilot-debug-toggle {
+    background: none;
+    border: 1px solid #d1d5db;
+    border-radius: 4px;
+    color: #6b7280;
+    font-size: 0.72rem;
+    padding: 0.25rem 0.6rem;
+    cursor: pointer;
+    width: 100%;
+    text-align: left;
+}
+
+.copilot-debug-toggle:hover {
+    background: #f3f4f6;
+    color: #374151;
+}
+
+.copilot-debug-pre {
+    margin: 0.5rem 0 0.4rem;
+    padding: 0.6rem;
+    background: #1e1e1e;
+    color: #d4d4d4;
+    font-family: 'Menlo', 'Consolas', monospace;
+    font-size: 0.68rem;
+    line-height: 1.5;
+    border-radius: 4px;
+    overflow-x: auto;
+    white-space: pre;
+    max-height: 400px;
+    overflow-y: auto;
+}
+
+.copilot-debug-copy {
+    background: none;
+    border: 1px solid #d1d5db;
+    border-radius: 4px;
+    color: #6b7280;
+    font-size: 0.7rem;
+    padding: 0.2rem 0.5rem;
+    cursor: pointer;
+    margin-bottom: 0.25rem;
+}
+
+.copilot-debug-copy:hover {
+    background: #f3f4f6;
+    color: #374151;
+}
+
 /* -- PDF viewer with bounding-box overlay -- */
 
 .copilot-pdf-viewer {

@@ -130,11 +130,61 @@ def _format_extracted_data(data: dict) -> str:
     if "current_medications" in data:
         parts.append("Medications:")
         for med in data["current_medications"]:
-            parts.append(f"  - {med.get('name', '?')} {med.get('dose', '')} {med.get('frequency', '')}")
+            detail = f"{med.get('name', '?')} {med.get('dose', '')} {med.get('frequency', '')}".strip()
+            extras = []
+            if med.get("route"):
+                extras.append(med["route"])
+            if med.get("reason"):
+                extras.append(f"for {med['reason']}")
+            if med.get("rxnorm"):
+                extras.append(f"RxNorm:{med['rxnorm']}")
+            if extras:
+                detail += f" ({', '.join(extras)})"
+            parts.append(f"  - {detail}")
 
     if "allergies" in data:
         parts.append("Allergies:")
         for a in data["allergies"]:
-            parts.append(f"  - {a.get('substance', '?')}: {a.get('reaction', '?')}")
+            detail = f"{a.get('substance', '?')}: {a.get('reaction', '?')}"
+            if a.get("severity"):
+                detail += f" [{a['severity']}]"
+            parts.append(f"  - {detail}")
+
+    if data.get("active_problems"):
+        parts.append("Active Problems:")
+        for p in data["active_problems"]:
+            detail = p.get("condition", "?")
+            codes = []
+            if p.get("icd10"):
+                codes.append(p["icd10"])
+            if p.get("snomed_code"):
+                codes.append(f"SNOMED:{p['snomed_code']}")
+            if codes:
+                detail += f" ({', '.join(codes)})"
+            parts.append(f"  - {detail}")
+
+    if data.get("surgical_history"):
+        parts.append("Surgical History:")
+        for s in data["surgical_history"]:
+            parts.append(f"  - {s}")
+
+    if data.get("social_history"):
+        sh = data["social_history"]
+        sh_parts = []
+        if sh.get("tobacco"):
+            sh_parts.append(f"Tobacco: {sh['tobacco']}")
+        if sh.get("alcohol"):
+            sh_parts.append(f"Alcohol: {sh['alcohol']}")
+        if sh.get("exercise"):
+            sh_parts.append(f"Exercise: {sh['exercise']}")
+        if sh.get("occupation"):
+            sh_parts.append(f"Occupation: {sh['occupation']}")
+        if sh_parts:
+            parts.append("Social History: " + "; ".join(sh_parts))
+
+    if data.get("family_history"):
+        parts.append("Family History:")
+        for f in data["family_history"]:
+            parts.append(f"  - {f.get('relation', '?')}: {f.get('condition', '?')}")
 
     return "\n".join(parts)

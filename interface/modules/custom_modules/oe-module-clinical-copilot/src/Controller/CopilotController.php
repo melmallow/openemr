@@ -417,6 +417,76 @@ final class CopilotController
     }
 
     /**
+     * Return extracted lab results and intake data stored for the active patient.
+     * Used by the dev debug panel in the Documents tab.
+     *
+     * GET /api/copilot/extracted-data
+     */
+    public function extractedData(HttpRestRequest $request): Response
+    {
+        ob_start();
+
+        try {
+            RestConfig::request_authorization_check($request, 'patients', 'demo');
+
+            $patientUuid = $this->patientContextResolver->resolveActivePatientUuidString($request);
+            if ($patientUuid === '') {
+                ob_end_clean();
+                return RestControllerHelper::responseHandler(['error' => 'No active patient in session.'], null, 400);
+            }
+
+            if (!$this->hasPatientAccess($request, $patientUuid)) {
+                ob_end_clean();
+                return RestControllerHelper::responseHandler(['error' => 'Not authorized for this patient.'], null, 403);
+            }
+
+            $pid = (int) $request->getSession()->get('pid', 0);
+
+            // ── Lab results extracted from documents ──────────────────────────────
+            $labRows = \OpenEMR\Common\Database\QueryUtils::fetchRecords(
+                "SELECT
+                    pr.result_text  AS test_name,
+                    pr.result       AS value,
+                    pr.units,
+                    pr.`range`      AS reference_range,
+                    pr.abnormal,
+                    pr.date         AS collection_date,
+                    pr.document_id,
+                    d.name          AS document_name
+                 FROM procedure_result pr
+                 LEFT JOIN documents d ON d.id = pr.document_id
+                 WHERE d.foreign_id = ?
+                   AND d.deleted = 0
+                 ORDER BY pr.document_id, pr.procedure_result_id",
+                [$pid]
+            );
+
+            // ── Intake data extracted from documents ──────────────────────────────
+            $intakeRows = \OpenEMR\Common\Database\QueryUtils::fetchRecords(
+                "SELECT type, title, comments
+                 FROM lists
+                 WHERE pid = ?
+                   AND comments LIKE '%[copilot:extracted:doc_id:%'
+                 ORDER BY type, id",
+                [$pid]
+            );
+
+            ob_end_clean();
+
+            return RestControllerHelper::responseHandler([
+                'lab_results' => $labRows,
+                'intake_data' => $intakeRows,
+            ], null, 200);
+        } catch (\Throwable $e) {
+            ob_end_clean();
+            error_log('[CopilotController] extractedData error: ' . $e->getMessage());
+            return RestControllerHelper::responseHandler([
+                'error' => 'Failed to fetch extracted data.',
+            ], null, 500);
+        }
+    }
+
+    /**
      * Inject the copilot widget into the **top-level frame** so it remains
      * visible across tab switches (Dashboard → Visit History, etc.).
      *

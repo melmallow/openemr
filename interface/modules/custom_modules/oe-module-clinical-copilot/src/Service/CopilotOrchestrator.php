@@ -36,11 +36,16 @@ final class CopilotOrchestrator
         'recommend',
         'evidence',
         'should i',
+        'should we',
         'standard of care',
         'best practice',
         'treatment option',
         'what changed',
         'pay attention',
+        'screening',
+        'immunization',
+        'vaccine',
+        'management of',
     ];
 
     /**
