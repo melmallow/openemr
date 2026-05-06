@@ -449,8 +449,8 @@
 
             var hasLabs = Array.isArray(data.lab_results) && data.lab_results.length > 0;
             var hasIntake = Array.isArray(data.intake_data) && data.intake_data.length > 0;
-            console.log('[Copilot] fetchExtractionDebug response:', { hasLabs: hasLabs, hasIntake: hasIntake, data: data });
-            if (!hasLabs && !hasIntake) { return; }
+            var hasRaw = Array.isArray(data.raw_extractions) && data.raw_extractions.length > 0;
+            if (!hasLabs && !hasIntake && !hasRaw) { return; }
 
             // Persist in state so it survives panel rebuilds, then render
             state.lastExtractionDebug = data;

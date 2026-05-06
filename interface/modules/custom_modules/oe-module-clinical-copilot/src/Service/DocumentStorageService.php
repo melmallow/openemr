@@ -130,6 +130,53 @@ final class DocumentStorageService implements DocumentStorageServiceInterface
         }
     }
 
+    public function persistRawExtraction(int $pid, int $documentId, string $docType, array $extractedData): void
+    {
+        $json = json_encode($extractedData, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
+        $marker = '[copilot:raw_extraction:doc_id:' . $documentId . ']';
+
+        \OpenEMR\Common\Database\QueryUtils::sqlInsert(
+            "INSERT INTO lists (pid, type, title, begdate, `date`, comments, activity, `user`)
+             VALUES (?, 'copilot_raw_extraction', ?, NOW(), NOW(), ?, 1, 'copilot')",
+            [$pid, $docType . ':' . $documentId, $marker . "\n" . $json]
+        );
+    }
+
+    public function getRawExtractions(int $pid): array
+    {
+        $rows = \OpenEMR\Common\Database\QueryUtils::fetchRecords(
+            "SELECT title, comments
+             FROM lists
+             WHERE pid = ? AND type = 'copilot_raw_extraction' AND activity = 1
+             ORDER BY id DESC",
+            [$pid]
+        );
+
+        $result = [];
+        foreach ($rows as $row) {
+            $title = $row['title'] ?? '';
+            $comments = $row['comments'] ?? '';
+            // title format: "doc_type:document_id"
+            $parts = explode(':', $title, 2);
+            $docType = $parts[0] ?? '';
+            $docId = (int) ($parts[1] ?? 0);
+            // comments: first line is marker, rest is JSON
+            $lines = explode("\n", $comments, 2);
+            $json = $lines[1] ?? '';
+            $decoded = json_decode($json, true);
+            if (!is_array($decoded)) {
+                continue;
+            }
+            $result[] = [
+                'document_id' => $docId,
+                'doc_type' => $docType,
+                'extracted_data' => $decoded,
+            ];
+        }
+
+        return $result;
+    }
+
     public function isDocumentExtracted(int $documentId, int $pid): bool
     {
         // Check labs: procedure_result rows linked to this document
@@ -148,6 +195,16 @@ final class DocumentStorageService implements DocumentStorageServiceInterface
             [$pid, $marker]
         );
         if (isset($listRows[0]['cnt']) && (int) $listRows[0]['cnt'] > 0) {
+            return true;
+        }
+
+        // Check raw extraction store
+        $rawMarker = '%[copilot:raw_extraction:doc_id:' . $documentId . ']%';
+        $rawRows = \OpenEMR\Common\Database\QueryUtils::fetchRecords(
+            "SELECT COUNT(*) AS cnt FROM lists WHERE pid = ? AND type = 'copilot_raw_extraction' AND comments LIKE ?",
+            [$pid, $rawMarker]
+        );
+        if (isset($rawRows[0]['cnt']) && (int) $rawRows[0]['cnt'] > 0) {
             return true;
         }
 

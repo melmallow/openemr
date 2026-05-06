@@ -400,6 +400,9 @@ final class CopilotController
                 $storage->persistIntakeData($patientUuid, $docId, $extractedData);
             }
 
+            // Store the raw strict-schema extraction JSON
+            $storage->persistRawExtraction($pid, $docId, $docType, $extractedData);
+
             $extracted++;
         }
 
@@ -441,6 +444,7 @@ final class CopilotController
             }
 
             $pid = (int) $request->getSession()->get('pid', 0);
+            $storage = new \OpenEMR\Modules\ClinicalCopilot\Service\DocumentStorageService();
 
             // ── Lab results extracted from documents ──────────────────────────────
             $labRows = \OpenEMR\Common\Database\QueryUtils::fetchRecords(
@@ -480,11 +484,15 @@ final class CopilotController
                 [$pid]
             );
 
+            // ── Raw strict-schema extractions ─────────────────────────────────
+            $rawExtractions = $storage->getRawExtractions($pid);
+
             ob_end_clean();
 
             return RestControllerHelper::responseHandler([
                 'lab_results' => $labRows,
                 'intake_data' => $intakeRows,
+                'raw_extractions' => $rawExtractions,
             ], null, 200);
         } catch (\Throwable $e) {
             ob_end_clean();
