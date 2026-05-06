@@ -6,6 +6,21 @@
     var formatCitationDisplay = _utils.formatCitation || function (c) { return { label: c.tool, body: '' }; };
     var formatStatusLine = _utils.formatStatusLine || function () { return ''; };
 
+    // Store bounding-box data from sidecar citations, keyed by document ID
+    var bboxStore = {}; // { docId: [{ page, x0, y0, x1, y1, page_width, page_height }] }
+
+    function storeBboxesFromCitations(citations) {
+        if (!Array.isArray(citations)) { return; }
+        for (var i = 0; i < citations.length; i++) {
+            var cit = citations[i];
+            if (cit && cit.bbox && cit.source_id) {
+                var docId = String(cit.source_id);
+                if (!bboxStore[docId]) { bboxStore[docId] = []; }
+                bboxStore[docId].push(cit.bbox);
+            }
+        }
+    }
+
     var suggestedPrompts = [
         { label: 'Brief me on this patient', category: 'pre-visit-briefing', autoSubmit: true },
         { label: 'What medications is this patient on?', category: 'medications', autoSubmit: true },
@@ -131,6 +146,139 @@
         if (composer) { composer.style.display = ''; }
     }
 
+    var pdfViewerActive = false;
+
+    function showPdfViewer(docId, docName) {
+        var viewer = document.getElementById('copilot-pdf-viewer');
+        if (!viewer) { return; }
+
+        pdfViewerActive = true;
+        if (historyEl) { historyEl.style.display = 'none'; }
+        if (suggestionsEl) { suggestionsEl.style.display = 'none'; }
+        var composer = root.querySelector('.copilot-composer');
+        if (composer) { composer.style.display = 'none'; }
+        if (docsPanel) { docsPanel.style.display = 'none'; }
+        viewer.style.display = '';
+        viewer.innerHTML = '<div class="copilot-pdf-loading">Loading PDF\u2026</div>';
+        showBackButton();
+
+        var pdfUrl = webRoot + '/controller.php?document&retrieve&patient_id='
+            + encodeURIComponent(pid) + '&document_id=' + encodeURIComponent(docId);
+
+        // Restore session before fetching
+        if (typeof top !== 'undefined' && typeof top.restoreSession === 'function') {
+            top.restoreSession();
+        }
+
+        fetch(pdfUrl, { credentials: 'same-origin' })
+            .then(function (resp) { return resp.arrayBuffer(); })
+            .then(function (buf) { renderPdfWithHighlights(viewer, buf, docId, docName); })
+            .catch(function () {
+                viewer.innerHTML = '<div class="copilot-pdf-loading">Failed to load PDF.</div>';
+            });
+    }
+
+    function hidePdfViewer() {
+        var viewer = document.getElementById('copilot-pdf-viewer');
+        if (viewer) { viewer.style.display = 'none'; viewer.innerHTML = ''; }
+        pdfViewerActive = false;
+        if (historyEl) { historyEl.style.display = ''; }
+        if (suggestionsEl) { suggestionsEl.style.display = ''; }
+        var composer = root.querySelector('.copilot-composer');
+        if (composer) { composer.style.display = ''; }
+    }
+
+    function renderPdfWithHighlights(container, pdfData, docId, docName) {
+        var bboxes = bboxStore[docId] || [];
+        var targetPage = bboxes.length > 0 ? bboxes[0].page : 0;
+
+        // Load pdf.js from local vendor files if not already loaded
+        var pdfjsLib = window.pdfjsLib;
+        if (pdfjsLib) {
+            _renderPage(pdfjsLib, container, pdfData, targetPage, bboxes, docName);
+            return;
+        }
+
+        var moduleBase = webRoot + '/interface/modules/custom_modules/oe-module-clinical-copilot/public/js/pdfjs';
+        var script = document.createElement('script');
+        script.src = moduleBase + '/pdf.min.js';
+        script.onload = function () {
+            var lib = window.pdfjsLib;
+            if (lib) {
+                lib.GlobalWorkerOptions.workerSrc = moduleBase + '/pdf.worker.min.js';
+                _renderPage(lib, container, pdfData, targetPage, bboxes, docName);
+            } else {
+                container.innerHTML = '<div class="copilot-pdf-loading">Failed to load PDF viewer.</div>';
+            }
+        };
+        script.onerror = function () {
+            container.innerHTML = '<div class="copilot-pdf-loading">Failed to load PDF viewer library.</div>';
+        };
+        document.head.appendChild(script);
+    }
+
+    function _renderPage(pdfjsLib, container, pdfData, pageIndex, bboxes, docName) {
+        pdfjsLib.getDocument({ data: pdfData }).promise.then(function (pdf) {
+            return pdf.getPage(pageIndex + 1);
+        }).then(function (page) {
+            container.innerHTML = '';
+
+            var title = document.createElement('div');
+            title.className = 'copilot-pdf-title';
+            title.textContent = docName || 'Document';
+            container.appendChild(title);
+
+            var wrapper = document.createElement('div');
+            wrapper.className = 'copilot-pdf-page-wrapper';
+            container.appendChild(wrapper);
+
+            var containerWidth = container.clientWidth - 16;
+            var viewport = page.getViewport({ scale: 1.0 });
+            var scale = containerWidth / viewport.width;
+            var scaledViewport = page.getViewport({ scale: scale });
+
+            // Create an offscreen canvas to render, then copy to visible canvas
+            var offscreen = document.createElement('canvas');
+            offscreen.width = scaledViewport.width;
+            offscreen.height = scaledViewport.height;
+            var offCtx = offscreen.getContext('2d');
+
+            // White background so transparent PDF areas are white
+            offCtx.fillStyle = '#ffffff';
+            offCtx.fillRect(0, 0, offscreen.width, offscreen.height);
+
+            page.render({
+                canvasContext: offCtx,
+                viewport: scaledViewport
+            }).promise.then(function () {
+                // Convert to an <img> to avoid any CSS interference with canvas elements
+                var img = document.createElement('img');
+                img.className = 'copilot-pdf-canvas';
+                img.src = offscreen.toDataURL('image/png');
+                img.width = scaledViewport.width;
+                img.height = scaledViewport.height;
+                wrapper.appendChild(img);
+
+                // Draw bbox highlights
+                var pageBboxes = bboxes.filter(function (b) { return b.page === pageIndex; });
+                for (var i = 0; i < pageBboxes.length; i++) {
+                    var b = pageBboxes[i];
+                    var highlight = document.createElement('div');
+                    highlight.className = 'copilot-pdf-highlight';
+                    var sx = scaledViewport.width / b.page_width;
+                    var sy = scaledViewport.height / b.page_height;
+                    highlight.style.left = (b.x0 * sx) + 'px';
+                    highlight.style.top = (b.y0 * sy) + 'px';
+                    highlight.style.width = ((b.x1 - b.x0) * sx) + 'px';
+                    highlight.style.height = ((b.y1 - b.y0) * sy) + 'px';
+                    wrapper.appendChild(highlight);
+                }
+            });
+        }).catch(function () {
+            container.innerHTML = '<div class="copilot-pdf-loading">Failed to render PDF page.</div>';
+        });
+    }
+
     async function fetchDocuments() {
         if (!docsPanel) { return; }
         docsPanel.innerHTML = '<div class="copilot-doc-loading">Loading documents...</div>';
@@ -245,6 +393,11 @@
 
     if (backButton) {
         backButton.addEventListener('click', function () {
+            if (pdfViewerActive) {
+                hidePdfViewer();
+                hideBackButton();
+                return;
+            }
             if (docsPanelActive) {
                 hideDocumentsPanel();
             }
@@ -272,6 +425,7 @@
             '</div>',
             '<div class="copilot-history" id="copilot-history"></div>',
             '<div class="copilot-documents-panel" id="copilot-documents-panel" style="display:none;"></div>',
+            '<div class="copilot-pdf-viewer" id="copilot-pdf-viewer" style="display:none;"></div>',
             '<div class="copilot-composer">',
             '<textarea id="copilot-message" placeholder="Ask about this patient..."></textarea>',
             '<button id="copilot-send" type="button">Send</button>',
@@ -555,16 +709,20 @@
                 warn.title = 'This claim could not be verified against source data';
                 frag.appendChild(warn);
             } else if (match[2]) {
-                // [Source: Doc #ID - filename] → clickable link to PDF
+                // [Source: Doc #ID - filename] → clickable link that opens in-panel PDF viewer
                 var docId = match[2];
                 var docName = match[3].trim();
                 var link = document.createElement('a');
                 link.className = 'copilot-doc-source-link';
-                link.href = webRoot + '/controller.php?document&retrieve&patient_id='
-                    + encodeURIComponent(pid) + '&document_id=' + encodeURIComponent(docId);
-                link.target = '_blank';
-                link.title = 'Open document: ' + docName;
+                link.href = '#';
+                link.title = 'View document: ' + docName;
                 link.textContent = '[Source: ' + docName + ']';
+                link.addEventListener('click', (function (id, name) {
+                    return function (e) {
+                        e.preventDefault();
+                        showPdfViewer(id, name);
+                    };
+                })(docId, docName));
                 frag.appendChild(link);
             } else if (match[4]) {
                 // [Source: Guideline - ...] or [Source: Patient Record - ...] → styled span
@@ -1044,6 +1202,7 @@
             state.conversationId = data.conversationId || state.conversationId;
             persistConversationId();
             cacheBriefing(data);
+            storeBboxesFromCitations(data.citations);
             var body = data.content || 'No response content returned.';
             var citationCount = Array.isArray(data.citations) ? data.citations.length : 0;
             var footer = formatStatusLine(data.verification || null, citationCount);
@@ -1149,6 +1308,7 @@
             if (message === 'Prepare a pre-visit briefing.') {
                 cacheBriefing(data);
             }
+            storeBboxesFromCitations(data.citations);
             var body = data.content || 'No response content returned.';
             var citationCount = Array.isArray(data.citations) ? data.citations.length : 0;
             var footer = formatStatusLine(data.verification || null, citationCount);
@@ -1282,6 +1442,7 @@
 
     var cachedBriefing = restoreCachedBriefing();
     if (cachedBriefing) {
+        storeBboxesFromCitations(cachedBriefing.citations);
         var citationCount = Array.isArray(cachedBriefing.citations) ? cachedBriefing.citations.length : 0;
         renderMessageCard({
             role: 'Copilot',
@@ -1326,6 +1487,7 @@
             renderSuggestions();
             var cached = restoreCachedBriefing();
             if (cached) {
+                storeBboxesFromCitations(cached.citations);
                 var count = Array.isArray(cached.citations) ? cached.citations.length : 0;
                 renderMessageCard({
                     role: 'Copilot',

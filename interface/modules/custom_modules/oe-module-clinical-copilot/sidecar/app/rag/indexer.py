@@ -1,11 +1,13 @@
-"""Corpus indexer: chunk guidelines, embed with Cohere, store in ChromaDB."""
+"""Corpus indexer: chunk guidelines, embed with Cohere, store in ChromaDB + BM25."""
 
+import json
 import logging
 from pathlib import Path
 
 import chromadb
 import cohere
 import pdfplumber
+from rank_bm25 import BM25Okapi
 
 from app.config import settings
 
@@ -15,6 +17,7 @@ CHUNK_SIZE = 500  # tokens (approximate: 1 token ≈ 4 chars)
 CHUNK_OVERLAP = 100
 CHARS_PER_TOKEN = 4
 COLLECTION_NAME = "clinical_guidelines"
+BM25_INDEX_FILE = "bm25_index.json"
 
 
 def chunk_text(text: str, chunk_size: int = CHUNK_SIZE, overlap: int = CHUNK_OVERLAP) -> list[str]:
@@ -55,7 +58,7 @@ def index_corpus(corpus_dir: str | None = None, persist_dir: str | None = None) 
     files = [
         f
         for f in corpus_path.iterdir()
-        if f.is_file() and f.suffix.lower() in (".pdf", ".txt", ".md")
+        if f.is_file() and f.suffix.lower() in (".pdf", ".txt") and f.name.lower() != "readme.md"
     ]
 
     if not files:
@@ -128,5 +131,22 @@ def index_corpus(corpus_dir: str | None = None, persist_dir: str | None = None) 
             metadatas=all_metadatas[i:end],
         )
 
+    # Build and persist BM25 index alongside ChromaDB
+    bm25_path = Path(chroma_path) / BM25_INDEX_FILE
+    tokenized_chunks = [_tokenize(chunk) for chunk in all_chunks]
+    bm25_data = {
+        "documents": all_chunks,
+        "metadatas": all_metadatas,
+        "ids": all_ids,
+        "tokenized": tokenized_chunks,
+    }
+    bm25_path.write_text(json.dumps(bm25_data), encoding="utf-8")
+    logger.info("Persisted BM25 index (%d chunks) to %s", len(all_chunks), bm25_path)
+
     logger.info("Indexed %d chunks into ChromaDB at %s", len(all_chunks), chroma_path)
     return len(all_chunks)
+
+
+def _tokenize(text: str) -> list[str]:
+    """Lowercase whitespace tokenizer for BM25."""
+    return text.lower().split()
