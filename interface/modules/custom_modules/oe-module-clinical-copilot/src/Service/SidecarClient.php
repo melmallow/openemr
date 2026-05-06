@@ -22,7 +22,7 @@ use Psr\Log\NullLogger;
 final class SidecarClient implements SidecarClientInterface
 {
     private const TIMEOUT_SECONDS = 30;
-    private const DEFAULT_BASE_URL = 'http://copilot-sidecar.railway.internal:8000';
+    private const DEFAULT_BASE_URL = 'http://copilot-sidecar.railway.internal:8080';
 
     public function __construct(
         private readonly ?Client $http = null,
