@@ -4,8 +4,6 @@ This module provides an AI-assisted, read-only clinical copilot for OpenEMR.
 
 **Running application:** https://openemr-production-f23e.up.railway.app/
 
-**Cost analysis:** [AI_COST_ANALYSIS.md](AI_COST_ANALYSIS.md)
-
 **How to use the chat:**
 1. Log in with username `admin` / password `pass`
 2. Select **Patient Search** in the nav, then **New/Search**
@@ -25,6 +23,31 @@ This module provides an AI-assisted, read-only clinical copilot for OpenEMR.
 - Clinical data tools over existing OpenEMR service layer.
 - Response verification pass with source attribution and deterministic rule hooks.
 - Optional Anthropic tool loop (bounded by global `copilot_max_tool_iterations`), observability ingest (LangFuse or LangSmith), Redis-backed cache for tool payloads.
+- Python sidecar (FastAPI + LangGraph) for document extraction (PDF lab reports, intake forms) and RAG-backed clinical guideline retrieval.
+- Document storage service that writes extracted facts (labs, allergies, medications, problems, family/social history) back into OpenEMR database tables.
+
+## Architecture Overview
+
+The module has two runtime layers:
+
+**PHP layer (OpenEMR)** — handles auth, patient context, conversation persistence, the agentic LLM tool-use loop, verification, and observability. Lives in `src/`.
+
+**Python sidecar** — handles document extraction (PDF → structured JSON) and retrieval-augmented generation (RAG) over a clinical guideline corpus. Deployed as a separate FastAPI service (`sidecar/`). The PHP layer calls it via `SidecarClient` when a document upload or guideline question is detected.
+
+```
+Browser → CopilotController → CopilotOrchestrator
+                                    |
+                    ┌───────────────┼─────────────────────┐
+                    ▼               ▼                     ▼
+             PatientData     ToolUseLoop           SidecarClient
+             Prefetcher    (Anthropic API)         (Python sidecar)
+                    |               |                     |
+             ToolExecutor    VerificationSvc       LangGraph graph:
+             (10 tools)                            supervisor →
+                                                  intake_extractor /
+                                                  evidence_retriever →
+                                                  synthesizer
+```
 
 ## Conversation persistence (database)
 
@@ -59,6 +82,150 @@ Tools return a small JSON object; common patterns:
 
 Tool errors use `{ "error": "…", "message": "…" }` (e.g. ACL `forbidden`, `openfda_unavailable`).
 
+## Patient data pre-fetching and formatting
+
+`PatientDataPrefetcher` fetches all 9 clinical tool payloads for a patient in one pass and warms the Redis-backed cache so subsequent per-tool fetches during the LLM tool-use loop are cache hits. It delegates to `ToolExecutor` and skips tools that return errors rather than failing the whole request.
+
+`PatientDataFormatter` converts the tool payload map into labeled text sections used when injecting patient context into the LLM system prompt:
+
+```
+[PATIENT_DATA:demographics]
+Patient: Jane Smith | DOB: 1961-03-15 (age 65) | Sex: Female
+
+[PATIENT_DATA:medications]
+• Metformin 500 mg — oral
+• Lisinopril 10 mg — oral
+…
+```
+
+Each section header uses the format `[PATIENT_DATA:{label}]` which `CitationParser` can later reference when parsing citations out of the LLM response. The section-to-tool mapping is defined in `PatientDataFormatter::SECTION_MAP`.
+
+## Refusal classifier
+
+`RefusalClassifier::isOutOfScope()` runs before any patient data is fetched. It blocks clearly non-clinical queries (weather, recipes, stock market, general knowledge questions, etc.) and garbage inputs shorter than three characters. The check is intentionally conservative — ambiguous or contextual queries pass through and are handled by the LLM.
+
+## Python sidecar (LangGraph)
+
+The sidecar is a FastAPI service that runs the LangGraph supervisor graph. It handles the two capabilities the PHP layer cannot efficiently provide: PDF extraction and RAG over a clinical guideline corpus.
+
+### Sidecar endpoints
+
+| Endpoint | Description |
+|----------|-------------|
+| `GET /health` | Health check |
+| `POST /extract` | Extract structured data from a base64-encoded document (lab PDF or intake form) |
+| `POST /retrieve` | Retrieve relevant guideline chunks for a query |
+| `POST /orchestrate` | Full supervisor flow: route to workers, synthesize answer |
+
+### LangGraph graph
+
+```
+supervisor
+    |
+    ├── intake_extractor  (doc upload present, not yet extracted)
+    │       ↓
+    │   synthesizer → END
+    │
+    ├── evidence_retriever  (guideline-intent question detected)
+    │       ↓
+    │   synthesizer → END
+    │
+    └── synthesizer (data-lookup, no workers needed) → END
+```
+
+**Supervisor routing logic:**
+1. If a document file is present and not yet extracted → `intake_extractor`
+2. If the question contains guideline-intent patterns (`should`, `recommend`, `guideline`, `standard of care`, `first-line`, `is it safe`, etc.) → `evidence_retriever`
+3. Otherwise (plain data-lookup) → `synthesizer` directly
+
+### RAG corpus
+
+Guideline documents live in `sidecar/app/rag/corpus/`:
+- `ada_diabetes_standards_2024.txt`
+- `aha_acc_hypertension_2023.txt`
+- `cdc_immunization_schedule_2024.txt`
+- `uspstf_preventive_screening.txt`
+
+The corpus is indexed on sidecar startup if not already indexed. Index is persisted to `data/chroma/` (ChromaDB for vector search) alongside a `bm25_index.json` for keyword search. Hybrid retrieval combines both.
+
+### Sidecar state schema (`CopilotState`)
+
+| Field | Type | Description |
+|-------|------|-------------|
+| `patient_uuid` | `str` | Patient UUID from OpenEMR session |
+| `user_message` | `str` | User question |
+| `doc_file` | `bytes \| None` | Decoded PDF bytes |
+| `doc_type` | `str \| None` | `"lab_pdf"` or `"intake_form"` |
+| `document_id` | `str` | OpenEMR document ID |
+| `extracted_data` | `dict \| None` | Structured extraction result |
+| `evidence_chunks` | `list[dict]` | Retrieved guideline chunks |
+| `tool_trace` | `list[TraceEntry]` | Per-node timing and decisions |
+| `final_answer` | `str \| None` | Synthesizer output |
+| `citations` | `list[dict]` | Source citations |
+| `patient_context` | `str` | Pre-fetched patient data (injected from PHP) |
+| `document_references` | `list[dict]` | Known documents for this patient |
+| `request_id` | `str` | Correlation ID |
+| `error` | `str \| None` | Error string if any node failed |
+
+### Sidecar configuration (environment variables)
+
+| Variable | Default | Description |
+|----------|---------|-------------|
+| `COPILOT_ANTHROPIC_API_KEY` | — | Required for extraction and synthesis |
+| `COHERE_API_KEY` | — | Optional, enables Cohere reranking |
+| `CHROMA_PERSIST_DIR` | `data/chroma` | Vector DB persistence path |
+| `CORPUS_DIR` | `app/rag/corpus` | Guideline documents directory |
+| `LANGFUSE_PUBLIC_KEY` | — | Optional LangFuse observability |
+| `LANGFUSE_SECRET_KEY` | — | Optional LangFuse observability |
+| `LANGFUSE_HOST` | `https://cloud.langfuse.com` | LangFuse endpoint |
+| `LOG_LEVEL` | `info` | Python log level |
+
+### Running the sidecar
+
+```bash
+cd sidecar
+pip install -e .
+uvicorn app.main:app --host 0.0.0.0 --port 8000
+```
+
+Or via Docker:
+
+```bash
+docker build -t copilot-sidecar .
+docker run -p 8000:8000 --env-file .env copilot-sidecar
+```
+
+The sidecar URL is configured on the PHP side via `COPILOT_SIDECAR_URL` (default: `http://copilot-sidecar.railway.internal:8000`).
+
+## SidecarClient (PHP)
+
+`SidecarClient` is the PHP HTTP client for the sidecar. It wraps Guzzle with a 30-second timeout and falls back gracefully (returning structured error responses) when the sidecar is unavailable.
+
+```php
+$sidecar->extract($fileBase64, 'lab_pdf', $patientUuid, $requestId);
+$sidecar->retrieve($query, $context, $requestId);
+$sidecar->orchestrate($message, $patientUuid, $fileBase64, $docType, $requestId, $patientContext, $documentReferences, $previousExtractions);
+```
+
+## Document storage service
+
+`DocumentStorageService` writes sidecar-extracted structured data back into OpenEMR's existing schema:
+
+**Lab PDFs** — creates a `procedure_order` → `procedure_report` → `procedure_result` chain in the database. Each extracted test (name, value, unit, reference range, collection date, abnormal flag) becomes one `procedure_result` row linked to the `document_id`.
+
+**Intake forms** — extracts and writes:
+- Allergies → `lists` (type `allergy`) with deduplication by substance name
+- Medications → `prescriptions` with deduplication by RxNorm code then normalized drug name
+- Active problems → `lists` (type `medical_problem`) with deduplication by ICD-10 code then title
+- Family history → `lists` (type `family_history`) with deduplication by condition + relation
+- Social history → upserted into `history_data` (one row per patient); only non-empty extracted fields are written, existing data is not overwritten
+
+**Deduplication** mirrors the logic in `ClinicalDataService::medicationDedupeKey`: RxNorm code match first, then normalized drug name (lowercased, dosage-form suffixes stripped).
+
+**Raw extraction backup** — a copy of the raw JSON is stored in the `lists` table under type `copilot_raw_extraction` so it can be recovered if structured persistence fails.
+
+All items written by the copilot are tagged with a `[copilot:extracted:doc_id:{id}]` marker in the `comments` / `note` field so they are auditable. The `isDocumentExtracted()` method checks both the structured tables and the raw backup before re-extracting a document.
+
 ## Verification limitations
 
 - [SourceAttributionChecker](src/Verification/SourceAttributionChecker.php) matches dates, BP-style fractions, and numeric tokens in `content` against a blob built from `tool_results` + `citations`. It does **not** understand paraphrases or free-text synonyms.
@@ -88,7 +255,7 @@ The `check_drug_interactions` tool retrieves FDA-approved drug interaction text 
 - Route-level auth via OpenEMR REST authorization path.
 - Per-tool ACL in `ToolExecutor` / `CopilotToolAcl`.
 - Patient scope uses server-resolved active patient UUID (`PatientContextResolver`).
-- Module is read-only and does not write to clinical records.
+- Module is read-only and does not write to clinical records (document extraction via `DocumentStorageService` is an explicit opt-in write path, not triggered by the chat flow).
 
 ## Compliance notes
 
@@ -103,6 +270,7 @@ The `check_drug_interactions` tool retrieves FDA-approved drug interaction text 
 - Verification status is attached to each response.
 - The controller returns explicit error responses for unauthorized and disabled states.
 - LLM path falls back to deterministic tool synthesis when Anthropic returns an error.
+- Sidecar unavailability (`SidecarClient` failure) returns a structured error payload; the PHP orchestrator degrades gracefully.
 
 ## Conversation UX behavior
 
@@ -135,7 +303,9 @@ Each `POST /api/copilot/chat` response includes `metadata.latency_ms` (end-to-en
 2. Record `metadata.latency_ms` from each JSON response (or from access logs if you add structured logging).
 3. Compute the 95th percentile of those values.
 
-## Eval runner (CI-friendly)
+## Eval runner
+
+### Deterministic eval runner (no API key required)
 
 From the OpenEMR repo root (requires PHP):
 
@@ -144,6 +314,50 @@ php interface/modules/custom_modules/oe-module-clinical-copilot/tests/eval/EvalR
 ```
 
 Exit code `0` when all dataset cases pass, `1` otherwise. JSON report is printed to stdout. Datasets live under [tests/eval/datasets/](tests/eval/datasets/).
+
+`llm_judge` assertion types are **skipped** in this mode (no API key, no judge callable). All other assertion types run against pre-computed mock responses.
+
+### Live eval runner (`--live` mode)
+
+The `--live` flag sends each dataset case's prompt to the real Anthropic API with fixture data pre-injected as context, then grades responses against assertions. An LLM judge (default: `claude-haiku-4-5-20251001`) grades qualitative `llm_judge` assertions.
+
+```bash
+COPILOT_ANTHROPIC_API_KEY=sk-... \
+php interface/modules/custom_modules/oe-module-clinical-copilot/scripts/run-evals.php --live
+```
+
+Optional environment variables:
+
+| Variable | Description |
+|----------|-------------|
+| `COPILOT_ANTHROPIC_API_KEY` | Required for `--live` mode |
+| `COPILOT_EVAL_JUDGE_MODEL` | Judge model (default: `claude-haiku-4-5-20251001`) |
+| `COPILOT_LANGSMITH_API_KEY` | Pushes results to LangSmith experiment |
+| `LANGSMITH_EXPERIMENT_NAME` | Custom experiment name (default: `eval-live-YYYY-MM-DD`) |
+
+### `llm_judge` assertion type
+
+Each dataset case can include `llm_judge` assertions alongside deterministic ones:
+
+```json
+{
+  "type": "llm_judge",
+  "criteria": "Response identifies overdue preventive care items from the patient's care gaps data"
+}
+```
+
+The judge receives the criteria, the copilot's actual response text, and the serialized patient context (fixture tool data). It returns `{"pass": true, "reason": "..."}` or `{"pass": false, "reason": "..."}`. A failing judge result is reported as `llm_judge_failed:<reason>`.
+
+`llm_judge` assertions are added to all 18 dataset files (pre-visit briefing, medication reconciliation, lab results, visit history, preventive care, adversarial, and edge cases).
+
+### LangFuse / LangSmith eval reporting
+
+Live eval results can be pushed to either observability platform:
+
+- **LangSmith** — via `LangSmithEvalReporter` + `LangSmithDatasetUploader`
+- **LangFuse** — via `LangFuseEvalReporter` + `LangFuseDatasetUploader`
+
+Both implement `EvalReporterInterface` (`reportCaseResult`, `reportCategorySummary`, `getTrackedCategories`). The sidecar also has native LangFuse tracing via `app/observability.py`.
 
 ## PHPUnit (isolated)
 
@@ -158,6 +372,22 @@ To run a specific test class:
 ```bash
 composer phpunit-isolated -- --testsuite=copilot --filter RxNavInteractionServiceTest
 ```
+
+New test classes added in Week 2:
+
+- `BriefingEnricherTest`
+- `ClinicalConflictCheckerTest`
+- `DataScopeDisclaimerTest`
+- `DocumentStorageServiceTest`
+- `EncounterGapCheckerTest`
+- `CopilotConfigEvalJudgeTest`
+- `EvalRunnerLlmJudgeTest`
+- `LiveEvalLlmClientTest`
+- `LiveEvalRunnerTest`
+- `MedicationFilterTest`
+- `PatientDataFormatterTest`
+- `PatientDataPrefetcherTest`
+- `SidecarClientTest`
 
 ## Manual verification (DB + refresh)
 
