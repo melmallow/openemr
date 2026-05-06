@@ -34,13 +34,15 @@ def _build_full_graph() -> Any:
     # Entry point
     graph.set_entry_point("supervisor")
 
-    # Conditional routing from supervisor to workers
+    # Conditional routing from supervisor to workers (or directly to synthesizer
+    # for data-lookup questions that require no evidence retrieval)
     graph.add_conditional_edges(
         "supervisor",
         _route_after_supervisor,
         {
             "intake_extractor": "intake_extractor",
             "evidence_retriever": "evidence_retriever",
+            "synthesizer": "synthesizer",
         },
     )
 

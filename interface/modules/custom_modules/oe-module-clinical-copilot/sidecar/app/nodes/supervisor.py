@@ -1,18 +1,68 @@
 """Supervisor node: decides which workers to invoke based on pipeline state."""
 
+import re
 import time
 from datetime import datetime, timezone
 
 from app.state import CopilotState
 
+# ---------------------------------------------------------------------------
+# Guideline-intent classifier
+# ---------------------------------------------------------------------------
+# Phrases that signal the user wants clinical guidance rather than a data
+# lookup.  Checked case-insensitively as whole words / short phrases so that
+# "should" matches "Should we …" but not "shoulder".
+_GUIDELINE_PATTERNS: list[re.Pattern[str]] = [
+    re.compile(p, re.IGNORECASE)
+    for p in [
+        r"\bshould\b",
+        r"\brecommend",          # recommend / recommendation / recommended
+        r"\bguideline",          # guideline / guidelines
+        r"\bstandard of care\b",
+        r"\bbest practice",
+        r"\bevidence.based\b",
+        r"\bappropriate\b",
+        r"\bindicated\b",
+        r"\bcontraindicated\b",
+        r"\bis it safe\b",
+        r"\bsafe to\b",
+        r"\btarget\b",           # "what's the BP target"
+        r"\bgoal\b",             # "what's the A1c goal"
+        r"\bthreshold\b",
+        r"\bfirst.line\b",
+        r"\bsecond.line\b",
+        r"\bprotocol\b",
+        r"\bcriteria\b",
+        r"\badvised\b",
+        r"\baccording to\b",
+        r"\bper guidelines?\b",
+        r"\bdose adjustment\b",
+        r"\bdosing\b",
+        r"\bwhen should\b",
+        r"\bwhat does .*guideline",
+        r"\bwhat (?:are|is) the (?:recommended|standard|guideline)",
+    ]
+]
+
+
+def _needs_guideline_evidence(message: str) -> bool:
+    """Return True when the user's message signals a request for clinical guidance.
+
+    Only questions that ask for recommendations, standards, or evidence-based
+    thresholds should trigger the evidence retriever.  Plain data-lookup
+    questions ("What medications is she on?", "Show me her allergies") do not.
+    """
+    return any(p.search(message) for p in _GUIDELINE_PATTERNS)
+
 
 def supervisor(state: CopilotState) -> CopilotState:
-    """Route to the next worker based on what has and hasn't been completed.
+    """Route to the next worker based on pipeline state and question intent.
 
-    Progression:
-      1. Document present but not yet extracted → intake_extractor
-      2. No evidence retrieved yet → evidence_retriever
-      3. Both facts and evidence available → synthesizer
+    Routing logic:
+      1. Document present, not yet extracted  → intake_extractor
+      2. Question signals guideline intent    → evidence_retriever
+      3. Neither needed                       → synthesizer directly
+         (data-lookup questions answered from patient context alone)
     """
     t0 = time.time()
 
@@ -22,21 +72,22 @@ def supervisor(state: CopilotState) -> CopilotState:
     has_doc = state.get("doc_file") is not None
     has_extracted = state.get("extracted_data") is not None
     has_evidence = bool(state.get("evidence_chunks"))
+    message = state.get("user_message", "")
 
-    # Step 1: Extract structured data from document if not yet done
+    # Step 1: Extract document if one was uploaded and not yet processed
     if has_doc and not has_extracted:
         decisions.append("intake_extractor")
         reasons.append("Document present, extraction needed")
 
-    # Step 2: Retrieve guideline evidence if not yet done
-    if not has_evidence:
+    # Step 2: Retrieve guideline evidence only when the question asks for it
+    if not has_evidence and _needs_guideline_evidence(message):
         decisions.append("evidence_retriever")
-        reasons.append("Evidence retrieval needed")
+        reasons.append("Guideline intent detected")
 
-    # Default: always retrieve evidence if no other work needed
+    # Step 3: No workers needed — go straight to synthesizer for data lookups
     if not decisions:
-        decisions.append("evidence_retriever")
-        reasons.append("Default to evidence retrieval")
+        decisions.append("synthesizer")
+        reasons.append("Data lookup — no evidence retrieval needed")
 
     latency_ms = int((time.time() - t0) * 1000)
 

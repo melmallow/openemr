@@ -1,8 +1,9 @@
-"""Tests for LangGraph graph assembly."""
+"""Tests for LangGraph graph assembly and supervisor routing."""
 
 from unittest.mock import patch, MagicMock
 
 from app.graph import run_extraction, run_retrieval, run_orchestration
+from app.nodes.supervisor import _needs_guideline_evidence, supervisor
 from app.state import CopilotState
 
 
@@ -44,6 +45,30 @@ class TestGraphFunctions:
             assert "evidence_chunks" in result
             assert len(result["evidence_chunks"]) == 1
 
+    def test_run_orchestration_data_lookup_skips_evidence_retriever(self) -> None:
+        """Data-lookup messages should route supervisor → synthesizer directly."""
+        with patch("app.graph._build_full_graph") as mock_build:
+            mock_graph = MagicMock()
+            mock_graph.invoke.return_value = {
+                "final_answer": "She is on Metformin, Warfarin, Lisinopril.",
+                "citations": [],
+                "tool_trace": [
+                    {"node": "supervisor"},
+                    {"node": "synthesizer"},
+                ],
+                "evidence_chunks": [],
+                "extracted_data": None,
+            }
+            mock_build.return_value = mock_graph
+
+            result = run_orchestration(
+                message="What medications is she on?",
+                patient_uuid="patient-1",
+                request_id="req-2",
+            )
+
+            assert result["final_answer"] == "She is on Metformin, Warfarin, Lisinopril."
+
     def test_run_orchestration_full_flow(self) -> None:
         """run_orchestration runs supervisor → workers → synthesizer."""
         with patch("app.graph._build_full_graph") as mock_build:
@@ -69,3 +94,131 @@ class TestGraphFunctions:
 
             assert result["final_answer"] == "Based on the guidelines..."
             assert len(result["tool_trace"]) == 3
+
+
+class TestGuidelineIntentClassifier:
+    """Unit tests for _needs_guideline_evidence()."""
+
+    # --- questions that SHOULD trigger the evidence retriever ---
+
+    def test_should_triggers(self) -> None:
+        assert _needs_guideline_evidence("Should we adjust her Metformin dose?")
+
+    def test_recommend_triggers(self) -> None:
+        assert _needs_guideline_evidence("What do the guidelines recommend for CKD patients?")
+
+    def test_guideline_triggers(self) -> None:
+        assert _needs_guideline_evidence("What does the guideline say about Warfarin in Afib?")
+
+    def test_appropriate_triggers(self) -> None:
+        assert _needs_guideline_evidence("Is her Lisinopril dose appropriate given CKD stage 3?")
+
+    def test_contraindicated_triggers(self) -> None:
+        assert _needs_guideline_evidence("Is Metformin contraindicated at this eGFR?")
+
+    def test_target_triggers(self) -> None:
+        assert _needs_guideline_evidence("What is the blood pressure target for a diabetic CKD patient?")
+
+    def test_goal_triggers(self) -> None:
+        assert _needs_guideline_evidence("What A1c goal should we aim for?")
+
+    def test_safe_to_triggers(self) -> None:
+        assert _needs_guideline_evidence("Is it safe to continue Warfarin with her new medications?")
+
+    def test_first_line_triggers(self) -> None:
+        assert _needs_guideline_evidence("What is the first-line treatment for Afib rate control?")
+
+    def test_standard_of_care_triggers(self) -> None:
+        assert _needs_guideline_evidence("What is the standard of care for CKD stage 3 and hypertension?")
+
+    def test_case_insensitive(self) -> None:
+        assert _needs_guideline_evidence("SHOULD we switch her anticoagulant?")
+
+    # --- questions that should NOT trigger the evidence retriever ---
+
+    def test_medication_list_does_not_trigger(self) -> None:
+        assert not _needs_guideline_evidence("What medications is she on?")
+
+    def test_allergy_list_does_not_trigger(self) -> None:
+        assert not _needs_guideline_evidence("Show me her allergies.")
+
+    def test_brief_does_not_trigger(self) -> None:
+        assert not _needs_guideline_evidence("Brief me on this patient.")
+
+    def test_last_visit_does_not_trigger(self) -> None:
+        assert not _needs_guideline_evidence("When was her last visit?")
+
+    def test_lab_lookup_does_not_trigger(self) -> None:
+        assert not _needs_guideline_evidence("What were her last lab results?")
+
+    def test_demographics_does_not_trigger(self) -> None:
+        assert not _needs_guideline_evidence("What is her date of birth?")
+
+    def test_empty_message_does_not_trigger(self) -> None:
+        assert not _needs_guideline_evidence("")
+
+
+class TestSupervisorRouting:
+    """Unit tests for supervisor() routing decisions."""
+
+    def _base_state(self, message: str = "") -> CopilotState:
+        return {
+            "patient_uuid": "patient-1",
+            "user_message": message,
+            "doc_file": None,
+            "doc_type": None,
+            "document_id": "",
+            "extracted_data": None,
+            "evidence_chunks": [],
+            "tool_trace": [],
+            "final_answer": None,
+            "citations": [],
+            "patient_context": "",
+            "document_references": [],
+            "request_id": "req-1",
+            "error": None,
+        }
+
+    def test_data_lookup_routes_to_synthesizer(self) -> None:
+        """Non-guideline questions bypass evidence retriever."""
+        state = self._base_state("What medications is she on?")
+        result = supervisor(state)
+        assert result["_next"] == ["synthesizer"]
+
+    def test_guideline_question_routes_to_evidence_retriever(self) -> None:
+        """Guideline-intent questions route to evidence_retriever."""
+        state = self._base_state("Should we adjust her Metformin given CKD stage 3?")
+        result = supervisor(state)
+        assert "evidence_retriever" in result["_next"]
+        assert "synthesizer" not in result["_next"]
+
+    def test_doc_upload_routes_to_intake_extractor(self) -> None:
+        """An unextracted document always routes to intake_extractor."""
+        state = self._base_state("Process this intake form.")
+        state["doc_file"] = b"fake-pdf-bytes"
+        result = supervisor(state)
+        assert "intake_extractor" in result["_next"]
+
+    def test_doc_upload_with_guideline_question_routes_to_both(self) -> None:
+        """Document + guideline question triggers both workers."""
+        state = self._base_state("What should we adjust based on this intake form?")
+        state["doc_file"] = b"fake-pdf-bytes"
+        result = supervisor(state)
+        assert "intake_extractor" in result["_next"]
+        assert "evidence_retriever" in result["_next"]
+
+    def test_already_extracted_skips_intake_extractor(self) -> None:
+        """A previously extracted document does not re-trigger intake_extractor."""
+        state = self._base_state("Should we adjust her dose?")
+        state["doc_file"] = b"fake-pdf-bytes"
+        state["extracted_data"] = {"chief_concern": "Ankle swelling"}
+        result = supervisor(state)
+        assert "intake_extractor" not in result["_next"]
+        assert "evidence_retriever" in result["_next"]
+
+    def test_trace_entry_appended(self) -> None:
+        """Supervisor always appends a trace entry."""
+        state = self._base_state("What is her A1c?")
+        result = supervisor(state)
+        assert len(result["tool_trace"]) == 1
+        assert result["tool_trace"][0]["node"] == "supervisor"

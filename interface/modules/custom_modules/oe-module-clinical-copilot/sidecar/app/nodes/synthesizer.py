@@ -104,25 +104,34 @@ def synthesizer(state: CopilotState) -> CopilotState:
     tool_trace = list(state.get("tool_trace", []))
     tool_trace.append(trace_entry)
 
+    # Add document-level citations from extracted data alongside guideline citations
+    citations = list(state.get("citations", []))
+    citations.extend(_extract_document_citations(state.get("extracted_data"), doc_refs))
+
     return {
         **state,
         "final_answer": final_answer,
+        "citations": citations,
         "tool_trace": tool_trace,
     }
 
 
 def _format_extracted_data(data: dict) -> str:
-    """Format extracted data for the synthesis prompt."""
+    """Format extracted data for the synthesis prompt, including source citations."""
     parts: list[str] = []
 
     if "results" in data:
         parts.append("Lab Results:")
         for r in data["results"]:
             flag = " [ABNORMAL]" if r.get("abnormal_flag") else ""
-            parts.append(
+            line = (
                 f"  - {r.get('test_name', '?')}: {r.get('value', '?')} {r.get('unit', '')}"
                 f" (ref: {r.get('reference_range', '?')}){flag}"
             )
+            cite = r.get("source_citation", {})
+            if cite and cite.get("source_id"):
+                line += f"  [from doc {cite['source_id']}]"
+            parts.append(line)
 
     if "chief_concern" in data:
         parts.append(f"Chief Concern: {data['chief_concern']}")
@@ -188,3 +197,62 @@ def _format_extracted_data(data: dict) -> str:
             parts.append(f"  - {f.get('relation', '?')}: {f.get('condition', '?')}")
 
     return "\n".join(parts)
+
+
+def _extract_document_citations(
+    extracted_data: dict | None,
+    doc_refs: list[dict],
+) -> list[dict]:
+    """Build citation entries from extracted document data (labs, intake).
+
+    These complement the guideline citations added by evidence_retriever,
+    linking patient-specific facts back to the source PDF.
+    """
+    if not extracted_data:
+        return []
+
+    # Build a quick lookup: doc_id → doc name
+    doc_names: dict[str, str] = {}
+    for d in doc_refs:
+        doc_id = str(d.get("id", ""))
+        if doc_id:
+            doc_names[doc_id] = d.get("name", f"Document {doc_id}")
+
+    citations: list[dict] = []
+    seen: set[str] = set()
+
+    # Lab result citations
+    for r in extracted_data.get("results", []):
+        cite = r.get("source_citation")
+        if not cite or not isinstance(cite, dict):
+            continue
+        key = f"{cite.get('source_type', '')}:{cite.get('source_id', '')}:{cite.get('quote_or_value', '')[:50]}"
+        if key in seen:
+            continue
+        seen.add(key)
+        source_id = str(cite.get("source_id", ""))
+        citations.append({
+            "source_type": "patient_document",
+            "source_id": source_id,
+            "document_name": doc_names.get(source_id, f"Document {source_id}"),
+            "page_or_section": cite.get("page_or_section", ""),
+            "field_or_chunk_id": cite.get("field_or_chunk_id", r.get("test_name", "")),
+            "quote_or_value": cite.get("quote_or_value", ""),
+            "bbox": cite.get("bbox"),
+        })
+
+    # Intake-level citation (single top-level citation for intake forms)
+    intake_cite = extracted_data.get("source_citation")
+    if intake_cite and isinstance(intake_cite, dict):
+        source_id = str(intake_cite.get("source_id", ""))
+        citations.append({
+            "source_type": "patient_document",
+            "source_id": source_id,
+            "document_name": doc_names.get(source_id, f"Document {source_id}"),
+            "page_or_section": intake_cite.get("page_or_section", ""),
+            "field_or_chunk_id": intake_cite.get("field_or_chunk_id", "intake_form"),
+            "quote_or_value": intake_cite.get("quote_or_value", ""),
+            "bbox": intake_cite.get("bbox"),
+        })
+
+    return citations
