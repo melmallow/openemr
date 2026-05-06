@@ -484,6 +484,15 @@ final class CopilotController
                 [$pid]
             );
 
+            // Extract source_citation JSON from comments for each intake row
+            foreach ($intakeRows as &$iRow) {
+                $parts = explode("\n", $iRow['comments'] ?? '', 2);
+                $iRow['comments'] = $parts[0]; // keep the human-readable part
+                $citJson = $parts[1] ?? null;
+                $iRow['source_citation'] = is_string($citJson) ? json_decode($citJson, true) : null;
+            }
+            unset($iRow);
+
             // ── Raw strict-schema extractions ─────────────────────────────────
             $rawExtractions = $storage->getRawExtractions($pid);
 

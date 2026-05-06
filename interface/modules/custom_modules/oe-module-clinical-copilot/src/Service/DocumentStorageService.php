@@ -238,6 +238,13 @@ final class DocumentStorageService implements DocumentStorageServiceInterface
         $now   = date('Y-m-d H:i:s');
         $marker = '[copilot:extracted:doc_id:' . $documentId . ']';
 
+        // Build a JSON citation string from the form-level source_citation
+        $citationJson = '';
+        $sourceCitation = $extractedIntake['source_citation'] ?? null;
+        if (is_array($sourceCitation)) {
+            $citationJson = json_encode($sourceCitation, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
+        }
+
         $counts = ['allergies' => 0, 'medications' => 0, 'problems' => 0,
                    'family_history' => 0, 'social_history' => false];
 
@@ -256,7 +263,7 @@ final class DocumentStorageService implements DocumentStorageServiceInterface
                 ]);
                 continue;
             }
-            $this->insertAllergy($pid, $allergy, $now, $marker);
+            $this->insertAllergy($pid, $allergy, $now, $marker, $citationJson);
             ++$counts['allergies'];
         }
 
@@ -276,7 +283,7 @@ final class DocumentStorageService implements DocumentStorageServiceInterface
                 ]);
                 continue;
             }
-            $this->insertMedication($pid, $med, $now, $marker);
+            $this->insertMedication($pid, $med, $now, $marker, $citationJson);
             ++$counts['medications'];
         }
 
@@ -296,7 +303,7 @@ final class DocumentStorageService implements DocumentStorageServiceInterface
                 ]);
                 continue;
             }
-            $this->insertProblem($pid, $problem, $now, $marker);
+            $this->insertProblem($pid, $problem, $now, $marker, $citationJson);
             ++$counts['problems'];
         }
 
@@ -316,7 +323,7 @@ final class DocumentStorageService implements DocumentStorageServiceInterface
                 ]);
                 continue;
             }
-            $this->insertFamilyHistory($pid, $entry, $now, $marker);
+            $this->insertFamilyHistory($pid, $entry, $now, $marker, $citationJson);
             ++$counts['family_history'];
         }
 
@@ -459,7 +466,7 @@ final class DocumentStorageService implements DocumentStorageServiceInterface
      *
      * @param array<string, mixed> $allergy
      */
-    private function insertAllergy(int $pid, array $allergy, string $now, string $marker): void
+    private function insertAllergy(int $pid, array $allergy, string $now, string $marker, string $citationJson = ''): void
     {
         $substance = trim((string) ($allergy['substance'] ?? ''));
         $reaction  = trim((string) ($allergy['reaction']  ?? ''));
@@ -469,6 +476,9 @@ final class DocumentStorageService implements DocumentStorageServiceInterface
         $begdate   = $this->parseLooseDate($onsetRaw) ?? $now;
 
         $comments = $reaction !== '' ? $reaction . ' ' . $marker : $marker;
+        if ($citationJson !== '') {
+            $comments .= "\n" . $citationJson;
+        }
 
         \OpenEMR\Common\Database\QueryUtils::sqlInsert(
             "INSERT INTO lists
@@ -483,7 +493,7 @@ final class DocumentStorageService implements DocumentStorageServiceInterface
      *
      * @param array<string, mixed> $med
      */
-    private function insertMedication(int $pid, array $med, string $now, string $marker): void
+    private function insertMedication(int $pid, array $med, string $now, string $marker, string $citationJson = ''): void
     {
         $name      = trim((string) ($med['name']      ?? ''));
         $dose      = trim((string) ($med['dose']      ?? ''));
@@ -495,6 +505,9 @@ final class DocumentStorageService implements DocumentStorageServiceInterface
         $startDate  = $this->parseLooseDate($startedRaw) ?? $now;
 
         $note = $marker;
+        if ($citationJson !== '') {
+            $note .= "\n" . $citationJson;
+        }
 
         \OpenEMR\Common\Database\QueryUtils::sqlInsert(
             "INSERT INTO prescriptions
@@ -513,13 +526,16 @@ final class DocumentStorageService implements DocumentStorageServiceInterface
      *
      * @param array<string, mixed> $problem
      */
-    private function insertProblem(int $pid, array $problem, string $now, string $marker): void
+    private function insertProblem(int $pid, array $problem, string $now, string $marker, string $citationJson = ''): void
     {
         $condition = trim((string) ($problem['condition']   ?? ''));
         $icd10     = trim((string) ($problem['icd10']       ?? ''));
         $snomed    = trim((string) ($problem['snomed_code'] ?? ''));
 
         $comments = $snomed !== '' ? 'SNOMED:' . $snomed . ' ' . $marker : $marker;
+        if ($citationJson !== '') {
+            $comments .= "\n" . $citationJson;
+        }
 
         \OpenEMR\Common\Database\QueryUtils::sqlInsert(
             "INSERT INTO lists
@@ -534,11 +550,14 @@ final class DocumentStorageService implements DocumentStorageServiceInterface
      *
      * @param array<string, mixed> $entry
      */
-    private function insertFamilyHistory(int $pid, array $entry, string $now, string $marker): void
+    private function insertFamilyHistory(int $pid, array $entry, string $now, string $marker, string $citationJson = ''): void
     {
         $condition = trim((string) ($entry['condition'] ?? ''));
         $relation  = trim((string) ($entry['relation']  ?? ''));
         $comments  = ($relation !== '' ? $relation . ' — ' : '') . $marker;
+        if ($citationJson !== '') {
+            $comments .= "\n" . $citationJson;
+        }
 
         \OpenEMR\Common\Database\QueryUtils::sqlInsert(
             "INSERT INTO lists
