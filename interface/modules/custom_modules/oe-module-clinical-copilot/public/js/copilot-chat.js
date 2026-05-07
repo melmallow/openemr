@@ -7,20 +7,8 @@
     var formatStatusLine = _utils.formatStatusLine || function () { return ''; };
     var formatGroupedSources = _utils.formatGroupedSources || function () { return { documents: [], guidelines: [] }; };
 
-    // Store bounding-box data from sidecar citations, keyed by document ID
-    var bboxStore = {}; // { docId: [{ page, x0, y0, x1, y1, page_width, page_height }] }
-
-    function storeBboxesFromCitations(citations) {
-        if (!Array.isArray(citations)) { return; }
-        for (var i = 0; i < citations.length; i++) {
-            var cit = citations[i];
-            if (cit && cit.bbox && cit.source_id) {
-                var docId = String(cit.source_id);
-                if (!bboxStore[docId]) { bboxStore[docId] = []; }
-                bboxStore[docId].push(cit.bbox);
-            }
-        }
-    }
+    // Bbox data is carried per-citation (citation.bbox) and passed directly
+    // to showPdfViewer when a citation is clicked. No global accumulator needed.
 
     var suggestedPrompts = [
         { label: 'Brief me on this patient', category: 'pre-visit-briefing', autoSubmit: true },
@@ -79,7 +67,7 @@
         lastExtractionDebug: null  // stores the most recent extraction result for the dev debug panel
     };
     var conversationStorageKey = 'clinicalCopilotConversation:' + state.pid;
-    var BRIEFING_CACHE_VERSION = 4;
+    var BRIEFING_CACHE_VERSION = 5;
     var briefingCacheKey = 'clinicalCopilotBriefing:v' + BRIEFING_CACHE_VERSION + ':' + state.pid;
 
     renderShell();
@@ -155,16 +143,8 @@
         var viewer = document.getElementById('copilot-pdf-viewer');
         if (!viewer) { return; }
 
-        // If a specific bbox was passed from a citation click, inject it into bboxStore
-        if (clickedBbox) {
-            var key = String(docId);
-            if (!bboxStore[key]) { bboxStore[key] = []; }
-            // Avoid duplicates
-            var isDup = bboxStore[key].some(function(b) {
-                return b.page === clickedBbox.page && b.x0 === clickedBbox.x0 && b.y0 === clickedBbox.y0;
-            });
-            if (!isDup) { bboxStore[key].push(clickedBbox); }
-        }
+        // Highlight only the specific bbox from the clicked citation.
+        var viewerBboxes = clickedBbox ? [clickedBbox] : [];
 
         pdfViewerActive = true;
         if (historyEl) { historyEl.style.display = 'none'; }
@@ -214,7 +194,7 @@
                     });
                 }
                 return resp.arrayBuffer().then(function (buf) {
-                    renderPdfWithHighlights(viewer, buf, docId, docName);
+                    renderPdfWithHighlights(viewer, buf, docId, docName, viewerBboxes);
                 });
             })
             .catch(function () {
@@ -232,8 +212,8 @@
         if (composer) { composer.style.display = ''; }
     }
 
-    function renderPdfWithHighlights(container, pdfData, docId, docName) {
-        var bboxes = bboxStore[docId] || [];
+    function renderPdfWithHighlights(container, pdfData, docId, docName, bboxes) {
+        bboxes = bboxes || [];
         var targetPage = bboxes.length > 0 ? bboxes[0].page : 0;
 
         // Load pdf.js from local vendor files if not already loaded
@@ -1132,13 +1112,23 @@
             // Not valid JSON — try to clean up the raw string
         }
         // Fallback: strip JSON syntax for readability
-        return raw
+        var cleaned = raw
             .replace(/[{}\[\]"]/g, '')
             .replace(/,/g, ', ')
             .replace(/:/g, ': ')
             .replace(/\s+/g, ' ')
             .trim()
             .substring(0, 300);
+        // Normalize float-heavy DB strings in key/value snippets (e.g. "76.000000" -> "76").
+        return cleaned.replace(/(:\s*)(-?\d+\.\d+)\b/g, function (_match, prefix, rawNumber) {
+            if (_utils.formatVitalValue) {
+                return prefix + _utils.formatVitalValue(rawNumber);
+            }
+            var n = parseFloat(rawNumber);
+            if (isNaN(n)) { return prefix + rawNumber; }
+            var s = n.toFixed(1);
+            return prefix + (s.endsWith('.0') ? String(Math.round(n)) : s);
+        });
     }
 
     function formatObject(obj) {
@@ -1185,7 +1175,10 @@
             if (val === null || val === '' || val === '0000-00-00' || val === '0000-00-00 00:00:00') { continue; }
             if (typeof val === 'object') { continue; }
             var label = key.replace(/_/g, ' ').replace(/\b\w/g, function(c){ return c.toUpperCase(); });
-            parts.push(label + ': ' + val);
+            var displayVal = (_utils.formatVitalValue && (typeof val === 'number' || (typeof val === 'string' && val !== '' && !isNaN(Number(val)))))
+                ? _utils.formatVitalValue(val)
+                : val;
+            parts.push(label + ': ' + displayVal);
         }
         return parts.join(', ');
     }
@@ -1277,14 +1270,39 @@
      * Process [UNVERIFIED: ...] markers in text, returning a document fragment
      * with unverified claims rendered in warning style.
      */
+    function toTitleCaseLabel(label) {
+        return label.replace(/\w\S*/g, function (word) {
+            return word.charAt(0).toUpperCase() + word.slice(1).toLowerCase();
+        });
+    }
+
+    function normalizeLegacySourceLabel(label) {
+        var cleaned = String(label || '').trim();
+        if (!cleaned) {
+            return '';
+        }
+
+        var sourceAliases = {
+            'encounter history': 'Encounter History',
+            'patient record': 'Patient Record',
+            'medication list': 'Medication List',
+            'allergies': 'Allergies',
+            'labs': 'Labs',
+            'vitals': 'Vitals',
+            'immunizations': 'Immunizations'
+        };
+        var lower = cleaned.toLowerCase();
+        return sourceAliases[lower] || toTitleCaseLabel(cleaned);
+    }
+
     /**
-     * Convert inline markers ([UNVERIFIED:...] and [Source: Doc #ID - name]) to DOM elements.
-     * Document sources become clickable links that open the PDF in OpenEMR's document viewer.
+     * Convert inline markers ([UNVERIFIED:...], [Source: ...], and legacy [encounter history])
+     * to DOM elements. Document sources become clickable links that open the in-panel PDF viewer.
      */
     function processInlineMarkers(text) {
         var frag = document.createDocumentFragment();
-        // Combined pattern: unverified markers OR document source links OR guideline/record sources
-        var pattern = /\[UNVERIFIED:\s*([^\]]+)\]|\[Source:\s*Doc\s*#(\d+)\s*-\s*([^\]]+)\]|\[Source:\s*([^\]]+)\]/g;
+        // Combined pattern: unverified markers OR document source links OR [Source: ...] OR legacy [label]
+        var pattern = /\[UNVERIFIED:\s*([^\]]+)\]|\[Source:\s*Doc\s*#(\d+)\s*-\s*([^\]]+)\]|\[Source:\s*([^\]]+)\]|\[([A-Za-z][A-Za-z0-9 _-]{2,})\]/g;
         var lastIndex = 0;
         var match;
         var found = false;
@@ -1323,8 +1341,19 @@
                 // [Source: Guideline - ...] or [Source: Patient Record - ...] → styled span
                 var sourceSpan = document.createElement('span');
                 sourceSpan.className = 'copilot-source-inline';
-                sourceSpan.textContent = '[Source: ' + match[4].trim() + ']';
+                sourceSpan.textContent = 'Source: ' + normalizeLegacySourceLabel(match[4]);
                 frag.appendChild(sourceSpan);
+            } else if (match[5]) {
+                // Legacy source marker style: [encounter history] → normalized source label
+                var legacySource = normalizeLegacySourceLabel(match[5]);
+                if (legacySource) {
+                    var legacySourceSpan = document.createElement('span');
+                    legacySourceSpan.className = 'copilot-source-inline';
+                    legacySourceSpan.textContent = 'Source: ' + legacySource;
+                    frag.appendChild(legacySourceSpan);
+                } else {
+                    frag.appendChild(document.createTextNode(match[0]));
+                }
             }
 
             lastIndex = match.index + match[0].length;
@@ -1401,6 +1430,32 @@
         };
     }
 
+    /**
+     * Parse inline markdown bold syntax (**text**) in a string and return a
+     * DocumentFragment with <strong> elements in place of the markers.
+     * All other text is escaped safely via text nodes (no innerHTML).
+     *
+     * @param {string} text
+     * @returns {DocumentFragment}
+     */
+    function renderInlineMarkdown(text) {
+        var frag = document.createDocumentFragment();
+        // Split on **...** spans; the capture group keeps the delimiters in the array.
+        var parts = text.split(/(\*\*[^*\n]+\*\*)/g);
+        for (var i = 0; i < parts.length; i++) {
+            var part = parts[i];
+            var boldMatch = part.match(/^\*\*([^*\n]+)\*\*$/);
+            if (boldMatch) {
+                var strong = document.createElement('strong');
+                strong.textContent = boldMatch[1];
+                frag.appendChild(strong);
+            } else if (part) {
+                frag.appendChild(document.createTextNode(part));
+            }
+        }
+        return frag;
+    }
+
     function renderCiteAnchors(text, citations) {
         var frag = document.createDocumentFragment();
         var citeLookup = {};
@@ -1446,7 +1501,7 @@
                 }
                 frag.appendChild(sup);
             } else if (part) {
-                frag.appendChild(document.createTextNode(part));
+                frag.appendChild(renderInlineMarkdown(part));
             }
         }
         return frag;
@@ -1470,22 +1525,47 @@
                 var sectionName = headerMatch[1];
                 div.className = 'copilot-content-section ' + _sectionClasses[sectionName];
 
-                var chip = document.createElement('span');
-                chip.className = 'copilot-section-chip';
-                chip.textContent = sectionName;
-                div.appendChild(chip);
+                // "Patient Data" is grounding context — render collapsed so it doesn't
+                // dominate focused answers but remains available for inspection.
+                var isCollapsible = (sectionName === 'Patient Data');
 
-                // Render remaining lines with cite anchors
                 var bodyLines = section.replace(/^## .+\n?/, '').trim();
-                if (bodyLines) {
-                    var bodyDiv = document.createElement('div');
-                    bodyDiv.className = 'copilot-content-value';
-                    if (hasStructuredCitations) {
-                        bodyDiv.appendChild(renderCiteAnchors(bodyLines, citations));
-                    } else {
-                        bodyDiv.textContent = bodyLines;
+
+                if (isCollapsible) {
+                    var details = document.createElement('details');
+                    details.className = 'copilot-section-collapsible';
+                    var summary = document.createElement('summary');
+                    summary.className = 'copilot-section-chip copilot-section-chip-collapsible';
+                    summary.textContent = sectionName;
+                    details.appendChild(summary);
+                    if (bodyLines) {
+                        var colBodyDiv = document.createElement('div');
+                        colBodyDiv.className = 'copilot-content-value';
+                        if (hasStructuredCitations) {
+                            colBodyDiv.appendChild(renderCiteAnchors(bodyLines, citations));
+                        } else {
+                            colBodyDiv.appendChild(renderInlineMarkdown(bodyLines));
+                        }
+                        details.appendChild(colBodyDiv);
                     }
-                    div.appendChild(bodyDiv);
+                    div.appendChild(details);
+                } else {
+                    var chip = document.createElement('span');
+                    chip.className = 'copilot-section-chip';
+                    chip.textContent = sectionName;
+                    div.appendChild(chip);
+
+                    // Render remaining lines with cite anchors
+                    if (bodyLines) {
+                        var bodyDiv = document.createElement('div');
+                        bodyDiv.className = 'copilot-content-value';
+                        if (hasStructuredCitations) {
+                            bodyDiv.appendChild(renderCiteAnchors(bodyLines, citations));
+                        } else {
+                            bodyDiv.appendChild(renderInlineMarkdown(bodyLines));
+                        }
+                        div.appendChild(bodyDiv);
+                    }
                 }
             } else if (patientLinePattern.test(section)) {
                 div.className = 'copilot-content-patient';
@@ -1501,6 +1581,10 @@
                 label.className = 'copilot-content-label';
                 label.textContent = labelText;
 
+                // Capitalize bullet-point entries in the Allergies section to normalize
+                // data that may be stored in lowercase (e.g. "shellfish" → "Shellfish").
+                var isAllergiesSection = labelText === 'Allergies:';
+
                 div.appendChild(label);
                 if (headerRemainder !== '') {
                     var hval = document.createElement('div');
@@ -1512,12 +1596,16 @@
                     if (unverified) {
                         hval.appendChild(unverified);
                     } else {
-                        hval.textContent = headerRemainder;
+                        hval.appendChild(renderInlineMarkdown(headerRemainder));
                     }
                     div.appendChild(hval);
                 }
                 for (var l = 1; l < lines.length; l++) {
                     var lineText = lines[l];
+                    if (isAllergiesSection && lineText.startsWith('• ')) {
+                        var afterBullet = lineText.slice(2);
+                        lineText = '• ' + afterBullet.charAt(0).toUpperCase() + afterBullet.slice(1);
+                    }
                     var val = document.createElement('div');
                     val.className = 'copilot-content-value';
                     if (noneOnFilePattern.test(lineText)) {
@@ -1527,7 +1615,7 @@
                     if (unverifiedLine) {
                         val.appendChild(unverifiedLine);
                     } else {
-                        val.textContent = lineText;
+                        val.appendChild(renderInlineMarkdown(lineText));
                     }
                     div.appendChild(val);
                 }
@@ -1536,11 +1624,21 @@
                 if (hasStructuredCitations) {
                     div.appendChild(renderCiteAnchors(section, citations));
                 } else {
-                    var unverifiedSection = processUnverifiedMarkers(section);
-                    if (unverifiedSection) {
-                        div.appendChild(unverifiedSection);
-                    } else {
-                        div.textContent = section;
+                    // Split multi-line sections so each line gets its own block element,
+                    // preventing numbered lists and bullet lines from running together.
+                    var sectionLines = section.split('\n');
+                    for (var sl = 0; sl < sectionLines.length; sl++) {
+                        var sectionLine = sectionLines[sl];
+                        if (sectionLine === '') { continue; }
+                        var lineEl = document.createElement('div');
+                        lineEl.className = 'copilot-content-value';
+                        var unverifiedSection = processUnverifiedMarkers(sectionLine);
+                        if (unverifiedSection) {
+                            lineEl.appendChild(unverifiedSection);
+                        } else {
+                            lineEl.appendChild(renderInlineMarkdown(sectionLine));
+                        }
+                        div.appendChild(lineEl);
                     }
                 }
             }
@@ -1629,7 +1727,7 @@
                             return function() {
                                 // Only open viewer for numeric document IDs (not "OpenEMR" etc.)
                                 if (d.source_id && /^\d+$/.test(d.source_id)) {
-                                    showPdfViewer(d.source_id, d.document_name || 'Document');
+                                    showPdfViewer(d.source_id, d.document_name || 'Document', d.bbox || null);
                                 }
                             };
                         })(doc));
@@ -1652,6 +1750,32 @@
                         guideTag.className = 'copilot-source-tag copilot-source-tag-guideline';
                         guideTag.textContent = getGuidelineDisplayName(guide.source_id || '');
                         guideTag.title = guide.quote_or_value || '';
+                        guideTag.style.cursor = 'pointer';
+                        guideTag.addEventListener('click', (function(g) {
+                            return function(e) {
+                                e.stopPropagation();
+                                var existing = root.querySelector('.copilot-cite-popup-active');
+                                if (existing) { existing.remove(); }
+                                var popup = document.createElement('div');
+                                popup.className = 'copilot-cite-popup copilot-cite-popup-active';
+                                var srcLabel = 'Guideline: ' + getGuidelineDisplayName(g.source_id || '');
+                                var quoteText = g.quote_or_value || '';
+                                var section = g.page_or_section ? ' §' + g.page_or_section : '';
+                                var body = quoteText
+                                    ? ('"' + quoteText.substring(0, 280) + (quoteText.length > 280 ? '…' : '') + '"' + section)
+                                    : srcLabel;
+                                popup.innerHTML =
+                                    '<div class="copilot-cite-popup-source">' + srcLabel + '</div>' +
+                                    '<div class="copilot-cite-popup-body">' + body.replace(/</g, '&lt;').replace(/>/g, '&gt;') + '</div>';
+                                var rect = guideTag.getBoundingClientRect();
+                                popup.style.position = 'fixed';
+                                popup.style.left = rect.left + 'px';
+                                popup.style.top = (rect.bottom + 4) + 'px';
+                                popup.style.zIndex = '10001';
+                                root.appendChild(popup);
+                                setTimeout(function() { popup.remove(); }, 5000);
+                            };
+                        })(guide));
                         guideGroup.appendChild(guideTag);
                     }
                     sourcesDiv.appendChild(guideGroup);
@@ -2008,7 +2132,7 @@
             state.conversationId = data.conversationId || state.conversationId;
             persistConversationId();
             cacheBriefing(data);
-            storeBboxesFromCitations(data.citations);
+
             var body = data.content || 'No response content returned.';
             var citationCount = Array.isArray(data.citations) ? data.citations.length : 0;
             var footer = formatStatusLine(data.verification || null, citationCount);
@@ -2114,7 +2238,7 @@
             if (message === 'Prepare a pre-visit briefing.') {
                 cacheBriefing(data);
             }
-            storeBboxesFromCitations(data.citations);
+
             // Stash sidecar responses (Week 2 citations) for the dev debug panel
             if (Array.isArray(data.citations) && data.citations.some(function(c) { return c.source_type; })) {
                 state.lastRagDebug = data;
@@ -2262,7 +2386,7 @@
 
     var cachedBriefing = restoreCachedBriefing();
     if (cachedBriefing) {
-        storeBboxesFromCitations(cachedBriefing.citations);
+
         var citationCount = Array.isArray(cachedBriefing.citations) ? cachedBriefing.citations.length : 0;
         renderMessageCard({
             role: 'Copilot',
@@ -2325,7 +2449,7 @@
             renderSuggestions();
             var cached = restoreCachedBriefing();
             if (cached) {
-                storeBboxesFromCitations(cached.citations);
+
                 var count = Array.isArray(cached.citations) ? cached.citations.length : 0;
                 renderMessageCard({
                     role: 'Copilot',
