@@ -938,6 +938,94 @@
     border-radius: 4px;
 }
 
+/* ── Structured citation sections ──────────────────────────────────── */
+.copilot-section-patient {
+    border-left: 3px solid #4a90d9;
+    padding-left: 0.75rem;
+    margin-bottom: 0.5rem;
+}
+.copilot-section-guidelines {
+    border-left: 3px solid #27ae60;
+    padding-left: 0.75rem;
+    margin-bottom: 0.5rem;
+}
+.copilot-section-recommendations {
+    border-left: 3px solid #e67e22;
+    padding-left: 0.75rem;
+    margin-bottom: 0.5rem;
+}
+.copilot-section-chip {
+    display: inline-block;
+    font-size: 0.65rem;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    padding: 0.1rem 0.4rem;
+    border-radius: 3px;
+    margin-bottom: 0.3rem;
+}
+.copilot-section-patient .copilot-section-chip {
+    background: #e8f0fe;
+    color: #3367d6;
+}
+.copilot-section-guidelines .copilot-section-chip {
+    background: #e6f4ea;
+    color: #1e8e3e;
+}
+.copilot-section-recommendations .copilot-section-chip {
+    background: #fef3e0;
+    color: #c77800;
+}
+
+/* ── Inline citation anchors ───────────────────────────────────────── */
+.copilot-cite-anchor {
+    display: inline;
+    font-size: 0.65rem;
+    font-weight: 600;
+    color: #2a7d6a;
+    cursor: pointer;
+    padding: 0 0.15rem;
+    border-radius: 2px;
+    user-select: none;
+}
+.copilot-cite-anchor:hover {
+    background: #e9f2f0;
+    text-decoration: underline;
+}
+
+/* ── Citation popup (for guideline quotes) ─────────────────────────── */
+.copilot-cite-popup {
+    max-width: 320px;
+    padding: 0.5rem 0.65rem;
+    background: #fff;
+    border: 1px solid #ddd;
+    border-radius: 6px;
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.12);
+    font-size: 0.72rem;
+    line-height: 1.45;
+    color: #333;
+    z-index: 1000;
+}
+
+/* ── Grouped source footer ─────────────────────────────────────────── */
+.copilot-sources-grouped .copilot-source-group {
+    margin-bottom: 0.2rem;
+}
+.copilot-source-tag-document {
+    background: #e8f0fe;
+    color: #3367d6;
+}
+.copilot-source-tag-document:hover {
+    background: #d2e3fc;
+}
+.copilot-source-tag-guideline {
+    background: #e6f4ea;
+    color: #1e8e3e;
+}
+.copilot-source-tag-guideline:hover {
+    background: #ceead6;
+}
+
 .copilot-pdf-highlight {
     position: absolute;
     background: rgba(255, 220, 0, 0.3);
