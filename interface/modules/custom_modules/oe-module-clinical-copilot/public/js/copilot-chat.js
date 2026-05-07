@@ -192,7 +192,10 @@
                         img.style.maxWidth = '100%';
                         img.style.display = 'block';
                         wrapper.appendChild(img);
-                        viewer.appendChild(_buildZoomToolbar(wrapper));
+                        viewer.appendChild(_buildZoomToolbar(function (z) {
+                            wrapper.style.transformOrigin = 'top left';
+                            wrapper.style.transform = 'scale(' + z + ')';
+                        }));
                         var scrollArea = document.createElement('div');
                         scrollArea.className = 'copilot-pdf-scroll-area';
                         scrollArea.appendChild(wrapper);
@@ -247,7 +250,7 @@
         document.head.appendChild(script);
     }
 
-    function _buildZoomToolbar(wrapper) {
+    function _buildZoomToolbar(onZoomChange) {
         var zoomLevel = 1.0;
         var toolbar = document.createElement('div');
         toolbar.className = 'copilot-pdf-zoom-toolbar';
@@ -268,17 +271,19 @@
         inBtn.innerHTML = '&#x1F50D;&#x2B;';
         inBtn.title = 'Zoom in';
 
-        function applyZoom() {
-            label.textContent = Math.round(zoomLevel * 100) + '%';
-            wrapper.style.transformOrigin = 'top left';
-            wrapper.style.transform = 'scale(' + zoomLevel + ')';
-        }
-
         outBtn.addEventListener('click', function () {
-            if (zoomLevel > 0.5) { zoomLevel = Math.round((zoomLevel - 0.25) * 100) / 100; applyZoom(); }
+            if (zoomLevel > 0.5) {
+                zoomLevel = Math.round((zoomLevel - 0.25) * 100) / 100;
+                label.textContent = Math.round(zoomLevel * 100) + '%';
+                onZoomChange(zoomLevel);
+            }
         });
         inBtn.addEventListener('click', function () {
-            if (zoomLevel < 3.0) { zoomLevel = Math.round((zoomLevel + 0.25) * 100) / 100; applyZoom(); }
+            if (zoomLevel < 3.0) {
+                zoomLevel = Math.round((zoomLevel + 0.25) * 100) / 100;
+                label.textContent = Math.round(zoomLevel * 100) + '%';
+                onZoomChange(zoomLevel);
+            }
         });
 
         toolbar.appendChild(outBtn);
@@ -301,55 +306,56 @@
             var wrapper = document.createElement('div');
             wrapper.className = 'copilot-pdf-page-wrapper';
 
-            container.appendChild(_buildZoomToolbar(wrapper));
-
             var scrollArea = document.createElement('div');
             scrollArea.className = 'copilot-pdf-scroll-area';
             scrollArea.appendChild(wrapper);
-            container.appendChild(scrollArea);
 
             var containerWidth = container.clientWidth - 16;
-            var viewport = page.getViewport({ scale: 1.0 });
-            var scale = containerWidth / viewport.width;
-            var scaledViewport = page.getViewport({ scale: scale });
+            var baseViewport = page.getViewport({ scale: 1.0 });
+            var baseScale = containerWidth / baseViewport.width;
 
-            // Create an offscreen canvas to render, then copy to visible canvas
-            var offscreen = document.createElement('canvas');
-            offscreen.width = scaledViewport.width;
-            offscreen.height = scaledViewport.height;
-            var offCtx = offscreen.getContext('2d');
+            function renderAtZoom(zoomLevel) {
+                wrapper.innerHTML = '';
+                var scale = baseScale * zoomLevel;
+                var scaledViewport = page.getViewport({ scale: scale });
 
-            // White background so transparent PDF areas are white
-            offCtx.fillStyle = '#ffffff';
-            offCtx.fillRect(0, 0, offscreen.width, offscreen.height);
+                var offscreen = document.createElement('canvas');
+                offscreen.width = scaledViewport.width;
+                offscreen.height = scaledViewport.height;
+                var offCtx = offscreen.getContext('2d');
+                offCtx.fillStyle = '#ffffff';
+                offCtx.fillRect(0, 0, offscreen.width, offscreen.height);
 
-            page.render({
-                canvasContext: offCtx,
-                viewport: scaledViewport
-            }).promise.then(function () {
-                // Convert to an <img> to avoid any CSS interference with canvas elements
-                var img = document.createElement('img');
-                img.className = 'copilot-pdf-canvas';
-                img.src = offscreen.toDataURL('image/png');
-                img.width = scaledViewport.width;
-                img.height = scaledViewport.height;
-                wrapper.appendChild(img);
+                page.render({
+                    canvasContext: offCtx,
+                    viewport: scaledViewport
+                }).promise.then(function () {
+                    var img = document.createElement('img');
+                    img.className = 'copilot-pdf-canvas';
+                    img.src = offscreen.toDataURL('image/png');
+                    img.width = scaledViewport.width;
+                    img.height = scaledViewport.height;
+                    wrapper.appendChild(img);
 
-                // Draw bbox highlights
-                var pageBboxes = bboxes.filter(function (b) { return b.page === pageIndex; });
-                for (var i = 0; i < pageBboxes.length; i++) {
-                    var b = pageBboxes[i];
-                    var highlight = document.createElement('div');
-                    highlight.className = 'copilot-pdf-highlight';
-                    var sx = scaledViewport.width / b.page_width;
-                    var sy = scaledViewport.height / b.page_height;
-                    highlight.style.left = (b.x0 * sx) + 'px';
-                    highlight.style.top = (b.y0 * sy) + 'px';
-                    highlight.style.width = ((b.x1 - b.x0) * sx) + 'px';
-                    highlight.style.height = ((b.y1 - b.y0) * sy) + 'px';
-                    wrapper.appendChild(highlight);
-                }
-            });
+                    var pageBboxes = bboxes.filter(function (b) { return b.page === pageIndex; });
+                    for (var i = 0; i < pageBboxes.length; i++) {
+                        var b = pageBboxes[i];
+                        var highlight = document.createElement('div');
+                        highlight.className = 'copilot-pdf-highlight';
+                        var sx = scaledViewport.width / b.page_width;
+                        var sy = scaledViewport.height / b.page_height;
+                        highlight.style.left = (b.x0 * sx) + 'px';
+                        highlight.style.top = (b.y0 * sy) + 'px';
+                        highlight.style.width = ((b.x1 - b.x0) * sx) + 'px';
+                        highlight.style.height = ((b.y1 - b.y0) * sy) + 'px';
+                        wrapper.appendChild(highlight);
+                    }
+                });
+            }
+
+            container.appendChild(_buildZoomToolbar(renderAtZoom));
+            container.appendChild(scrollArea);
+            renderAtZoom(1.0);
         }).catch(function () {
             container.innerHTML = '<div class="copilot-pdf-loading">Failed to render PDF page.</div>';
         });

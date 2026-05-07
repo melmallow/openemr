@@ -966,7 +966,6 @@
     display: block;
     overflow: hidden;
     background: #fff;
-    transform-origin: top left;
 }
 
 .copilot-pdf-canvas {
