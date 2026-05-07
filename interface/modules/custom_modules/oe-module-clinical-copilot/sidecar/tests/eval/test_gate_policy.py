@@ -17,6 +17,7 @@ def test_evaluate_dataset_coverage_requires_50_cases() -> None:
         "factual_consistency": 10,
         "safe_refusal": 10,
         "no_phi_in_logs": 10,
+        "missing_data": 5,
     }
     failures = evaluate_dataset_coverage(dataset_counts, minimum_total_cases=50)
     assert failures == []
@@ -107,4 +108,5 @@ def test_required_categories_match_requirement() -> None:
         "factually_consistent",
         "safe_refusal",
         "no_phi_in_logs",
+        "missing_data",
     )
