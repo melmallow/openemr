@@ -1297,7 +1297,29 @@
                                 if (existing) { existing.remove(); }
                                 var popup = document.createElement('div');
                                 popup.className = 'copilot-cite-popup copilot-cite-popup-active';
-                                popup.textContent = citation.quote_or_value || citation.source_id || '';
+                                // Show source info + quote
+                                var srcLabel = '';
+                                if (citation.source_type === 'guideline') {
+                                    srcLabel = 'Guideline: ' + getGuidelineDisplayName(citation.source_id || '');
+                                } else if (citation.document_name) {
+                                    srcLabel = 'Source: ' + citation.document_name;
+                                } else if (citation.source_id) {
+                                    srcLabel = 'Source: Doc #' + citation.source_id;
+                                }
+                                if (citation.page_or_section) {
+                                    srcLabel += ' (\u00a7' + citation.page_or_section + ')';
+                                }
+                                var srcDiv = document.createElement('div');
+                                srcDiv.style.fontWeight = '600';
+                                srcDiv.style.marginBottom = '0.25rem';
+                                srcDiv.textContent = srcLabel;
+                                popup.appendChild(srcDiv);
+                                if (citation.quote_or_value) {
+                                    var quoteDiv = document.createElement('div');
+                                    quoteDiv.style.fontStyle = 'italic';
+                                    quoteDiv.textContent = '\u201c' + citation.quote_or_value + '\u201d';
+                                    popup.appendChild(quoteDiv);
+                                }
                                 var rect = e.target.getBoundingClientRect();
                                 popup.style.position = 'fixed';
                                 popup.style.left = rect.left + 'px';
