@@ -1302,7 +1302,7 @@
                                 popup.style.position = 'fixed';
                                 popup.style.left = rect.left + 'px';
                                 popup.style.top = (rect.bottom + 4) + 'px';
-                                document.body.appendChild(popup);
+                                root.appendChild(popup);
                                 setTimeout(function() { popup.remove(); }, 5000);
                             }
                         };

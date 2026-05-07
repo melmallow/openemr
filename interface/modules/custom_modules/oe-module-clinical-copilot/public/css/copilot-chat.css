@@ -1004,7 +1004,7 @@
     font-size: 0.72rem;
     line-height: 1.45;
     color: #333;
-    z-index: 1000;
+    z-index: 9999;
 }
 
 /* ── Grouped source footer ─────────────────────────────────────────── */
