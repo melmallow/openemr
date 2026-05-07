@@ -118,12 +118,42 @@ class TestEnrichCitationsWithBboxes:
 
         assert result[0].get("bbox") is None
 
-    def test_unmatched_field_gets_null_bbox(self) -> None:
+    def test_unmatched_field_falls_back_to_document_bbox(self) -> None:
+        """When field_or_chunk_id doesn't match, fall back to any bbox from the same document."""
         citations = [
             {
                 "cite_id": 1,
                 "source_type": "patient_document",
                 "source_id": "42",
+                "field_or_chunk_id": "glucose",
+                "quote_or_value": "Glucose 152",
+            }
+        ]
+        extracted_data = {
+            "results": [
+                {
+                    "test_name": "hemoglobin_a1c",
+                    "source_citation": {
+                        "source_id": "42",
+                        "field_or_chunk_id": "hemoglobin_a1c",
+                        "bbox": {"page": 0, "x0": 10, "y0": 20, "x1": 100, "y1": 40,
+                                 "page_width": 612, "page_height": 792},
+                    },
+                }
+            ]
+        }
+        result = _enrich_citations_with_bboxes(citations, extracted_data)
+
+        assert result[0]["bbox"] is not None
+        assert result[0]["bbox"]["page"] == 0
+
+    def test_unmatched_document_gets_null_bbox(self) -> None:
+        """When source_id doesn't match any extraction, bbox is None."""
+        citations = [
+            {
+                "cite_id": 1,
+                "source_type": "patient_document",
+                "source_id": "999",
                 "field_or_chunk_id": "glucose",
                 "quote_or_value": "Glucose 152",
             }

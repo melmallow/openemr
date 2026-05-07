@@ -278,6 +278,7 @@ def _enrich_citations_with_bboxes(
         return citations
 
     bbox_lookup: dict[tuple[str, str], dict] = {}
+    doc_bboxes: dict[str, list[dict]] = {}  # source_id → [bbox, ...]
     for result in extracted_data.get("results", []):
         cite = result.get("source_citation")
         if not cite or not isinstance(cite, dict):
@@ -286,12 +287,19 @@ def _enrich_citations_with_bboxes(
         field_id = cite.get("field_or_chunk_id", result.get("test_name", ""))
         if source_id and cite.get("bbox"):
             bbox_lookup[(source_id, field_id)] = cite["bbox"]
+            doc_bboxes.setdefault(source_id, []).append(cite["bbox"])
 
     for citation in citations:
         if citation.get("source_type") != "patient_document":
             continue
-        key = (str(citation.get("source_id", "")), citation.get("field_or_chunk_id", ""))
-        citation["bbox"] = bbox_lookup.get(key)
+        sid = str(citation.get("source_id", ""))
+        key = (sid, citation.get("field_or_chunk_id", ""))
+        bbox = bbox_lookup.get(key)
+        if bbox is None:
+            # Fallback: use first bbox from same document when field name doesn't match
+            fallback = doc_bboxes.get(sid, [])
+            bbox = fallback[0] if fallback else None
+        citation["bbox"] = bbox
 
     return citations
 
