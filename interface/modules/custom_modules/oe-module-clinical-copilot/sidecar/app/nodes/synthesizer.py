@@ -145,6 +145,8 @@ def synthesizer(state: CopilotState) -> CopilotState:
 
     # Parse structured citations from the LLM response
     narrative, llm_citations = _parse_citation_block(raw_answer)
+    if llm_citations:
+        narrative = _strip_legacy_source_labels(narrative)
 
     # Enrich LLM-emitted citations with bbox data from stored extractions
     extracted_data = state.get("extracted_data")
@@ -310,6 +312,26 @@ def _parse_citation_block(raw_response: str) -> tuple[str, list[dict]]:
     return narrative, citations
 
 
+def _strip_legacy_source_labels(text: str) -> str:
+    """Remove legacy 'Source: ...' labels from structured-citation narratives."""
+    cleaned = text
+    # Remove bracketed markers: [Source: ...]
+    cleaned = re.sub(r"\[\s*Source:\s*[^\]]+\]", "", cleaned, flags=re.IGNORECASE)
+    # Remove inline labels, e.g. "Source: Problem List" in sentence text.
+    cleaned = re.sub(
+        r"(^|[\s(])Source:\s*(?:Doc\s*#\d+\s*-\s*)?[^\[\]\n,.;:)]*(?=(?:\s*\[\[cite:[\d,\s]+\]\])|[,\.;:)\]]|$)",
+        r"\1",
+        cleaned,
+        flags=re.IGNORECASE,
+    )
+    # Normalize spacing after source-label removal.
+    cleaned = re.sub(r"\s+([,\.;:)])", r"\1", cleaned)
+    cleaned = re.sub(r"([(\[])\s+", r"\1", cleaned)
+    cleaned = re.sub(r"[ \t]{2,}", " ", cleaned)
+    cleaned = re.sub(r"\n{3,}", "\n\n", cleaned)
+    return cleaned.strip()
+
+
 def _fuzzy_find_bbox(quote: str, page_words: list[dict]) -> BoundingBox | None:
     """Try to locate a quote in PDF page words with progressive fallbacks.
 
@@ -379,6 +401,44 @@ def _fuzzy_find_bbox(quote: str, page_words: list[dict]) -> BoundingBox | None:
             return found
 
     return None
+
+
+def _slugify_field_id(value: str) -> str:
+    """Normalize field IDs/test names to a stable snake_case-like key."""
+    lowered = str(value or "").strip().lower()
+    lowered = re.sub(r"[^a-z0-9]+", "_", lowered)
+    lowered = re.sub(r"_+", "_", lowered).strip("_")
+    return lowered
+
+
+def _field_aliases(field_id: str, fallback_field: str = "") -> set[str]:
+    """Generate equivalent field IDs used across extraction and LLM outputs."""
+    aliases: set[str] = set()
+    for raw in (field_id, fallback_field):
+        slug = _slugify_field_id(raw)
+        if not slug:
+            continue
+        aliases.add(slug)
+        aliases.add(slug.replace("_mdrd", ""))
+        if slug.endswith("_result"):
+            aliases.add(slug[:-7])
+        if slug.endswith("_value"):
+            aliases.add(slug[:-6])
+    aliases.discard("")
+    return aliases
+
+
+def _extract_numeric_tokens(text: str) -> list[str]:
+    """Extract stable numeric tokens for lab-value fallback matching."""
+    tokens: list[str] = []
+    for token in re.findall(r"\d+\.?\d*", text or ""):
+        if len(token) < 2:
+            continue
+        if re.fullmatch(r"(?:19|20)\d{2}", token):
+            continue
+        if token not in tokens:
+            tokens.append(token)
+    return tokens
 
 
 def _index_intake_field_bboxes(
@@ -477,6 +537,7 @@ def _enrich_citations_with_bboxes(
     """
     bbox_lookup: dict[tuple[str, str], dict] = {}
     doc_bboxes: dict[str, list[dict]] = {}  # source_id → [bbox, ...]
+    value_bbox_by_source: dict[str, dict[str, dict | None]] = {}
 
     # Build document name lookup from doc_refs
     doc_names: dict[str, str] = {}
@@ -493,15 +554,46 @@ def _enrich_citations_with_bboxes(
         def _index_citation(cite: dict, fallback_field: str = "") -> None:
             if not cite or not isinstance(cite, dict):
                 return
-            source_id = str(cite.get("source_id", ""))
-            field_id = cite.get("field_or_chunk_id", fallback_field)
-            if source_id and cite.get("bbox"):
-                bbox_lookup[(source_id, field_id)] = cite["bbox"]
-                doc_bboxes.setdefault(source_id, []).append(cite["bbox"])
+            source_id = str(cite.get("source_id", "")).strip()
+            if not source_id or not cite.get("bbox"):
+                return
+
+            bbox = cite["bbox"]
+            field_id = str(cite.get("field_or_chunk_id", fallback_field))
+            aliases = _field_aliases(field_id, fallback_field)
+            if not aliases and field_id:
+                aliases = {field_id}
+
+            source_ids_for_index = [source_id]
+            # Some extractor payloads store placeholders ("<will be provided>") rather than
+            # the numeric OpenEMR doc ID. If there is exactly one uploaded document, map
+            # that bbox to its numeric ID as well so downstream citations can resolve.
+            if not source_id.isdigit() and len(known_doc_ids) == 1:
+                source_ids_for_index.append(known_doc_ids[0])
+
+            for sid in source_ids_for_index:
+                for alias in aliases:
+                    bbox_lookup[(sid, alias)] = bbox
+                doc_bboxes.setdefault(sid, []).append(bbox)
 
         # Index per-result citations (lab reports)
         for result in extracted_data.get("results", []):
             _index_citation(result.get("source_citation"), result.get("test_name", ""))
+            cite = result.get("source_citation") or {}
+            bbox = cite.get("bbox")
+            if not bbox:
+                continue
+            source_id = str(cite.get("source_id", "")).strip()
+            source_ids_for_index = [source_id] if source_id else []
+            if source_id and (not source_id.isdigit()) and len(known_doc_ids) == 1:
+                source_ids_for_index.append(known_doc_ids[0])
+            for sid in source_ids_for_index:
+                source_map = value_bbox_by_source.setdefault(sid, {})
+                for token in _extract_numeric_tokens(str(result.get("value", ""))):
+                    if token not in source_map:
+                        source_map[token] = bbox
+                    elif source_map[token] != bbox:
+                        source_map[token] = None
 
         # Index top-level citation (intake forms)
         _index_citation(extracted_data.get("source_citation"), "intake_form")
@@ -544,12 +636,20 @@ def _enrich_citations_with_bboxes(
         key = (sid, citation.get("field_or_chunk_id", ""))
         bbox = bbox_lookup.get(key)
 
+        # Fallback: normalized field aliases for the same source.
+        if bbox is None:
+            for alias in _field_aliases(citation.get("field_or_chunk_id", "")):
+                bbox = bbox_lookup.get((sid, alias))
+                if bbox is not None:
+                    break
+
         # Fallback: match by field_or_chunk_id alone (handles source_id mismatches)
         if bbox is None:
             fid = citation.get("field_or_chunk_id", "")
             if fid:
+                aliases = _field_aliases(fid)
                 for (_, lookup_fid), lookup_bbox in bbox_lookup.items():
-                    if lookup_fid == fid:
+                    if lookup_fid == fid or lookup_fid in aliases:
                         bbox = lookup_bbox
                         break
 
@@ -560,6 +660,16 @@ def _enrich_citations_with_bboxes(
                 found = _fuzzy_find_bbox(quote, page_words)
                 if found:
                     bbox = found.model_dump()
+
+        # Fallback for stored document citations when page_words are unavailable:
+        # map lab numeric values (e.g. 8.2, 152, 88) to pre-indexed extraction bboxes.
+        if bbox is None:
+            source_map = value_bbox_by_source.get(sid, {})
+            for token in _extract_numeric_tokens(citation.get("quote_or_value", "")):
+                candidate = source_map.get(token)
+                if candidate:
+                    bbox = candidate
+                    break
 
         # No generic fallback — a wrong highlight is worse than no highlight.
         # Only set bbox when we have a precise match for this citation's text.

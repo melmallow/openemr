@@ -27,9 +27,9 @@ use OpenEMR\Modules\ClinicalCopilot\Observability\UseCaseClassifier;
 use Psr\Log\LoggerInterface;
 use Psr\Log\NullLogger;
 
-final class CopilotOrchestrator
+final readonly class CopilotOrchestrator
 {
-    private readonly TracerInterface $tracer;
+    private TracerInterface $tracer;
     private const RECOMMENDATION_ROUTE_CONFIDENCE_THRESHOLD = 0.85;
 
     private const EVIDENCE_KEYWORDS = [
@@ -56,21 +56,21 @@ final class CopilotOrchestrator
      * @param ToolExecutorInterface|null $toolExecutorForSchemas Inject for testing; null auto-creates in processWithLlm().
      */
     public function __construct(
-        private readonly CopilotConfig $config = new CopilotConfig(),
-        private readonly AnthropicClientInterface $anthropicClient = new AnthropicClient(),
-        private readonly PatientDataPrefetcher $prefetcher = new PatientDataPrefetcher(),
-        private readonly PatientDataFormatter $dataFormatter = new PatientDataFormatter(),
-        private readonly CitationParser $citationParser = new CitationParser(),
-        private readonly VerificationServiceInterface $verificationService = new VerificationService(),
-        private readonly RefusalClassifier $refusalClassifier = new RefusalClassifier(),
-        private readonly SidecarClientInterface $sidecarClient = new SidecarClient(),
-        private readonly DocumentStorageServiceInterface $documentStorage = new DocumentStorageService(),
-        private readonly RecommendationIntentClassifierInterface $recommendationIntentClassifier = new RecommendationIntentClassifier(),
-        private readonly ResponseFormatter $responseFormatter = new ResponseFormatter(),
-        private readonly LoggerInterface $logger = new NullLogger(),
+        private CopilotConfig $config = new CopilotConfig(),
+        private AnthropicClientInterface $anthropicClient = new AnthropicClient(),
+        private PatientDataPrefetcher $prefetcher = new PatientDataPrefetcher(),
+        private PatientDataFormatter $dataFormatter = new PatientDataFormatter(),
+        private CitationParser $citationParser = new CitationParser(),
+        private VerificationServiceInterface $verificationService = new VerificationService(),
+        private RefusalClassifier $refusalClassifier = new RefusalClassifier(),
+        private SidecarClientInterface $sidecarClient = new SidecarClient(),
+        private DocumentStorageServiceInterface $documentStorage = new DocumentStorageService(),
+        private RecommendationIntentClassifierInterface $recommendationIntentClassifier = new RecommendationIntentClassifier(),
+        private ResponseFormatter $responseFormatter = new ResponseFormatter(),
+        private LoggerInterface $logger = new NullLogger(),
         ?TracerInterface $tracer = null,
-        private readonly ?ToolUseLoopInterface $toolUseLoop = null,
-        private readonly ?ToolExecutorInterface $toolExecutorForSchemas = null,
+        private ?ToolUseLoopInterface $toolUseLoop = null,
+        private ?ToolExecutorInterface $toolExecutorForSchemas = null,
     ) {
         $this->tracer = $tracer ?? $this->createDefaultTracer();
     }

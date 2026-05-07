@@ -413,7 +413,7 @@ final class SourceAttributionChecker
                 if (!is_string($key) || in_array($key, $skipKeys, true)) {
                     continue;
                 }
-                if ($value === null || $value === '' || $value === '0000-00-00' || $value === '0000-00-00 00:00:00') {
+                if (in_array($value, [null, '', '0000-00-00', '0000-00-00 00:00:00'], true)) {
                     continue;
                 }
                 if (is_array($value) || is_object($value)) {

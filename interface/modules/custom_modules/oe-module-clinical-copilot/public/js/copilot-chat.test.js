@@ -390,3 +390,43 @@ describe('inline source marker rendering', function () {
         expect(document.getElementById('copilot-history').textContent).not.toContain('[encounter history]');
     });
 });
+
+describe('markdown heading rendering', function () {
+    beforeEach(function () {
+        buildDOM();
+        stubFetch();
+    });
+
+    afterEach(function () {
+        teardownDOM();
+        sessionStorage.clear();
+    });
+
+    it('renders generic markdown ## headings as labels without literal hashes', async function () {
+        fetchResponses.push({
+            ok: true,
+            status: 200,
+            json: function () {
+                return Promise.resolve({
+                    data: {
+                        conversationId: 'conv-markdown-headings-1',
+                        content: '## Immunizations\n- **Annual influenza vaccine:** Due now.\n\n## Screening Tests\n- Mammography: Not documented.',
+                        citations: [],
+                        verification: { status: 'passed' }
+                    }
+                });
+            }
+        });
+
+        loadModule();
+        await new Promise(function (r) { setTimeout(r, 50); });
+
+        var labels = Array.from(document.querySelectorAll('.copilot-content-label')).map(function (el) {
+            return el.textContent;
+        });
+        expect(labels).toContain('Immunizations');
+        expect(labels).toContain('Screening Tests');
+        expect(document.getElementById('copilot-history').textContent).not.toContain('## Immunizations');
+        expect(document.getElementById('copilot-history').textContent).toContain('Annual influenza vaccine:');
+    });
+});

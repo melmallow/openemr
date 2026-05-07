@@ -16,9 +16,9 @@ use OpenEMR\Services\Search\TokenSearchValue;
 use OpenEMR\Services\VitalsService;
 use OpenEMR\Validators\ProcessingResult;
 
-final class ClinicalDataService implements ClinicalDataServiceInterface
+final readonly class ClinicalDataService implements ClinicalDataServiceInterface
 {
-    public function __construct(private readonly CacheService $cacheService = new CacheService())
+    public function __construct(private CacheService $cacheService = new CacheService())
     {
     }
 
@@ -55,7 +55,7 @@ final class ClinicalDataService implements ClinicalDataServiceInterface
             }
             $deduped = self::dedupeMedicationRows($list);
 
-            return ['entries' => array_map(static fn (array $r): array => self::normalizeMedicationForTool($r), $deduped)];
+            return ['entries' => array_map(self::normalizeMedicationForTool(...), $deduped)];
         });
     }
 
@@ -153,8 +153,8 @@ final class ClinicalDataService implements ClinicalDataServiceInterface
             $encounters    = $this->getEncounterHistory($patientUuid);
 
             // Compute age from DOB (field name is 'DOB' — all caps — in patient_data table)
-            $dob      = is_string($demographics['DOB'] ?? null) ? (string) $demographics['DOB'] : null;
-            $sex      = is_string($demographics['sex'] ?? null) ? (string) $demographics['sex'] : null;
+            $dob      = is_string($demographics['DOB'] ?? null) ? $demographics['DOB'] : null;
+            $sex      = is_string($demographics['sex'] ?? null) ? $demographics['sex'] : null;
             $ageYears = null;
 
             if ($dob !== null && $dob !== '') {
@@ -170,25 +170,25 @@ final class ClinicalDataService implements ClinicalDataServiceInterface
             /** @var list<array<string, mixed>> $immunizationRows */
             $immunizationRows = array_values(array_filter(
                 is_array($immunizations['entries'] ?? null) ? $immunizations['entries'] : [],
-                'is_array'
+                is_array(...)
             ));
 
             /** @var list<array<string, mixed>> $conditionRows */
             $conditionRows = array_values(array_filter(
                 is_array($conditions['entries'] ?? null) ? $conditions['entries'] : [],
-                'is_array'
+                is_array(...)
             ));
 
             /** @var list<array<string, mixed>> $labRows */
             $labRows = array_values(array_filter(
                 is_array($labs['entries'] ?? null) ? $labs['entries'] : [],
-                'is_array'
+                is_array(...)
             ));
 
             /** @var list<array<string, mixed>> $encounterRows */
             $encounterRows = array_values(array_filter(
                 is_array($encounters['entries'] ?? null) ? $encounters['entries'] : [],
-                'is_array'
+                is_array(...)
             ));
 
             return [

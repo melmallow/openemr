@@ -1,6 +1,11 @@
 """Tests for synthesizer citation parsing and bbox enrichment."""
 
-from app.nodes.synthesizer import _parse_citation_block, _enrich_citations_with_bboxes, _fuzzy_find_bbox
+from app.nodes.synthesizer import (
+    _enrich_citations_with_bboxes,
+    _fuzzy_find_bbox,
+    _parse_citation_block,
+    _strip_legacy_source_labels,
+)
 
 
 class TestParseCitationBlock:
@@ -55,6 +60,27 @@ class TestParseCitationBlock:
 
         assert narrative == raw
         assert citations == []
+
+
+class TestStripLegacySourceLabels:
+    def test_strips_inline_source_span_in_sentence(self) -> None:
+        raw = (
+            "Given the patient's diabetes Source: Problem List, "
+            "the target is <130/80 mmHg [[cite:7]]."
+        )
+
+        cleaned = _strip_legacy_source_labels(raw)
+
+        assert "Source: Problem List" not in cleaned
+        assert "Given the patient's diabetes, the target is <130/80 mmHg [[cite:7]]." == cleaned
+
+    def test_strips_bracketed_source_marker(self) -> None:
+        raw = "A1c is elevated [Source: Guideline - ADA 2024] [[cite:2]]."
+
+        cleaned = _strip_legacy_source_labels(raw)
+
+        assert "[Source:" not in cleaned
+        assert cleaned == "A1c is elevated [[cite:2]]."
 
 
 class TestEnrichCitationsWithBboxes:
@@ -397,6 +423,57 @@ class TestEnrichCitationsWithBboxes:
 
         assert result[0]["bbox"] is not None
         assert result[0]["bbox"]["x0"] == 10
+
+    def test_lab_result_suffix_and_placeholder_source_id_still_map_bbox(self) -> None:
+        """LLM field IDs without '_result' map to extracted lab bboxes with placeholder source IDs."""
+        citations = [
+            {
+                "cite_id": 4,
+                "source_type": "patient_document",
+                "source_id": "50",
+                "field_or_chunk_id": "hemoglobin_a1c",
+                "quote_or_value": "Hemoglobin A1c: 8.2%",
+            },
+            {
+                "cite_id": 5,
+                "source_type": "patient_document",
+                "source_id": "50",
+                "field_or_chunk_id": "fasting_glucose",
+                "quote_or_value": "Fasting Glucose: 152 mg/dL",
+            },
+        ]
+        extracted_data = {
+            "results": [
+                {
+                    "test_name": "Hemoglobin A1c",
+                    "value": "8.2",
+                    "source_citation": {
+                        "source_id": "<will be provided>",
+                        "field_or_chunk_id": "hemoglobin_a1c_result",
+                        "bbox": {"page": 0, "x0": 51.2, "y0": 1040.9, "x1": 972.8, "y1": 1121.0,
+                                 "page_width": 1024, "page_height": 1456},
+                    },
+                },
+                {
+                    "test_name": "Fasting Glucose",
+                    "value": "152",
+                    "source_citation": {
+                        "source_id": "<will be provided>",
+                        "field_or_chunk_id": "fasting_glucose_result",
+                        "bbox": {"page": 0, "x0": 51.2, "y0": 1129.1, "x1": 972.8, "y1": 1209.2,
+                                 "page_width": 1024, "page_height": 1456},
+                    },
+                },
+            ]
+        }
+        doc_refs = [{"id": 50, "name": "p03-reyes-hba1c.png", "date": "2026-04-18", "category": "Lab Report"}]
+
+        result = _enrich_citations_with_bboxes(citations, extracted_data, doc_refs=doc_refs)
+
+        assert result[0]["bbox"] is not None
+        assert result[0]["bbox"]["x0"] == 51.2
+        assert result[1]["bbox"] is not None
+        assert result[1]["bbox"]["y0"] == 1129.1
 
 
 class TestFuzzyFindBbox:

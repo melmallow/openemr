@@ -4,6 +4,8 @@ import base64
 import io
 import json
 import logging
+import re
+import unicodedata
 
 import anthropic
 import pdfplumber
@@ -215,7 +217,9 @@ def _find_bbox_for_quote(
     if not quote or not quote.strip():
         return None
 
-    needle = quote.lower().strip()
+    needle = _normalize_text_for_bbox_search(quote)
+    if not needle:
+        return None
 
     for page in page_words:
         words = page["words"]
@@ -227,7 +231,7 @@ def _find_bbox_for_quote(
         word_spans: list[tuple[int, int, int]] = []  # (char_start, char_end, word_index)
         for wi, w in enumerate(words):
             char_start = len(running_text)
-            running_text += w["text"].lower()
+            running_text += _normalize_text_for_bbox_search(str(w.get("text", "")))
             char_end = len(running_text)
             word_spans.append((char_start, char_end, wi))
             running_text += " "  # space between words
@@ -284,6 +288,324 @@ def _bbox_overlaps_any(bbox: BoundingBox, exclude: list[dict] | None) -> bool:
     return False
 
 
+def _normalize_text_for_bbox_search(value: str) -> str:
+    """Normalize text for resilient OCR quote matching."""
+    if not value:
+        return ""
+
+    normalized = unicodedata.normalize("NFKC", str(value)).lower()
+    normalized = normalized.replace("≥", ">=").replace("≤", "<=")
+    normalized = normalized.replace("–", "-").replace("—", "-")
+    normalized = normalized.replace("’", "'").replace("“", '"').replace("”", '"')
+    normalized = re.sub(r"\s+", " ", normalized)
+    return normalized.strip()
+
+
+def _iter_lab_bbox_search_candidates(result: dict, citation: dict) -> list[str]:
+    """Return ordered search candidates for lab-result bbox matching."""
+    candidates: list[str] = []
+    quote = citation.get("quote_or_value", "")
+    value = result.get("value", "")
+    test_name = result.get("test_name", "")
+    unit = result.get("unit", "")
+    reference_range = result.get("reference_range", "")
+
+    for raw in (
+        quote,
+        f"{test_name} {value} {unit}".strip(),
+        f"{test_name} {value}".strip(),
+        value,
+        test_name,
+        reference_range,
+    ):
+        cleaned = str(raw or "").strip()
+        if cleaned and cleaned not in candidates:
+            candidates.append(cleaned)
+    return candidates
+
+
+def _extract_image_dimensions(image_bytes: bytes) -> tuple[float, float]:
+    """Return (width, height) for an image payload."""
+    img = Image.open(io.BytesIO(image_bytes))
+    width, height = img.size
+    return float(width), float(height)
+
+
+def _estimate_lab_bbox_from_image_text(
+    result: dict,
+    citation: dict,
+    extracted_text: str,
+    image_width: float,
+    image_height: float,
+    result_index: int,
+    total_results: int,
+) -> BoundingBox | None:
+    """Estimate an image bbox from OCR text line position when exact OCR coords are unavailable."""
+    if image_width <= 0 or image_height <= 0:
+        return None
+
+    lines = [line.strip() for line in (extracted_text or "").splitlines() if line.strip()]
+    normalized_lines = [_normalize_text_for_bbox_search(line) for line in lines]
+
+    target_index = -1
+    if normalized_lines:
+        # Prefer compact, row-like candidates before long quote strings.
+        preferred_candidates = [
+            f"{result.get('test_name', '')} {result.get('value', '')} {result.get('unit', '')}".strip(),
+            f"{result.get('test_name', '')} {result.get('value', '')}".strip(),
+            str(result.get("value", "")).strip(),
+            str(result.get("test_name", "")).strip(),
+            str(citation.get("quote_or_value", "")).strip(),
+        ]
+        for candidate in preferred_candidates:
+            normalized_candidate = _normalize_text_for_bbox_search(candidate)
+            if len(normalized_candidate) < 2:
+                continue
+            for i, normalized_line in enumerate(normalized_lines):
+                if any(skip in normalized_line for skip in ("interpretation", "recommended", "released by", "lab director")):
+                    continue
+                if normalized_candidate in normalized_line:
+                    target_index = i
+                    break
+            if target_index >= 0:
+                break
+
+    if target_index < 0:
+        safe_total = max(total_results, 1)
+        y_center_ratio = (result_index + 1) / (safe_total + 1)
+    else:
+        y_center_ratio = (target_index + 0.5) / max(len(lines), 1)
+
+    # Keep a relatively broad horizontal band because line wraps vary by OCR engine.
+    band_height = max(image_height * 0.055, 28.0)
+    y_center = max(0.0, min(image_height, y_center_ratio * image_height))
+    y0 = max(0.0, y_center - (band_height / 2.0))
+    y1 = min(image_height, y_center + (band_height / 2.0))
+    if y1 <= y0:
+        y1 = min(image_height, y0 + 20.0)
+
+    return BoundingBox(
+        page=0,
+        x0=image_width * 0.05,
+        y0=y0,
+        x1=image_width * 0.95,
+        y1=y1,
+        page_width=image_width,
+        page_height=image_height,
+    )
+
+
+def _strip_json_fence(raw: str) -> str:
+    """Strip optional markdown code fences from model output."""
+    cleaned = raw.strip()
+    if cleaned.startswith("```"):
+        cleaned = cleaned.split("\n", 1)[1] if "\n" in cleaned else cleaned[3:]
+        if cleaned.endswith("```"):
+            cleaned = cleaned[:-3].strip()
+    return cleaned
+
+
+def _extract_first_json_object(raw: str) -> dict | None:
+    """Leniently parse the first JSON object from model output."""
+    cleaned = _strip_json_fence(raw)
+    try:
+        parsed = json.loads(cleaned)
+        if isinstance(parsed, dict):
+            return parsed
+    except Exception:
+        pass
+
+    start = cleaned.find("{")
+    end = cleaned.rfind("}")
+    if start >= 0 and end > start:
+        snippet = cleaned[start:end + 1]
+        try:
+            parsed = json.loads(snippet)
+            if isinstance(parsed, dict):
+                return parsed
+        except Exception:
+            return None
+    return None
+
+
+def _offset_bbox_map_to_page(
+    bbox_map: dict[str, dict],
+    offset_x: float,
+    offset_y: float,
+    page_width: float,
+    page_height: float,
+) -> dict[str, dict]:
+    """Offset a bbox map from cropped-image space into full-page space."""
+    out: dict[str, dict] = {}
+    for field_id, bbox in (bbox_map or {}).items():
+        if not isinstance(bbox, dict):
+            continue
+        out[field_id] = {
+            "page": 0,
+            "x0": max(0.0, min(float(bbox.get("x0", 0.0)) + offset_x, page_width)),
+            "y0": max(0.0, min(float(bbox.get("y0", 0.0)) + offset_y, page_height)),
+            "x1": max(0.0, min(float(bbox.get("x1", 0.0)) + offset_x, page_width)),
+            "y1": max(0.0, min(float(bbox.get("y1", 0.0)) + offset_y, page_height)),
+            "page_width": page_width,
+            "page_height": page_height,
+        }
+    return out
+
+
+def _sanitize_vision_bbox_map_for_results(
+    vision_bbox_map: dict[str, dict],
+    results: list[dict],
+) -> dict[str, dict]:
+    """Reject unreliable vision boxes (e.g., many fields mapped to same row)."""
+    if not vision_bbox_map or not results:
+        return vision_bbox_map or {}
+
+    ordered_field_ids: list[str] = []
+    for result in results:
+        citation = result.get("source_citation") or {}
+        field_id = str(citation.get("field_or_chunk_id", "")).strip()
+        if field_id:
+            ordered_field_ids.append(field_id)
+    if len(ordered_field_ids) <= 1:
+        return vision_bbox_map
+
+    row_signatures: list[tuple[float, float, float, float]] = []
+    y_centers: list[float] = []
+    filtered: dict[str, dict] = {}
+    for field_id in ordered_field_ids:
+        bbox = vision_bbox_map.get(field_id)
+        if not isinstance(bbox, dict):
+            continue
+        try:
+            x0 = float(bbox.get("x0", 0.0))
+            y0 = float(bbox.get("y0", 0.0))
+            x1 = float(bbox.get("x1", 0.0))
+            y1 = float(bbox.get("y1", 0.0))
+        except (TypeError, ValueError):
+            continue
+        sig = (round(x0, 1), round(y0, 1), round(x1, 1), round(y1, 1))
+        row_signatures.append(sig)
+        y_centers.append((y0 + y1) / 2.0)
+        filtered[field_id] = bbox
+
+    if len(filtered) <= 1:
+        return filtered
+
+    unique_rows = len(set(row_signatures))
+    unique_y_bands = len(set(round(y / 6.0) for y in y_centers))
+    expected = len(filtered)
+    if unique_rows < expected or unique_y_bands < expected:
+        logger.warning(
+            "vision bbox map rejected: expected=%d unique_rows=%d unique_y_bands=%d",
+            expected,
+            unique_rows,
+            unique_y_bands,
+        )
+        return {}
+
+    return filtered
+
+
+def _estimate_table_row_bbox(
+    table_bbox: dict,
+    row_index: int,
+    row_count: int,
+    page_width: float,
+    page_height: float,
+) -> dict | None:
+    """Estimate a row bbox inside a lab-results table by row order."""
+    if row_count <= 0:
+        return None
+    try:
+        tx0 = float(table_bbox.get("x0", 0.0))
+        ty0 = float(table_bbox.get("y0", 0.0))
+        tx1 = float(table_bbox.get("x1", 0.0))
+        ty1 = float(table_bbox.get("y1", 0.0))
+    except (TypeError, ValueError):
+        return None
+    if tx1 <= tx0 or ty1 <= ty0:
+        return None
+
+    width = tx1 - tx0
+    height = ty1 - ty0
+    # Typical lab table: title bar + header row + N result rows + interpretation/footer.
+    data_start = ty0 + (0.26 * height)
+    data_end = ty0 + (0.72 * height)
+    if data_end <= data_start:
+        return None
+    row_height = (data_end - data_start) / row_count
+    y0 = data_start + (row_index * row_height) + (0.10 * row_height)
+    y1 = data_start + ((row_index + 1) * row_height) - (0.10 * row_height)
+    x0 = tx0 + (0.02 * width)
+    x1 = tx1 - (0.02 * width)
+
+    y0 = max(0.0, min(y0, page_height))
+    y1 = max(0.0, min(y1, page_height))
+    x0 = max(0.0, min(x0, page_width))
+    x1 = max(0.0, min(x1, page_width))
+    if y1 <= y0 or x1 <= x0:
+        return None
+    return {
+        "page": 0,
+        "x0": x0,
+        "y0": y0,
+        "x1": x1,
+        "y1": y1,
+        "page_width": page_width,
+        "page_height": page_height,
+    }
+
+
+def _slugify_field_id(value: str) -> str:
+    """Normalize a field identifier to snake_case style."""
+    cleaned = re.sub(r"[^a-zA-Z0-9]+", "_", str(value or "").strip().lower())
+    cleaned = re.sub(r"_+", "_", cleaned).strip("_")
+    return cleaned
+
+
+def _sanitize_lab_response_payload(response: dict, document_id: str) -> dict:
+    """Normalize Claude lab payload so schema-required citation fields are present."""
+    if not isinstance(response, dict):
+        return {"results": []}
+
+    results = response.get("results")
+    if not isinstance(results, list):
+        response["results"] = []
+        return response
+
+    for index, result in enumerate(results):
+        if not isinstance(result, dict):
+            continue
+        test_name = str(result.get("test_name") or "").strip()
+        value = str(result.get("value") or "").strip()
+        citation = result.get("source_citation")
+        if not isinstance(citation, dict):
+            citation = {}
+            result["source_citation"] = citation
+
+        source_id = str(citation.get("source_id") or "").strip()
+        if not source_id:
+            citation["source_id"] = document_id
+
+        source_type = str(citation.get("source_type") or "").strip()
+        if source_type not in {"lab_pdf", "intake_form", "guideline"}:
+            citation["source_type"] = "lab_pdf"
+
+        field_id = str(citation.get("field_or_chunk_id") or "").strip()
+        if not field_id:
+            base = _slugify_field_id(test_name) or f"lab_result_{index + 1}"
+            citation["field_or_chunk_id"] = f"{base}_result"
+
+        quote = str(citation.get("quote_or_value") or "").strip()
+        if not quote:
+            citation["quote_or_value"] = f"{test_name} {value}".strip() or f"Lab result {index + 1}"
+
+        if citation.get("page_or_section") is None:
+            citation["page_or_section"] = 1
+
+    return response
+
+
 def _enrich_citation_with_bbox(citation_dict: dict, page_words: list[dict]) -> dict:
     """Add bbox to a citation dict if the quote can be located in the PDF."""
     quote = citation_dict.get("quote_or_value", "")
@@ -308,33 +630,407 @@ class DocumentExtractor:
         """Extract lab results from a PDF or image and return a LabReport, or None on failure."""
         try:
             is_image = _is_image_media_type(media_type)
+            image_dimensions: tuple[float, float] | None = None
 
             if is_image:
                 text = self._extract_text_from_image(file_bytes, media_type)
                 page_words = _extract_page_words_from_image(file_bytes)
+                image_dimensions = _extract_image_dimensions(file_bytes)
             else:
                 page_words = _extract_page_words(file_bytes)
                 text = self._extract_text_from_pdf(file_bytes)
 
             response = self._call_claude(LAB_SYSTEM_PROMPT, text)
+            response = _sanitize_lab_response_payload(response, document_id)
 
             # Enrich each result's citation with bbox
-            if page_words:
-                for result in response.get("results", []):
-                    if "source_citation" in result:
-                        _enrich_citation_with_bbox(result["source_citation"], page_words)
-                        # Fallback: search for the raw value when quote didn't match
-                        if not result["source_citation"].get("bbox"):
-                            value = result.get("value", "")
-                            if value and len(value) >= 2:
-                                bbox = _find_bbox_for_quote(value, page_words)
-                                if bbox:
-                                    result["source_citation"]["bbox"] = bbox.model_dump()
+            results = response.get("results", [])
+            vision_bbox_map: dict[str, dict] = {}
+            table_bbox: dict | None = None
+            table_crop: tuple[bytes, float, float] | None = None
+            if is_image and image_dimensions is not None and results:
+                image_width, image_height = image_dimensions
+                table_bbox = self._extract_lab_table_bbox_from_image_with_vision(
+                    file_bytes=file_bytes,
+                    media_type=media_type,
+                    image_width=image_width,
+                    image_height=image_height,
+                )
+                if table_bbox:
+                    table_crop = self._crop_image_to_bbox(file_bytes, table_bbox)
+                    if table_crop is not None:
+                        cropped_bytes, cropped_width, cropped_height = table_crop
+                        local_boxes = self._extract_lab_bboxes_from_image_with_vision(
+                            file_bytes=cropped_bytes,
+                            media_type=media_type,
+                            results=results,
+                            image_width=cropped_width,
+                            image_height=cropped_height,
+                        )
+                        vision_bbox_map = _offset_bbox_map_to_page(
+                            local_boxes,
+                            offset_x=float(table_bbox["x0"]),
+                            offset_y=float(table_bbox["y0"]),
+                            page_width=image_width,
+                            page_height=image_height,
+                        )
+                if not vision_bbox_map:
+                    vision_bbox_map = self._extract_lab_bboxes_from_image_with_vision(
+                        file_bytes=file_bytes,
+                        media_type=media_type,
+                        results=results,
+                        image_width=image_width,
+                        image_height=image_height,
+                    )
+            vision_bbox_map = _sanitize_vision_bbox_map_for_results(vision_bbox_map, results)
+            if is_image and image_dimensions is not None and results:
+                image_width, image_height = image_dimensions
+                for result in results:
+                    citation = result.get("source_citation") or {}
+                    field_id = str(citation.get("field_or_chunk_id", "")).strip()
+                    if not field_id:
+                        continue
+
+                    single_bbox: dict | None = None
+                    # Prefer single-target detection inside cropped results table ROI when available.
+                    if table_bbox is not None and table_crop is not None:
+                        cropped_bytes, cropped_width, cropped_height = table_crop
+                        local_single = self._extract_single_lab_bbox_from_image_with_vision(
+                            file_bytes=cropped_bytes,
+                            media_type=media_type,
+                            test_name=str(result.get("test_name", "")),
+                            value=str(result.get("value", "")),
+                            unit=str(result.get("unit", "")),
+                            quote_or_value=str(citation.get("quote_or_value", "")),
+                            image_width=cropped_width,
+                            image_height=cropped_height,
+                        )
+                        if local_single:
+                            mapped = _offset_bbox_map_to_page(
+                                {"_single": local_single},
+                                offset_x=float(table_bbox["x0"]),
+                                offset_y=float(table_bbox["y0"]),
+                                page_width=image_width,
+                                page_height=image_height,
+                            )
+                            single_bbox = mapped.get("_single")
+
+                    if single_bbox is None:
+                        single_bbox = self._extract_single_lab_bbox_from_image_with_vision(
+                            file_bytes=file_bytes,
+                            media_type=media_type,
+                            test_name=str(result.get("test_name", "")),
+                            value=str(result.get("value", "")),
+                            unit=str(result.get("unit", "")),
+                            quote_or_value=str(citation.get("quote_or_value", "")),
+                            image_width=image_width,
+                            image_height=image_height,
+                        )
+                    if single_bbox:
+                        vision_bbox_map[field_id] = single_bbox
+            for index, result in enumerate(results):
+                if "source_citation" not in result:
+                    continue
+                citation = result["source_citation"]
+
+                if page_words:
+                    _enrich_citation_with_bbox(citation, page_words)
+                    if not citation.get("bbox"):
+                        for candidate in _iter_lab_bbox_search_candidates(result, citation):
+                            if len(candidate) < 2:
+                                continue
+                            bbox = _find_bbox_for_quote(candidate, page_words)
+                            if bbox:
+                                citation["bbox"] = bbox.model_dump()
+                                break
+
+                # Vision-based image bbox fallback (higher precision than line-position heuristic).
+                field_id = str(citation.get("field_or_chunk_id", "")).strip()
+                if is_image and not citation.get("bbox") and field_id in vision_bbox_map:
+                    citation["bbox"] = vision_bbox_map[field_id]
+
+                # Deterministic table-row fallback: keep cites separated by row order.
+                if is_image and not citation.get("bbox") and image_dimensions is not None and table_bbox is not None:
+                    row_bbox = _estimate_table_row_bbox(
+                        table_bbox=table_bbox,
+                        row_index=index,
+                        row_count=max(len(results), 1),
+                        page_width=image_dimensions[0],
+                        page_height=image_dimensions[1],
+                    )
+                    if row_bbox:
+                        citation["bbox"] = row_bbox
+
+                # Heuristic image fallback: derive line-position bbox from extracted text.
+                if is_image and not citation.get("bbox") and image_dimensions is not None:
+                    fallback_bbox = _estimate_lab_bbox_from_image_text(
+                        result=result,
+                        citation=citation,
+                        extracted_text=text,
+                        image_width=image_dimensions[0],
+                        image_height=image_dimensions[1],
+                        result_index=index,
+                        total_results=len(results),
+                    )
+                    if fallback_bbox:
+                        citation["bbox"] = fallback_bbox.model_dump()
 
             return self._parse_lab_response(response, document_id)
         except Exception:
             logger.exception("Failed to extract lab results", extra={"document_id": document_id})
             return None
+
+    def _extract_single_lab_bbox_from_image_with_vision(
+        self,
+        file_bytes: bytes,
+        media_type: str,
+        test_name: str,
+        value: str,
+        unit: str,
+        quote_or_value: str,
+        image_width: float,
+        image_height: float,
+    ) -> dict | None:
+        """Locate one specific lab result row bbox in an image."""
+        if image_width <= 0 or image_height <= 0:
+            return None
+        claude_media_type = _normalize_media_type_for_claude(media_type)
+        b64_data = base64.standard_b64encode(file_bytes).decode("ascii")
+        prompt = (
+            "Locate exactly one result row in this lab report image.\n"
+            "The row must match this target:\n"
+            f'- test_name: "{test_name}"\n'
+            f'- value: "{value}"\n'
+            f'- unit: "{unit}"\n'
+            f'- quote_or_value: "{quote_or_value}"\n'
+            "Return a tight bbox around only that row's cells/text, not table headers.\n"
+            "If uncertain, return null.\n"
+            'Return JSON only: {"bbox":{"x0":number,"y0":number,"x1":number,"y1":number} | null}\n'
+            f"Image size (pixels): width={int(image_width)}, height={int(image_height)}."
+        )
+        try:
+            message = self._client.messages.create(
+                model="claude-sonnet-4-20250514",
+                max_tokens=500,
+                system="You localize a specific row in medical lab images. Return strict JSON only.",
+                messages=[
+                    {
+                        "role": "user",
+                        "content": [
+                            {
+                                "type": "image",
+                                "source": {
+                                    "type": "base64",
+                                    "media_type": claude_media_type,
+                                    "data": b64_data,
+                                },
+                            },
+                            {"type": "text", "text": prompt},
+                        ],
+                    }
+                ],
+            )
+            raw = message.content[0].text if message.content else ""
+            parsed = _extract_first_json_object(raw) or {}
+            bbox = parsed.get("bbox")
+            if not isinstance(bbox, dict):
+                return None
+            x0 = max(0.0, min(float(bbox.get("x0", 0.0)), image_width))
+            y0 = max(0.0, min(float(bbox.get("y0", 0.0)), image_height))
+            x1 = max(0.0, min(float(bbox.get("x1", 0.0)), image_width))
+            y1 = max(0.0, min(float(bbox.get("y1", 0.0)), image_height))
+            if x1 <= x0 or y1 <= y0:
+                return None
+            return {
+                "page": 0,
+                "x0": x0,
+                "y0": y0,
+                "x1": x1,
+                "y1": y1,
+                "page_width": image_width,
+                "page_height": image_height,
+            }
+        except Exception:
+            logger.exception("Vision single-row bbox extraction failed")
+            return None
+
+    def _crop_image_to_bbox(self, image_bytes: bytes, bbox: dict) -> tuple[bytes, float, float] | None:
+        """Crop image bytes to bbox and return (png_bytes, width, height)."""
+        try:
+            img = Image.open(io.BytesIO(image_bytes))
+            x0 = max(0, int(float(bbox.get("x0", 0))))
+            y0 = max(0, int(float(bbox.get("y0", 0))))
+            x1 = min(img.width, int(float(bbox.get("x1", img.width))))
+            y1 = min(img.height, int(float(bbox.get("y1", img.height))))
+            if x1 <= x0 or y1 <= y0:
+                return None
+            cropped = img.crop((x0, y0, x1, y1))
+            out = io.BytesIO()
+            cropped.save(out, format="PNG")
+            return out.getvalue(), float(cropped.width), float(cropped.height)
+        except Exception:
+            logger.exception("Failed to crop image for table ROI bbox")
+            return None
+
+    def _extract_lab_table_bbox_from_image_with_vision(
+        self,
+        file_bytes: bytes,
+        media_type: str,
+        image_width: float,
+        image_height: float,
+    ) -> dict | None:
+        """Locate the lab-results table region in an image."""
+        claude_media_type = _normalize_media_type_for_claude(media_type)
+        b64_data = base64.standard_b64encode(file_bytes).decode("ascii")
+        prompt = (
+            "Locate ONLY the rectangular results table that contains columns like TEST/RESULT/FLAG/REFERENCE/UNITS. "
+            "Exclude headers, demographics, and footer/signature text.\n"
+            "Return JSON only: "
+            '{"table_bbox":{"x0":number,"y0":number,"x1":number,"y1":number} | null}\n'
+            f"Image size (pixels): width={int(image_width)}, height={int(image_height)}."
+        )
+        try:
+            message = self._client.messages.create(
+                model="claude-sonnet-4-20250514",
+                max_tokens=500,
+                system="You detect table coordinates in medical images. Return strict JSON only.",
+                messages=[
+                    {
+                        "role": "user",
+                        "content": [
+                            {
+                                "type": "image",
+                                "source": {
+                                    "type": "base64",
+                                    "media_type": claude_media_type,
+                                    "data": b64_data,
+                                },
+                            },
+                            {"type": "text", "text": prompt},
+                        ],
+                    }
+                ],
+            )
+            raw = message.content[0].text if message.content else ""
+            parsed = _extract_first_json_object(raw) or {}
+            bbox = parsed.get("table_bbox")
+            if not isinstance(bbox, dict):
+                return None
+            x0 = max(0.0, min(float(bbox.get("x0", 0.0)), image_width))
+            y0 = max(0.0, min(float(bbox.get("y0", 0.0)), image_height))
+            x1 = max(0.0, min(float(bbox.get("x1", 0.0)), image_width))
+            y1 = max(0.0, min(float(bbox.get("y1", 0.0)), image_height))
+            if x1 <= x0 or y1 <= y0:
+                return None
+            return {"x0": x0, "y0": y0, "x1": x1, "y1": y1}
+        except Exception:
+            logger.exception("Vision table ROI extraction failed for lab image")
+            return None
+
+    def _extract_lab_bboxes_from_image_with_vision(
+        self,
+        file_bytes: bytes,
+        media_type: str,
+        results: list[dict],
+        image_width: float,
+        image_height: float,
+    ) -> dict[str, dict]:
+        """Ask Claude Vision to locate each lab result row in image coordinates."""
+        if not results or image_width <= 0 or image_height <= 0:
+            return {}
+
+        targets: list[dict] = []
+        for result in results:
+            citation = result.get("source_citation") or {}
+            field_id = str(citation.get("field_or_chunk_id", "")).strip()
+            if not field_id:
+                continue
+            targets.append({
+                "field_or_chunk_id": field_id,
+                "test_name": str(result.get("test_name", "")).strip(),
+                "value": str(result.get("value", "")).strip(),
+                "unit": str(result.get("unit", "")).strip(),
+                "quote_or_value": str(citation.get("quote_or_value", "")).strip(),
+            })
+        if not targets:
+            return {}
+
+        claude_media_type = _normalize_media_type_for_claude(media_type)
+        b64_data = base64.standard_b64encode(file_bytes).decode("ascii")
+
+        prompt = (
+            "Find the bounding box for each requested lab result in the attached clinical image. "
+            "Return JSON only in this shape:\n"
+            '{"boxes":[{"field_or_chunk_id":"string","bbox":{"x0":number,"y0":number,"x1":number,"y1":number} | null}]}\n'
+            f"Image size (pixels): width={int(image_width)}, height={int(image_height)}.\n"
+            "Coordinates must be in original image pixel space with origin at top-left.\n"
+            "Choose the row containing BOTH the test name and numeric value.\n"
+            "Do NOT return section headers (for example, rows like 'HBA1C & DIABETES MONITORING') "
+            "and do NOT return footer/signature blocks.\n"
+            "Return a tight box around the result row text/cells only.\n"
+            "Set bbox to null if you cannot confidently locate it.\n"
+            f"Targets:\n{json.dumps(targets, ensure_ascii=True)}"
+        )
+
+        try:
+            message = self._client.messages.create(
+                model="claude-sonnet-4-20250514",
+                max_tokens=1200,
+                system=(
+                    "You locate coordinates in clinical document images. "
+                    "Return strictly valid JSON, no prose."
+                ),
+                messages=[
+                    {
+                        "role": "user",
+                        "content": [
+                            {
+                                "type": "image",
+                                "source": {
+                                    "type": "base64",
+                                    "media_type": claude_media_type,
+                                    "data": b64_data,
+                                },
+                            },
+                            {"type": "text", "text": prompt},
+                        ],
+                    }
+                ],
+            )
+            raw = message.content[0].text if message.content else ""
+            parsed = _extract_first_json_object(raw) or {}
+        except Exception:
+            logger.exception("Vision bbox extraction failed for lab image")
+            return {}
+
+        boxes = parsed.get("boxes", []) if isinstance(parsed, dict) else []
+        out: dict[str, dict] = {}
+        for entry in boxes:
+            if not isinstance(entry, dict):
+                continue
+            field_id = str(entry.get("field_or_chunk_id", "")).strip()
+            bbox = entry.get("bbox")
+            if not field_id or not isinstance(bbox, dict):
+                continue
+            try:
+                x0 = max(0.0, min(float(bbox.get("x0", 0.0)), image_width))
+                y0 = max(0.0, min(float(bbox.get("y0", 0.0)), image_height))
+                x1 = max(0.0, min(float(bbox.get("x1", 0.0)), image_width))
+                y1 = max(0.0, min(float(bbox.get("y1", 0.0)), image_height))
+            except (TypeError, ValueError):
+                continue
+            if x1 <= x0 or y1 <= y0:
+                continue
+            out[field_id] = {
+                "page": 0,
+                "x0": x0,
+                "y0": y0,
+                "x1": x1,
+                "y1": y1,
+                "page_width": image_width,
+                "page_height": image_height,
+            }
+        return out
 
     def extract_intake(
         self,

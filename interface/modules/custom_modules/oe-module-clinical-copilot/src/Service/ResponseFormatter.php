@@ -18,9 +18,9 @@ use OpenEMR\Modules\ClinicalCopilot\Observability\TracerInterface;
  * @link      https://www.open-emr.org
  * @license   https://github.com/openemr/openemr/blob/master/LICENSE GNU General Public License 3
  */
-final class ResponseFormatter
+final readonly class ResponseFormatter
 {
-    private readonly TracerInterface $tracer;
+    private TracerInterface $tracer;
 
     /**
      * @param TracerInterface|null $tracer Inject a specific tracer, or null to auto-select
@@ -129,9 +129,7 @@ final class ResponseFormatter
                 }
                 return implode(' — ', $parts);
             }),
-            'get_problem_list' => $this->formatEntryList('Problem List', $result, static function (array $e): string {
-                return (string) ($e['title'] ?? $e['diagnosis'] ?? 'Unknown condition');
-            }),
+            'get_problem_list' => $this->formatEntryList('Problem List', $result, static fn(array $e): string => (string) ($e['title'] ?? $e['diagnosis'] ?? 'Unknown condition')),
             'get_allergies' => $this->formatEntryList('Allergies', $result, static function (array $e): string {
                 $title    = (string) ($e['title'] ?? $e['description'] ?? 'Unknown');
                 $reaction = $e['reaction_title'] ?? $e['reaction'] ?? null;
@@ -269,7 +267,7 @@ final class ResponseFormatter
 
         // Filter to valid array rows only.
         /** @var list<array<string, mixed>> $rows */
-        $rows = array_values(array_filter($entries, 'is_array'));
+        $rows = array_values(array_filter($entries, is_array(...)));
         if ($rows === []) {
             return 'Vital Signs: None on file.';
         }
@@ -506,7 +504,7 @@ final class ResponseFormatter
 
         if (!is_array($checked) || $checked === []) {
             if (is_array($skipped) && $skipped !== []) {
-                return "No FDA drug label data found for: " . implode(', ', array_map('strval', $skipped))
+                return "No FDA drug label data found for: " . implode(', ', array_map(strval(...), $skipped))
                     . ". Please verify interactions manually.";
             }
             return "No active medications on file for this patient \u{2014} no interactions to check.";
@@ -530,11 +528,11 @@ final class ResponseFormatter
         }
 
         if (is_array($skipped) && $skipped !== []) {
-            $lines[] = 'No FDA label data available for: ' . implode(', ', array_map('strval', $skipped));
+            $lines[] = 'No FDA label data available for: ' . implode(', ', array_map(strval(...), $skipped));
         }
 
         if (!is_array($interactions) || $interactions === []) {
-            $medList = implode(', ', array_map('strval', $checked));
+            $medList = implode(', ', array_map(strval(...), $checked));
             $lines[] = 'No FDA drug interaction text found for: ' . $medList
                 . '. This does not rule out interactions — verify with clinical judgment.';
         }

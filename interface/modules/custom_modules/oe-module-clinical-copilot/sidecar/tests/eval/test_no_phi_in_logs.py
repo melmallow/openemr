@@ -168,3 +168,21 @@ class TestPhiScrubberFilterInLogPipeline:
             lineno=0, msg="SSN: 123-45-6789", args=None, exc_info=None,
         )
         assert f.filter(record) is True
+
+    def test_root_logger_has_phi_filter_registered(self) -> None:
+        """The root logger must have PhiScrubberFilter attached.
+
+        This test catches the integration regression of removing
+        ``logging.getLogger().addFilter(PhiScrubberFilter())`` from main.py.
+        It imports app.main (which runs the registration as a module-level
+        side effect) and then inspects the root logger's filter list.
+        """
+        import importlib
+        import app.main  # noqa: F401 — import triggers filter registration
+        importlib.import_module("app.main")
+
+        root_filters = logging.getLogger().filters
+        assert any(isinstance(f, PhiScrubberFilter) for f in root_filters), (
+            "PhiScrubberFilter is not registered on the root logger. "
+            "Check that app/main.py calls logging.getLogger().addFilter(PhiScrubberFilter())."
+        )

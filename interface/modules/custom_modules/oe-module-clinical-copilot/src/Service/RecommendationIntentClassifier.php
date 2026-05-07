@@ -18,12 +18,12 @@ use OpenEMR\Modules\ClinicalCopilot\Config\CopilotConfig;
 use Psr\Log\LoggerInterface;
 use Psr\Log\NullLogger;
 
-final class RecommendationIntentClassifier implements RecommendationIntentClassifierInterface
+final readonly class RecommendationIntentClassifier implements RecommendationIntentClassifierInterface
 {
     public function __construct(
-        private readonly AnthropicClientInterface $anthropicClient = new AnthropicClient(),
-        private readonly CopilotConfig $config = new CopilotConfig(),
-        private readonly LoggerInterface $logger = new NullLogger(),
+        private AnthropicClientInterface $anthropicClient = new AnthropicClient(),
+        private CopilotConfig $config = new CopilotConfig(),
+        private LoggerInterface $logger = new NullLogger(),
     ) {
     }
 
