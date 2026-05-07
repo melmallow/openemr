@@ -174,10 +174,30 @@
         }
 
         fetch(pdfUrl, { credentials: 'same-origin' })
-            .then(function (resp) { return resp.arrayBuffer(); })
-            .then(function (buf) { renderPdfWithHighlights(viewer, buf, docId, docName); })
+            .then(function (resp) {
+                var ct = resp.headers.get('Content-Type') || '';
+                if (ct.indexOf('image/') === 0) {
+                    return resp.blob().then(function (blob) {
+                        var url = URL.createObjectURL(blob);
+                        viewer.innerHTML = '';
+                        var title = document.createElement('div');
+                        title.className = 'copilot-pdf-title';
+                        title.textContent = docName || 'Document';
+                        viewer.appendChild(title);
+                        var img = document.createElement('img');
+                        img.src = url;
+                        img.style.maxWidth = '100%';
+                        img.style.display = 'block';
+                        img.style.margin = '0 auto';
+                        viewer.appendChild(img);
+                    });
+                }
+                return resp.arrayBuffer().then(function (buf) {
+                    renderPdfWithHighlights(viewer, buf, docId, docName);
+                });
+            })
             .catch(function () {
-                viewer.innerHTML = '<div class="copilot-pdf-loading">Failed to load PDF.</div>';
+                viewer.innerHTML = '<div class="copilot-pdf-loading">Failed to load document.</div>';
             });
     }
 
@@ -1289,7 +1309,7 @@
                     sup.addEventListener('click', (function(citation) {
                         return function(e) {
                             e.stopPropagation();
-                            if (citation.bbox && citation.source_id) {
+                            if (citation.bbox && citation.source_id && citation.source_type !== 'ehr_record') {
                                 showPdfViewer(citation.source_id, citation.document_name || 'Document');
                             } else {
                                 // Show quote popup for guidelines or docs without bbox
@@ -1301,6 +1321,8 @@
                                 var srcLabel = '';
                                 if (citation.source_type === 'guideline') {
                                     srcLabel = 'Guideline: ' + getGuidelineDisplayName(citation.source_id || '');
+                                } else if (citation.source_type === 'ehr_record') {
+                                    srcLabel = 'Source: OpenEMR Patient Record';
                                 } else if (citation.document_name) {
                                     srcLabel = 'Source: ' + citation.document_name;
                                 } else if (citation.source_id) {
@@ -1513,7 +1535,10 @@
                         docTag.textContent = doc.document_name || ('Doc #' + doc.source_id);
                         docTag.addEventListener('click', (function(d) {
                             return function() {
-                                showPdfViewer(d.source_id, d.document_name || 'Document');
+                                // Only open viewer for numeric document IDs (not "OpenEMR" etc.)
+                                if (d.source_id && /^\d+$/.test(d.source_id)) {
+                                    showPdfViewer(d.source_id, d.document_name || 'Document');
+                                }
                             };
                         })(doc));
                         docGroup.appendChild(docTag);

@@ -49,9 +49,11 @@ anchor in the text above MUST have a matching entry. Use the exact field names s
 ]
 ```
 
-source_type must be one of: "patient_document", "guideline".
+source_type must be one of: "patient_document", "guideline", "ehr_record".
 For patient documents, use the document ID from the Source Documents list as source_id.
 For guidelines, use the source filename as source_id.
+For ehr_record (data from the OpenEMR patient record such as allergies, medications,
+problems, vitals), use "OpenEMR" as source_id.
 field_or_chunk_id should identify the specific data point (e.g., test name, chunk index).
 quote_or_value is the exact text or value from the source.
 """
