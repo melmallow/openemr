@@ -1284,6 +1284,50 @@
      * @param {Array<object>} citations  Structured citations with cite_id
      * @returns {DocumentFragment}
      */
+    function _makeCiteClickHandler(citation) {
+        return function(e) {
+            e.stopPropagation();
+            if (citation.bbox && citation.source_id && citation.source_type !== 'ehr_record') {
+                showPdfViewer(citation.source_id, citation.document_name || 'Document');
+            } else {
+                var existing = root.querySelector('.copilot-cite-popup-active');
+                if (existing) { existing.remove(); }
+                var popup = document.createElement('div');
+                popup.className = 'copilot-cite-popup copilot-cite-popup-active';
+                var srcLabel = '';
+                if (citation.source_type === 'guideline') {
+                    srcLabel = 'Guideline: ' + getGuidelineDisplayName(citation.source_id || '');
+                } else if (citation.source_type === 'ehr_record') {
+                    srcLabel = 'Source: OpenEMR Patient Record';
+                } else if (citation.document_name) {
+                    srcLabel = 'Source: ' + citation.document_name;
+                } else if (citation.source_id) {
+                    srcLabel = 'Source: Doc #' + citation.source_id;
+                }
+                if (citation.page_or_section) {
+                    srcLabel += ' (\u00a7' + citation.page_or_section + ')';
+                }
+                var srcDiv = document.createElement('div');
+                srcDiv.style.fontWeight = '600';
+                srcDiv.style.marginBottom = '0.25rem';
+                srcDiv.textContent = srcLabel;
+                popup.appendChild(srcDiv);
+                if (citation.quote_or_value) {
+                    var quoteDiv = document.createElement('div');
+                    quoteDiv.style.fontStyle = 'italic';
+                    quoteDiv.textContent = '\u201c' + citation.quote_or_value + '\u201d';
+                    popup.appendChild(quoteDiv);
+                }
+                var rect = e.target.getBoundingClientRect();
+                popup.style.position = 'fixed';
+                popup.style.left = rect.left + 'px';
+                popup.style.top = (rect.bottom + 4) + 'px';
+                root.appendChild(popup);
+                setTimeout(function() { popup.remove(); }, 5000);
+            }
+        };
+    }
+
     function renderCiteAnchors(text, citations) {
         var frag = document.createDocumentFragment();
         var citeLookup = {};
@@ -1293,11 +1337,30 @@
             }
         }
 
-        var parts = text.split(/(\[\[cite:\d+\]\])/g);
+        var parts = text.split(/(\[\[cite:[\d,\s]+\]\])/g);
         for (var p = 0; p < parts.length; p++) {
             var part = parts[p];
-            var citeMatch = part.match(/^\[\[cite:(\d+)\]\]$/);
+            var citeMatch = part.match(/^\[\[cite:([\d,\s]+)\]\]$/);
             if (citeMatch) {
+                // Handle comma-separated cite IDs like [[cite:4,5]]
+                var citeIds = citeMatch[1].split(/[,\s]+/).filter(Boolean);
+                if (citeIds.length > 1) {
+                    for (var ci = 0; ci < citeIds.length; ci++) {
+                        var multiId = parseInt(citeIds[ci], 10);
+                        var multiCit = citeLookup[multiId];
+                        if (ci > 0) { frag.appendChild(document.createTextNode(' ')); }
+                        var multiSup = document.createElement('sup');
+                        multiSup.className = 'copilot-cite-anchor';
+                        multiSup.setAttribute('data-cite-id', multiId);
+                        multiSup.textContent = '[' + multiId + ']';
+                        if (multiCit) {
+                            multiSup.title = multiCit.quote_or_value || '';
+                            multiSup.addEventListener('click', _makeCiteClickHandler(multiCit));
+                        }
+                        frag.appendChild(multiSup);
+                    }
+                    continue;
+                }
                 var citeId = parseInt(citeMatch[1], 10);
                 var cit = citeLookup[citeId];
                 var sup = document.createElement('sup');
@@ -1306,51 +1369,7 @@
                 sup.textContent = '[' + citeId + ']';
                 if (cit) {
                     sup.title = cit.quote_or_value || '';
-                    sup.addEventListener('click', (function(citation) {
-                        return function(e) {
-                            e.stopPropagation();
-                            if (citation.bbox && citation.source_id && citation.source_type !== 'ehr_record') {
-                                showPdfViewer(citation.source_id, citation.document_name || 'Document');
-                            } else {
-                                // Show quote popup for guidelines or docs without bbox
-                                var existing = root.querySelector('.copilot-cite-popup-active');
-                                if (existing) { existing.remove(); }
-                                var popup = document.createElement('div');
-                                popup.className = 'copilot-cite-popup copilot-cite-popup-active';
-                                // Show source info + quote
-                                var srcLabel = '';
-                                if (citation.source_type === 'guideline') {
-                                    srcLabel = 'Guideline: ' + getGuidelineDisplayName(citation.source_id || '');
-                                } else if (citation.source_type === 'ehr_record') {
-                                    srcLabel = 'Source: OpenEMR Patient Record';
-                                } else if (citation.document_name) {
-                                    srcLabel = 'Source: ' + citation.document_name;
-                                } else if (citation.source_id) {
-                                    srcLabel = 'Source: Doc #' + citation.source_id;
-                                }
-                                if (citation.page_or_section) {
-                                    srcLabel += ' (\u00a7' + citation.page_or_section + ')';
-                                }
-                                var srcDiv = document.createElement('div');
-                                srcDiv.style.fontWeight = '600';
-                                srcDiv.style.marginBottom = '0.25rem';
-                                srcDiv.textContent = srcLabel;
-                                popup.appendChild(srcDiv);
-                                if (citation.quote_or_value) {
-                                    var quoteDiv = document.createElement('div');
-                                    quoteDiv.style.fontStyle = 'italic';
-                                    quoteDiv.textContent = '\u201c' + citation.quote_or_value + '\u201d';
-                                    popup.appendChild(quoteDiv);
-                                }
-                                var rect = e.target.getBoundingClientRect();
-                                popup.style.position = 'fixed';
-                                popup.style.left = rect.left + 'px';
-                                popup.style.top = (rect.bottom + 4) + 'px';
-                                root.appendChild(popup);
-                                setTimeout(function() { popup.remove(); }, 5000);
-                            }
-                        };
-                    })(cit));
+                    sup.addEventListener('click', _makeCiteClickHandler(cit));
                 }
                 frag.appendChild(sup);
             } else if (part) {
