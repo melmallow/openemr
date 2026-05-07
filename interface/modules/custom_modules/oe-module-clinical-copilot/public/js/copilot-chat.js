@@ -328,7 +328,8 @@
 
     function renderDocumentsList(docs) {
         if (!docsPanel) { return; }
-        var html = '<h3>Patient Documents</h3>';
+        var html = '<div class="copilot-doc-header"><h3>Patient Documents</h3>' +
+            '<button type="button" class="copilot-doc-refresh" id="copilot-doc-refresh" title="Refresh documents">&#x21BB;</button></div>';
         docs.forEach(function (doc) {
             var icon = doc.mimetype === 'application/pdf' ? '&#x1F4C4;'
                 : (doc.mimetype && doc.mimetype.indexOf('image/') === 0 ? '&#x1F5BC;' : '&#x1F4CE;');
@@ -356,6 +357,11 @@
         });
         docsPanel.innerHTML = html;
         renderDebugSection();
+        // Attach refresh handler
+        var refreshBtn = document.getElementById('copilot-doc-refresh');
+        if (refreshBtn) {
+            refreshBtn.addEventListener('click', function () { fetchDocuments(); });
+        }
         // Attach delete handlers via event delegation
         docsPanel.querySelectorAll('.copilot-doc-delete').forEach(function (btn) {
             btn.addEventListener('click', function (e) {

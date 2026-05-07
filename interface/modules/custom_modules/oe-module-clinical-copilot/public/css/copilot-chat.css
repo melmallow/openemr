@@ -570,11 +570,35 @@
     font-size: 0.85rem;
 }
 
+.copilot-doc-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 0.5rem;
+}
+
 .copilot-documents-panel h3 {
     font-size: 0.8rem;
     font-weight: 600;
     color: #333;
-    margin: 0 0 0.5rem 0;
+    margin: 0;
+}
+
+.copilot-doc-refresh {
+    background: none;
+    border: 1px solid #d1d5db;
+    border-radius: 4px;
+    color: #6b7280;
+    font-size: 0.9rem;
+    line-height: 1;
+    cursor: pointer;
+    padding: 0.2rem 0.35rem;
+    transition: color 0.15s, background 0.15s;
+}
+
+.copilot-doc-refresh:hover {
+    color: #1d4ed8;
+    background: #eff6ff;
 }
 
 .copilot-doc-item {
