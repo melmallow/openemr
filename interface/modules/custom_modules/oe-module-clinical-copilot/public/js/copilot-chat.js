@@ -1251,16 +1251,106 @@
         return processInlineMarkers(text);
     }
 
+    var _sectionClasses = {
+        'Patient Data': 'copilot-section-patient',
+        'Clinical Guidelines': 'copilot-section-guidelines',
+        'Recommendations': 'copilot-section-recommendations'
+    };
+
+    /**
+     * Replace [[cite:N]] anchors with clickable superscript elements.
+     * @param {string} text
+     * @param {Array<object>} citations  Structured citations with cite_id
+     * @returns {DocumentFragment}
+     */
+    function renderCiteAnchors(text, citations) {
+        var frag = document.createDocumentFragment();
+        var citeLookup = {};
+        for (var i = 0; i < citations.length; i++) {
+            if (citations[i] && citations[i].cite_id != null) {
+                citeLookup[citations[i].cite_id] = citations[i];
+            }
+        }
+
+        var parts = text.split(/(\[\[cite:\d+\]\])/g);
+        for (var p = 0; p < parts.length; p++) {
+            var part = parts[p];
+            var citeMatch = part.match(/^\[\[cite:(\d+)\]\]$/);
+            if (citeMatch) {
+                var citeId = parseInt(citeMatch[1], 10);
+                var cit = citeLookup[citeId];
+                var sup = document.createElement('sup');
+                sup.className = 'copilot-cite-anchor';
+                sup.setAttribute('data-cite-id', citeId);
+                sup.textContent = '[' + citeId + ']';
+                if (cit) {
+                    sup.title = cit.quote_or_value || '';
+                    sup.addEventListener('click', (function(citation) {
+                        return function(e) {
+                            e.stopPropagation();
+                            if (citation.bbox && citation.source_id) {
+                                showPdfViewer(citation.source_id, citation.document_name || 'Document');
+                            } else {
+                                // Show quote popup for guidelines or docs without bbox
+                                var existing = root.querySelector('.copilot-cite-popup-active');
+                                if (existing) { existing.remove(); }
+                                var popup = document.createElement('div');
+                                popup.className = 'copilot-cite-popup copilot-cite-popup-active';
+                                popup.textContent = citation.quote_or_value || citation.source_id || '';
+                                var rect = e.target.getBoundingClientRect();
+                                popup.style.position = 'fixed';
+                                popup.style.left = rect.left + 'px';
+                                popup.style.top = (rect.bottom + 4) + 'px';
+                                document.body.appendChild(popup);
+                                setTimeout(function() { popup.remove(); }, 5000);
+                            }
+                        };
+                    })(cit));
+                }
+                frag.appendChild(sup);
+            } else if (part) {
+                frag.appendChild(document.createTextNode(part));
+            }
+        }
+        return frag;
+    }
+
     function formatAssistantContent(text, citations) {
         var frag = document.createDocumentFragment();
+        // Check if response has structured citations (cite_id present)
+        var hasStructuredCitations = citations.some(function(c) { return c && c.cite_id != null; });
         var sections = text.split(/\n\n+/);
+
         for (var s = 0; s < sections.length; s++) {
             var section = sections[s].trim();
-            if (section === '') {
-                continue;
-            }
+            if (section === '') { continue; }
+
             var div = document.createElement('div');
-            if (patientLinePattern.test(section)) {
+
+            // Detect structured section headers (## Patient Data, etc.)
+            var headerMatch = section.match(/^## (.+)/);
+            if (headerMatch && _sectionClasses[headerMatch[1]]) {
+                var sectionName = headerMatch[1];
+                div.className = 'copilot-content-section ' + _sectionClasses[sectionName];
+
+                var chip = document.createElement('span');
+                chip.className = 'copilot-section-chip';
+                chip.textContent = sectionName;
+                div.appendChild(chip);
+
+                // Render remaining lines with cite anchors
+                var bodyLines = section.replace(/^## .+\n?/, '').trim();
+                if (bodyLines) {
+                    var bodyDiv = document.createElement('div');
+                    bodyDiv.className = 'copilot-content-value';
+                    if (hasStructuredCitations) {
+                        bodyDiv.appendChild(renderCiteAnchors(bodyLines, citations));
+                    } else {
+                        bodyDiv.textContent = bodyLines;
+                    }
+                    div.appendChild(bodyDiv);
+                }
+            } else if (patientLinePattern.test(section)) {
                 div.className = 'copilot-content-patient';
                 div.textContent = section;
             } else if (sectionLabelPattern.test(section)) {
@@ -1290,27 +1380,31 @@
                     div.appendChild(hval);
                 }
                 for (var l = 1; l < lines.length; l++) {
-                    var line = lines[l];
+                    var lineText = lines[l];
                     var val = document.createElement('div');
                     val.className = 'copilot-content-value';
-                    if (noneOnFilePattern.test(line)) {
+                    if (noneOnFilePattern.test(lineText)) {
                         val.classList.add('copilot-content-empty');
                     }
-                    var unverifiedLine = processUnverifiedMarkers(line);
+                    var unverifiedLine = processUnverifiedMarkers(lineText);
                     if (unverifiedLine) {
                         val.appendChild(unverifiedLine);
                     } else {
-                        val.textContent = line;
+                        val.textContent = lineText;
                     }
                     div.appendChild(val);
                 }
             } else {
                 div.className = 'copilot-content-section';
-                var unverifiedSection = processUnverifiedMarkers(section);
-                if (unverifiedSection) {
-                    div.appendChild(unverifiedSection);
+                if (hasStructuredCitations) {
+                    div.appendChild(renderCiteAnchors(section, citations));
                 } else {
-                    div.textContent = section;
+                    var unverifiedSection = processUnverifiedMarkers(section);
+                    if (unverifiedSection) {
+                        div.appendChild(unverifiedSection);
+                    } else {
+                        div.textContent = section;
+                    }
                 }
             }
             frag.appendChild(div);
