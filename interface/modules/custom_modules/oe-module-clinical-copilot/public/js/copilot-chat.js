@@ -304,13 +304,8 @@
             var payload = await response.json().catch(function () { return {}; });
             var docs = unwrapApiPayload(payload);
 
-            if (!response.ok) {
-                docsPanel.innerHTML = '<div class="copilot-doc-empty">Failed to load documents.</div>';
-                return;
-            }
-
-            if (!Array.isArray(docs) || docs.length === 0) {
-                docsPanel.innerHTML = '<div class="copilot-doc-empty">No lab reports or intake forms found for this patient.</div>';
+            if (!response.ok || !Array.isArray(docs) || docs.length === 0) {
+                docsPanel.innerHTML = '<div class="copilot-doc-empty">No documents found for this patient.</div>';
                 renderDebugSection();
                 await renderExtractionDebugAfterPanel();
                 return;
