@@ -248,6 +248,7 @@
 }
 .copilot-source-tag {
     display: inline-block;
+    position: relative;
     background: #e9f2f0;
     color: #2a7d6a;
     padding: 0.1rem 0.4rem;
@@ -1016,6 +1017,33 @@
     color: #c77800;
 }
 
+/* ── Patient Data collapsible section ─────────────────────────────── */
+.copilot-section-collapsible {
+    border: none;
+    margin: 0;
+    padding: 0;
+}
+.copilot-section-chip-collapsible {
+    cursor: pointer;
+    list-style: none;
+    user-select: none;
+    display: inline-flex;
+    align-items: center;
+    gap: 0.25rem;
+}
+.copilot-section-chip-collapsible::after {
+    content: '▸';
+    font-size: 0.6rem;
+    opacity: 0.7;
+    transition: transform 0.15s ease;
+}
+details[open] .copilot-section-chip-collapsible::after {
+    transform: rotate(90deg);
+}
+.copilot-section-collapsible .copilot-content-value {
+    margin-top: 0.35rem;
+}
+
 /* ── Inline citation anchors ───────────────────────────────────────── */
 .copilot-cite-anchor {
     display: inline;
@@ -1044,6 +1072,12 @@
     line-height: 1.45;
     color: #333;
     z-index: 9999;
+}
+.copilot-source-tag > .copilot-cite-popup {
+    position: absolute;
+    bottom: 100%;
+    left: 0;
+    margin-bottom: 4px;
 }
 
 /* ── Grouped source footer ─────────────────────────────────────────── */

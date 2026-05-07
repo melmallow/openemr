@@ -393,7 +393,11 @@ final class LangFuseTracer implements TracerInterface
             'id'        => bin2hex(random_bytes(8)) . '-' . $this->eventSeq,
             'type'      => $type,
             'timestamp' => self::nowIso(),
-            'body'      => $body,
+            // Scrub PHI from every body field before it enters the outbound batch.
+            // PhiScrubber::scrub() recurses into nested arrays and replaces recognised
+            // patterns with typed placeholders (e.g. [REDACTED_SSN]) so that accidental
+            // inclusion of patient data never reaches the LangFuse backend.
+            'body'      => PhiScrubber::scrub($body),
         ];
 
         if (!$this->shutdownRegistered) {

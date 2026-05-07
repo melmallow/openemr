@@ -190,6 +190,21 @@ describe('formatCitation', function () {
         expect(result.body).toContain('Hives');
     });
 
+    it('capitalizes a lowercase allergy title', function () {
+        var citation = {
+            id: 'alg_2',
+            tool: 'get_allergies',
+            data: {
+                entries: [
+                    { title: 'shellfish', reaction_title: 'hives' }
+                ]
+            }
+        };
+        var result = formatCitation(citation);
+        expect(result.label).toBe('Allergy \u00b7 Shellfish');
+        expect(result.body).toBe('Hives');
+    });
+
     // --- Vital Signs ---
     it('formats a vital signs citation with date', function () {
         var citation = {
@@ -203,6 +218,36 @@ describe('formatCitation', function () {
         };
         var result = formatCitation(citation);
         expect(result.label).toBe('Vitals \u00b7 2026-03-20');
+    });
+
+    it('strips excess decimal places from raw DB float vital values', function () {
+        var citation = {
+            id: 'vs_2',
+            tool: 'get_vital_signs',
+            data: {
+                entries: [
+                    { date: '2026-03-20 08:00:00', bps: '120.000000', bpd: '80.000000', pulse: '76.000000' }
+                ]
+            }
+        };
+        var result = formatCitation(citation);
+        expect(result.body).toContain('BP 120/80');
+        expect(result.body).toContain('HR 76');
+        expect(result.body).not.toContain('76.000000');
+    });
+
+    it('preserves meaningful decimal places in vital values', function () {
+        var citation = {
+            id: 'vs_3',
+            tool: 'get_vital_signs',
+            data: {
+                entries: [
+                    { date: '2026-03-20 08:00:00', bps: '118.500000', bpd: '78.000000', pulse: '72.000000' }
+                ]
+            }
+        };
+        var result = formatCitation(citation);
+        expect(result.body).toContain('BP 118.5/78');
     });
 
     // --- Patient Demographics ---

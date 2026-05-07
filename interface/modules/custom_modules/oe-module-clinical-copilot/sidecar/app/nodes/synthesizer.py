@@ -71,6 +71,15 @@ field_or_chunk_id should identify the specific data point (e.g., test name, chun
 quote_or_value is a SHORT exact quote or value from the source (max ~30 words). For lab
 results use just the test name and value, e.g. "Hemoglobin A1c 8.2%". Do NOT include
 reference ranges, flags, or full paragraphs in quote_or_value.
+
+IMPORTANT — per-field citations:
+- Use a DIFFERENT cite_id for each distinct data field, even when multiple fields come
+  from the same source document. For example, if an intake form provides chief concern,
+  medications, and allergies, each should get its own cite_id with its own
+  field_or_chunk_id (e.g. "chief_concern", "current_medications", "allergies").
+- Do NOT reuse the same cite_id for claims about different data fields.
+- The field identifiers in the Extracted Document Data section (shown as [field: ...])
+  tell you which field_or_chunk_id to use in the citation map.
 """
 
 
@@ -209,10 +218,10 @@ def _format_extracted_data(data: dict) -> str:
             parts.append(line)
 
     if "chief_concern" in data:
-        parts.append(f"Chief Concern: {data['chief_concern']}")
+        parts.append(f"Chief Concern [field: chief_concern]: {data['chief_concern']}")
 
     if "current_medications" in data:
-        parts.append("Medications:")
+        parts.append("Medications [field: current_medications]:")
         for med in data["current_medications"]:
             detail = f"{med.get('name', '?')} {med.get('dose', '')} {med.get('frequency', '')}".strip()
             extras = []
@@ -227,7 +236,7 @@ def _format_extracted_data(data: dict) -> str:
             parts.append(f"  - {detail}")
 
     if "allergies" in data:
-        parts.append("Allergies:")
+        parts.append("Allergies [field: allergies]:")
         for a in data["allergies"]:
             detail = f"{a.get('substance', '?')}: {a.get('reaction', '?')}"
             if a.get("severity"):
@@ -235,7 +244,7 @@ def _format_extracted_data(data: dict) -> str:
             parts.append(f"  - {detail}")
 
     if data.get("active_problems"):
-        parts.append("Active Problems:")
+        parts.append("Active Problems [field: active_problems]:")
         for p in data["active_problems"]:
             detail = p.get("condition", "?")
             codes = []
@@ -248,7 +257,7 @@ def _format_extracted_data(data: dict) -> str:
             parts.append(f"  - {detail}")
 
     if data.get("surgical_history"):
-        parts.append("Surgical History:")
+        parts.append("Surgical History [field: surgical_history]:")
         for s in data["surgical_history"]:
             parts.append(f"  - {s}")
 
@@ -264,10 +273,10 @@ def _format_extracted_data(data: dict) -> str:
         if sh.get("occupation"):
             sh_parts.append(f"Occupation: {sh['occupation']}")
         if sh_parts:
-            parts.append("Social History: " + "; ".join(sh_parts))
+            parts.append("Social History [field: social_history]: " + "; ".join(sh_parts))
 
     if data.get("family_history"):
-        parts.append("Family History:")
+        parts.append("Family History [field: family_history]:")
         for f in data["family_history"]:
             parts.append(f"  - {f.get('relation', '?')}: {f.get('condition', '?')}")
 
@@ -384,51 +393,70 @@ def _index_intake_field_bboxes(
     Searches the actual extracted text values in the PDF page words so that
     LLM citations with field_or_chunk_id like "chief_concern", "allergies",
     etc. can get exact bboxes without fuzzy matching.
-    """
-    field_texts: list[tuple[str, str]] = []  # (field_id, searchable_text)
 
-    # Chief concern
+    Fields that may share text with other sections (e.g. active_problems vs
+    family_history) are processed in two passes: unambiguous fields first,
+    then ambiguous fields with exclusion of already-claimed regions.
+    """
+    # Pass 1: fields unlikely to collide with other sections
+    pass1: list[tuple[str, str]] = []
+
     cc = extracted_data.get("chief_concern", "")
     if cc:
-        field_texts.append(("chief_concern", cc))
+        pass1.append(("chief_concern", cc))
 
-    # Allergies — search for each substance name
     for allergy in extracted_data.get("allergies", []):
         if isinstance(allergy, dict):
             substance = allergy.get("substance", "")
             if substance:
-                field_texts.append(("allergies", substance))
+                pass1.append(("allergies", substance))
 
-    # Medications — search for each medication name
     for med in extracted_data.get("current_medications", []):
         if isinstance(med, dict):
             name = med.get("name", "")
             if name:
-                field_texts.append(("current_medications", name))
+                pass1.append(("current_medications", name))
 
-    # Active problems — search for each condition
-    for problem in extracted_data.get("active_problems", []):
-        if isinstance(problem, dict):
-            condition = problem.get("condition", "")
-            if condition:
-                field_texts.append(("active_problems", condition))
-
-    # Family history — search for each relation + condition
     for entry in extracted_data.get("family_history", []):
         if isinstance(entry, dict):
             text = f"{entry.get('relation', '')} {entry.get('condition', '')}".strip()
             if text:
-                field_texts.append(("family_history", text))
+                pass1.append(("family_history", text))
 
-    for field_id, text in field_texts:
+    for entry in extracted_data.get("surgical_history", []):
+        if isinstance(entry, str) and entry:
+            pass1.append(("surgical_history", entry))
+
+    claimed_bboxes: list[dict] = []
+
+    for field_id, text in pass1:
         key = (source_id, field_id)
         if key in bbox_lookup:
-            continue  # already indexed
+            continue
         found = _find_bbox_for_quote(text, page_words)
         if found:
             bbox_dict = found.model_dump()
             bbox_lookup[key] = bbox_dict
             doc_bboxes.setdefault(source_id, []).append(bbox_dict)
+            claimed_bboxes.append(bbox_dict)
+
+    # Pass 2: active_problems — condition names often overlap with
+    # family_history entries (e.g. "Type 2 diabetes mellitus" may appear
+    # in both). Exclude regions already claimed by pass 1.
+    for problem in extracted_data.get("active_problems", []):
+        if isinstance(problem, dict):
+            condition = problem.get("condition", "")
+            if not condition:
+                continue
+            key = (source_id, "active_problems")
+            if key in bbox_lookup:
+                continue
+            found = _find_bbox_for_quote(condition, page_words, exclude=claimed_bboxes)
+            if found:
+                bbox_dict = found.model_dump()
+                bbox_lookup[key] = bbox_dict
+                doc_bboxes.setdefault(source_id, []).append(bbox_dict)
+                claimed_bboxes.append(bbox_dict)
 
 
 def _enrich_citations_with_bboxes(

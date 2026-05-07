@@ -43,6 +43,17 @@ function joinParts(parts, sep) {
 }
 
 /**
+ * Capitalize the first character of a string.
+ * Used to normalize clinical data that may be stored in lowercase (e.g. "shellfish" → "Shellfish").
+ * @param {string} str
+ * @returns {string}
+ */
+function capitalizeFirst(str) {
+    if (!str || typeof str !== 'string') { return str; }
+    return str.charAt(0).toUpperCase() + str.slice(1);
+}
+
+/**
  * Format a citation object into a human-readable { label, body } shape.
  *
  * @param {object} citation  Citation with id, tool, and data or snippet
@@ -148,9 +159,23 @@ function formatAllergy(entry) {
     if (!entry) {
         return { label: 'Allergy', body: 'Allergy record on file' };
     }
-    var title = entry.title || 'Unknown allergen';
-    var body = entry.reaction_title || title;
+    var title = capitalizeFirst(entry.title || 'Unknown allergen');
+    var body = capitalizeFirst(entry.reaction_title || title);
     return { label: 'Allergy \u00b7 ' + title, body: body };
+}
+
+/**
+ * Normalize a raw vital-sign number (e.g. "76.000000") to a clean display string.
+ * Whole numbers lose the decimal; values with a meaningful fraction keep 1 place.
+ * @param {string|number|null|undefined} value
+ * @returns {string}
+ */
+function formatVitalValue(value) {
+    if (value == null || value === '') { return ''; }
+    var n = parseFloat(value);
+    if (isNaN(n)) { return String(value); }
+    var s = n.toFixed(1);
+    return s.endsWith('.0') ? String(Math.round(n)) : s;
 }
 
 function formatVitals(entry) {
@@ -160,10 +185,10 @@ function formatVitals(entry) {
     var date = dateOnly(entry.date);
     var parts = [];
     if (entry.bps != null && entry.bpd != null) {
-        parts.push('BP ' + entry.bps + '/' + entry.bpd);
+        parts.push('BP ' + formatVitalValue(entry.bps) + '/' + formatVitalValue(entry.bpd));
     }
     if (entry.pulse != null) {
-        parts.push('HR ' + entry.pulse);
+        parts.push('HR ' + formatVitalValue(entry.pulse));
     }
     return {
         label: 'Vitals \u00b7 ' + (date || 'Unknown date'),
@@ -257,7 +282,7 @@ function formatGroupedSources(citations) {
 }
 
 if (typeof module !== 'undefined' && module.exports) {
-    module.exports = { formatCitation: formatCitation, formatStatusLine: formatStatusLine, formatGroupedSources: formatGroupedSources };
+    module.exports = { formatCitation: formatCitation, formatStatusLine: formatStatusLine, formatGroupedSources: formatGroupedSources, formatVitalValue: formatVitalValue };
 } else if (typeof window !== 'undefined') {
-    window.CopilotChatUtils = { formatCitation: formatCitation, formatStatusLine: formatStatusLine, formatGroupedSources: formatGroupedSources };
+    window.CopilotChatUtils = { formatCitation: formatCitation, formatStatusLine: formatStatusLine, formatGroupedSources: formatGroupedSources, formatVitalValue: formatVitalValue };
 }

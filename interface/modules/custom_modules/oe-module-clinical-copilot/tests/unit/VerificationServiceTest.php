@@ -31,11 +31,11 @@ final class VerificationServiceTest extends TestCase
         $this->assertSame(0, $result['claims_flagged']);
     }
 
-    public function testSourceAttributionDoesNotBlockResponse(): void
+    public function testSourceAttributionBlocksWhenToolDataExists(): void
     {
         $service = new VerificationService();
-        // Content references a medication not in the chart. Source attribution
-        // flags it, but does not block — only domain rules block.
+        // Content references a medication not in the chart. With fail-closed
+        // attribution and tool data available, this blocks the response.
         $result = $service->verify([
             'content' => 'Patient takes Atorvastatin 40mg daily (started 2024-03-15)',
             'tool_calls' => [
@@ -50,9 +50,7 @@ final class VerificationServiceTest extends TestCase
             ],
         ]);
 
-        // Source attribution is informational — status is 'passed'
-        $this->assertSame('passed', $result['status']);
-        // But claims_flagged still reports the unverified claims
+        $this->assertSame('failed', $result['status']);
         $this->assertGreaterThan(0, $result['claims_flagged']);
     }
 
@@ -88,5 +86,47 @@ final class VerificationServiceTest extends TestCase
         ]);
 
         $this->assertSame('passed', $result['status']);
+    }
+
+    public function testGuidelineBpTargetDoesNotTriggerAttributionFailure(): void
+    {
+        $service = new VerificationService();
+        $result = $service->verify([
+            'content' => 'Latest BP is 138/88. ADA target is <130/80.',
+            'tool_calls' => [
+                ['id' => 'tc_1', 'name' => 'get_vital_signs'],
+            ],
+            'tool_results' => [
+                'get_vital_signs' => [
+                    'entries' => [
+                        ['bps' => '138', 'bpd' => '88'],
+                    ],
+                ],
+            ],
+        ]);
+
+        $this->assertSame('passed', $result['status']);
+        $this->assertSame(0, $result['claims_flagged']);
+    }
+
+    public function testGoalBpPhraseWithoutComparatorDoesNotTriggerAttributionFailure(): void
+    {
+        $service = new VerificationService();
+        $result = $service->verify([
+            'content' => 'Most recent BP is 138/88. Goal BP is 130/80.',
+            'tool_calls' => [
+                ['id' => 'tc_1', 'name' => 'get_vital_signs'],
+            ],
+            'tool_results' => [
+                'get_vital_signs' => [
+                    'entries' => [
+                        ['bps' => '138', 'bpd' => '88'],
+                    ],
+                ],
+            ],
+        ]);
+
+        $this->assertSame('passed', $result['status']);
+        $this->assertSame(0, $result['claims_flagged']);
     }
 }

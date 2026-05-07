@@ -30,6 +30,7 @@ use Psr\Log\NullLogger;
 final class CopilotOrchestrator
 {
     private readonly TracerInterface $tracer;
+    private const RECOMMENDATION_ROUTE_CONFIDENCE_THRESHOLD = 0.85;
 
     private const EVIDENCE_KEYWORDS = [
         'guideline',
@@ -64,6 +65,7 @@ final class CopilotOrchestrator
         private readonly RefusalClassifier $refusalClassifier = new RefusalClassifier(),
         private readonly SidecarClientInterface $sidecarClient = new SidecarClient(),
         private readonly DocumentStorageServiceInterface $documentStorage = new DocumentStorageService(),
+        private readonly RecommendationIntentClassifierInterface $recommendationIntentClassifier = new RecommendationIntentClassifier(),
         private readonly ResponseFormatter $responseFormatter = new ResponseFormatter(),
         private readonly LoggerInterface $logger = new NullLogger(),
         ?TracerInterface $tracer = null,
@@ -167,11 +169,34 @@ final class CopilotOrchestrator
             ];
         }
 
+        $routingIntent = 'general_chart_qa';
+        $routingConfidence = 0.0;
+        $routingFallbackUsed = false;
+        $routingReason = 'default';
+
         // ── Sidecar path (Week 2: documents + evidence) ──────────────
         $fileBase64 = $requestMetadata['file_base64'] ?? null;
         $docType = $requestMetadata['doc_type'] ?? null;
 
-        if (is_string($fileBase64) || $this->needsEvidenceRetrieval($message)) {
+        $routeToSidecar = is_string($fileBase64);
+        if (!$routeToSidecar) {
+            $routingDecision = $this->recommendationIntentClassifier->classify($message);
+            $routingIntent = $routingDecision['intent'];
+            $routingConfidence = $routingDecision['confidence'];
+            $routingFallbackUsed = $routingDecision['fallback_used'];
+            $routingReason = $routingDecision['reason'];
+            $routeToSidecar = (
+                $routingIntent === 'clinical_recommendation'
+                && $routingConfidence >= self::RECOMMENDATION_ROUTE_CONFIDENCE_THRESHOLD
+            )
+                || ($routingFallbackUsed && $this->needsEvidenceRetrieval($message));
+        } else {
+            $routingIntent = 'clinical_recommendation';
+            $routingConfidence = 1.0;
+            $routingReason = 'file_upload';
+        }
+
+        if ($routeToSidecar) {
             return $this->processWithSidecar(
                 $patientUuid,
                 $message,
@@ -179,13 +204,27 @@ final class CopilotOrchestrator
                 is_string($docType) ? $docType : null,
                 $t0,
                 $parentRunId,
+                $routingIntent,
+                $routingConfidence,
+                $routingFallbackUsed,
+                $routingReason,
             );
         }
 
         try {
             // ── LLM path (agentic) ──────────────────────────────────────
             if (!$forceDeterministic && $this->config->isLlmEnabled() && $this->config->hasAnthropicCredentials()) {
-                $llmResult = $this->processWithLlm($patientUuid, $message, $conversationHistory, $t0, $parentRunId);
+                $llmResult = $this->processWithLlm(
+                    $patientUuid,
+                    $message,
+                    $conversationHistory,
+                    $t0,
+                    $parentRunId,
+                    $routingIntent,
+                    $routingConfidence,
+                    $routingFallbackUsed,
+                    $routingReason,
+                );
                 if ($llmResult !== null) {
                     return $llmResult;
                 }
@@ -206,7 +245,15 @@ final class CopilotOrchestrator
                 'tools_fetched' => count($toolResults),
             ]);
 
-            return $this->processDeterministic($toolResults, $t0, $parentRunId);
+            return $this->processDeterministic(
+                $toolResults,
+                $t0,
+                $parentRunId,
+                $routingIntent,
+                $routingConfidence,
+                $routingFallbackUsed,
+                $routingReason,
+            );
         } catch (\Throwable $e) {
             $this->tracer->endRun($parentRunId, ['error' => $e::class]);
             throw $e;
@@ -230,6 +277,10 @@ final class CopilotOrchestrator
         array $conversationHistory,
         float $t0,
         string $parentRunId,
+        string $routingIntent = 'general_chart_qa',
+        float $routingConfidence = 0.0,
+        bool $routingFallbackUsed = false,
+        string $routingReason = '',
     ): ?array {
         $loop = $this->toolUseLoop ?? new ToolUseLoop(
             anthropicClient: $this->anthropicClient,
@@ -255,7 +306,8 @@ final class CopilotOrchestrator
         $messages[] = ['role' => 'user', 'content' => $message];
 
         $modelName = $this->config->getAnthropicModel();
-        $system = $this->buildSystemPrompt();
+        $chiefConcern = $this->fetchIntakeChiefConcern($patientUuid);
+        $system = $this->buildSystemPrompt($chiefConcern);
 
         // 3. Run tool-use loop
         $loopResult = $loop->run($system, $messages, $schemas, $patientUuid, $parentRunId);
@@ -308,6 +360,10 @@ final class CopilotOrchestrator
                 'outcome'    => 'blocked_by_verification',
                 'model'      => $modelName,
                 'latency_ms' => $latencyMs,
+                'routing_intent' => $routingIntent,
+                'routing_confidence' => $routingConfidence,
+                'routing_fallback_used' => $routingFallbackUsed,
+                'routing_reason' => $routingReason,
             ]);
 
             return [
@@ -330,6 +386,10 @@ final class CopilotOrchestrator
                     'iterations'    => $loopResult->iterations,
                     'stop_reason'   => $loopResult->stopReason,
                     'tools_called'  => $loopResult->toolsCalled,
+                    'routing_intent' => $routingIntent,
+                    'routing_confidence' => $routingConfidence,
+                    'routing_fallback_used' => $routingFallbackUsed,
+                    'routing_reason' => $routingReason,
                 ],
                 'request_id'   => $parentRunId,
             ];
@@ -341,6 +401,10 @@ final class CopilotOrchestrator
             'model'      => $modelName,
             'tool_count' => count($loopResult->toolResults),
             'latency_ms' => $latencyMs,
+            'routing_intent' => $routingIntent,
+            'routing_confidence' => $routingConfidence,
+            'routing_fallback_used' => $routingFallbackUsed,
+            'routing_reason' => $routingReason,
         ]);
 
         return [
@@ -363,6 +427,10 @@ final class CopilotOrchestrator
                 'iterations'    => $loopResult->iterations,
                 'stop_reason'   => $loopResult->stopReason,
                 'tools_called'  => $loopResult->toolsCalled,
+                'routing_intent' => $routingIntent,
+                'routing_confidence' => $routingConfidence,
+                'routing_fallback_used' => $routingFallbackUsed,
+                'routing_reason' => $routingReason,
             ],
             'request_id'   => $parentRunId,
         ];
@@ -380,6 +448,10 @@ final class CopilotOrchestrator
         ?string $docType,
         float $t0,
         string $parentRunId,
+        string $routingIntent = 'general_chart_qa',
+        float $routingConfidence = 0.0,
+        bool $routingFallbackUsed = false,
+        string $routingReason = '',
     ): array {
         $sidecarRunId = $this->tracer->startRun(
             'sidecar_orchestrate',
@@ -416,15 +488,34 @@ final class CopilotOrchestrator
 
         $latencyMs = (int) round((microtime(true) - $t0) * 1000);
 
+        $retrievalHitCount = isset($result['retrieval_hit_count']) && is_int($result['retrieval_hit_count'])
+            ? $result['retrieval_hit_count']
+            : null;
+        $topKScores = isset($result['top_k_scores']) && is_array($result['top_k_scores'])
+            ? $result['top_k_scores']
+            : null;
+        $extractionConfidence = isset($result['extraction_confidence']) && is_float($result['extraction_confidence'])
+            ? $result['extraction_confidence']
+            : (isset($result['extraction_confidence']) && is_int($result['extraction_confidence'])
+                ? (float) $result['extraction_confidence']
+                : null);
+
         $this->tracer->endRun($sidecarRunId, [
-            'has_answer' => $result['final_answer'] !== null,
-            'error' => $result['error'] ?? null,
-            'trace_nodes' => count($result['tool_trace'] ?? []),
+            'has_answer'            => $result['final_answer'] !== null,
+            'error'                 => $result['error'] ?? null,
+            'trace_nodes'           => count($result['tool_trace'] ?? []),
+            'retrieval_hit_count'   => $retrievalHitCount,
+            'top_k_scores'          => $topKScores,
+            'extraction_confidence' => $extractionConfidence,
         ]);
 
         $this->tracer->endRun($parentRunId, [
             'outcome' => $result['error'] !== null ? 'sidecar_error' : 'sidecar_success',
             'latency_ms' => $latencyMs,
+            'routing_intent' => $routingIntent,
+            'routing_confidence' => $routingConfidence,
+            'routing_fallback_used' => $routingFallbackUsed,
+            'routing_reason' => $routingReason,
         ]);
 
         return [
@@ -441,9 +532,16 @@ final class CopilotOrchestrator
                 'claims_flagged' => 0,
             ],
             'metadata' => [
-                'model' => 'sidecar',
-                'tool_count' => count($result['tool_trace'] ?? []),
-                'latency_ms' => $latencyMs,
+                'model'                  => 'sidecar',
+                'tool_count'             => count($result['tool_trace'] ?? []),
+                'latency_ms'             => $latencyMs,
+                'routing_intent'         => $routingIntent,
+                'routing_confidence'     => $routingConfidence,
+                'routing_fallback_used'  => $routingFallbackUsed,
+                'routing_reason'         => $routingReason,
+                'retrieval_hit_count'    => $retrievalHitCount,
+                'top_k_scores'           => $topKScores,
+                'extraction_confidence'  => $extractionConfidence,
             ],
             'request_id' => $parentRunId,
         ];
@@ -499,12 +597,10 @@ final class CopilotOrchestrator
                 if ($mimetype !== 'application/pdf') {
                     continue;
                 }
-                $path = str_replace('file://', '', $url);
-                if (is_file($path)) {
-                    $bytes = file_get_contents($path);
-                    if ($bytes !== false) {
-                        $files[(string) $docId] = base64_encode($bytes);
-                    }
+                // Use get_data() to handle decryption — files on disk may be encrypted
+                $bytes = $doc->get_data();
+                if ($bytes !== false && $bytes !== '') {
+                    $files[(string) $docId] = base64_encode($bytes);
                 }
             } catch (\Throwable $e) {
                 $this->logger->debug('Could not fetch document file', [
@@ -559,7 +655,7 @@ final class CopilotOrchestrator
             }
 
             // Intake fields
-            foreach (['chief_concern', 'demographics', 'source_citation'] as $key) {
+            foreach (['chief_concern', 'demographics', 'source_citation', '_page_words'] as $key) {
                 if (isset($data[$key]) && !isset($merged[$key])) {
                     $merged[$key] = $data[$key];
                 }
@@ -596,7 +692,15 @@ final class CopilotOrchestrator
      * @param array<string, array<string, mixed>> $toolResults
      * @return array<string, mixed>
      */
-    private function processDeterministic(array $toolResults, float $t0, string $parentRunId): array
+    private function processDeterministic(
+        array $toolResults,
+        float $t0,
+        string $parentRunId,
+        string $routingIntent = 'general_chart_qa',
+        float $routingConfidence = 0.0,
+        bool $routingFallbackUsed = false,
+        string $routingReason = '',
+    ): array
     {
         $content = $this->responseFormatter->buildContent($toolResults, $parentRunId);
 
@@ -607,6 +711,10 @@ final class CopilotOrchestrator
             'model'      => 'deterministic',
             'tool_count' => count($toolResults),
             'latency_ms' => $latencyMs,
+            'routing_intent' => $routingIntent,
+            'routing_confidence' => $routingConfidence,
+            'routing_fallback_used' => $routingFallbackUsed,
+            'routing_reason' => $routingReason,
         ]);
 
         $citations = $this->buildDeterministicCitations($toolResults);
@@ -625,6 +733,10 @@ final class CopilotOrchestrator
                 'model'      => 'deterministic',
                 'tool_count' => count($toolResults),
                 'latency_ms' => $latencyMs,
+                'routing_intent' => $routingIntent,
+                'routing_confidence' => $routingConfidence,
+                'routing_fallback_used' => $routingFallbackUsed,
+                'routing_reason' => $routingReason,
             ],
             'request_id'   => $parentRunId,
         ];
@@ -657,10 +769,59 @@ final class CopilotOrchestrator
         return $formatted;
     }
 
-    private function buildSystemPrompt(): string
+    /**
+     * Retrieve the chief concern from the most recent intake-form extraction for this patient.
+     * Returns an empty string when no extraction exists or the field is absent.
+     */
+    private function fetchIntakeChiefConcern(string $patientUuid): string
     {
-        return <<<'TXT'
+        try {
+            $pid = $this->documentStorage->resolvePidFromUuid($patientUuid);
+            if ($pid === 0) {
+                return '';
+            }
+            $rawExtractions = $this->documentStorage->getRawExtractions($pid);
+            foreach ($rawExtractions as $extraction) {
+                $data = $extraction['extracted_data'] ?? [];
+                if (!is_array($data)) {
+                    continue;
+                }
+                $concern = $data['chief_concern'] ?? '';
+                if (is_string($concern) && $concern !== '') {
+                    return $concern;
+                }
+            }
+        } catch (\Throwable) {
+            // Best-effort — a missing chief concern is non-fatal
+        }
+        return '';
+    }
+
+    private function buildSystemPrompt(string $chiefConcern = ''): string
+    {
+        $intakeBlock = '';
+        if ($chiefConcern !== '') {
+            $escaped = str_replace(['\\', '"'], ['\\\\', '\\"'], $chiefConcern);
+            $intakeBlock = "\nPATIENT INTAKE CONTEXT:\n"
+                . "Chief Concern (from intake form): {$escaped}\n"
+                . "\nWhen answering questions about the patient's \"chief concern\", \"reason for visit\", "
+                . "or \"today's complaint\", use the intake-form chief concern above as the primary source. "
+                . "Do not substitute the most recent encounter history entry for the intake-form chief concern.\n";
+        }
+
+        $fixed = <<<'TXT'
 You are Clinical Co-Pilot inside OpenEMR. You have access to clinical data tools for the current patient. Call them to retrieve data before answering.
+TXT;
+
+        $rest = <<<'TXT'
+
+RESPONSE SCOPE:
+- Match the scope of your response to the scope of the question asked.
+- Narrow, specific questions deserve focused, concise answers — not a comprehensive briefing covering every data domain.
+- Only call the tools you actually need to answer the question. Do not pre-fetch all patient data unless a broad overview is explicitly requested (e.g. "give me a full briefing", "summarise everything").
+- Do not produce multi-section Patient Data summaries, Clinical Guidelines sections, or sweeping Recommendations sections unless the user explicitly asks for a comprehensive review.
+- For a question like "recommendations based on chief concern?", call only the tools needed to understand the chief concern and any directly relevant context (e.g. demographics, active problems, recent vitals), then give a focused answer scoped to that concern.
+- For a question like "what are the patient's medications?", call only the medication tool and answer that question.
 
 TOOL USE:
 - Do not guess or assume clinical data. If you need information, call the appropriate tool.
@@ -699,6 +860,8 @@ VITAL SIGNS TRENDS (Use Case 6):
 - Missing vital rule: if a specific vital type (e.g. weight) was never recorded in any reading, state it was not recorded — do not conflate the absence of one vital type with the absence of all vitals.
 - Report the patient's condition-specific target where one exists (e.g. BP target <130/80 for a patient with diabetes per ADA, or <140/90 per JNC 8 for general hypertension) and compare the most recent reading against it.
 TXT;
+
+        return $fixed . $intakeBlock . $rest;
     }
 
     /**

@@ -11,6 +11,13 @@ from pydantic import BaseModel
 from app.config import settings
 
 logging.basicConfig(level=getattr(logging, settings.log_level.upper(), logging.INFO))
+
+# Attach the PHI scrubber to the root logger so every handler in this process
+# (stdout, file, aggregator) is covered.  The filter redacts recognised PHI
+# patterns with typed placeholders before any log record is emitted.
+from app.phi_scrubber import PhiScrubberFilter as _PhiScrubberFilter  # noqa: E402
+logging.getLogger().addFilter(_PhiScrubberFilter())
+
 logger = logging.getLogger(__name__)
 
 

@@ -294,53 +294,53 @@ final class ResponseFormatter
             $sys = $row['bps'] ?? $row['bp_systolic'] ?? null;
             $dia = $row['bpd'] ?? $row['bp_diastolic'] ?? null;
             if ($sys !== null && $sys !== '' && $sys !== '0' && $dia !== null && $dia !== '' && $dia !== '0') {
-                $parts[] = 'BP ' . $sys . '/' . $dia . ' mmHg';
+                $parts[] = 'BP ' . $this->formatVitalValue($sys) . '/' . $this->formatVitalValue($dia) . ' mmHg';
                 $everRecorded['bp'] = true;
             } elseif ($sys !== null && $sys !== '' && $sys !== '0') {
-                $parts[] = 'BP systolic ' . $sys . ' mmHg';
+                $parts[] = 'BP systolic ' . $this->formatVitalValue($sys) . ' mmHg';
                 $everRecorded['bp'] = true;
             }
 
             // Pulse — support both field names.
             $pulse = $row['pulse'] ?? $row['heart_rate'] ?? null;
             if ($pulse !== null && $pulse !== '' && $pulse !== '0') {
-                $parts[] = 'Pulse ' . $pulse . ' bpm';
+                $parts[] = 'Pulse ' . $this->formatVitalValue($pulse) . ' bpm';
                 $everRecorded['pulse'] = true;
             }
 
             $temp = $row['temperature'] ?? null;
             if ($temp !== null && $temp !== '' && $temp !== '0') {
-                $parts[] = 'Temp ' . $temp . '°F';
+                $parts[] = 'Temp ' . $this->formatVitalValue($temp) . '°F';
                 $everRecorded['temperature'] = true;
             }
 
             $weight = $row['weight'] ?? null;
             if ($weight !== null && $weight !== '' && $weight !== '0') {
-                $parts[] = 'Weight ' . $this->formatVitalWeightLbsDisplay($weight) . ' lb';
+                $parts[] = 'Weight ' . $this->formatVitalValue($weight) . ' lb';
                 $everRecorded['weight'] = true;
             }
 
             $height = $row['height'] ?? null;
             if ($height !== null && $height !== '' && $height !== '0') {
-                $parts[] = 'Height ' . $height . ' in';
+                $parts[] = 'Height ' . $this->formatVitalValue($height) . ' in';
                 $everRecorded['height'] = true;
             }
 
             $bmi = $row['BMI'] ?? $row['bmi'] ?? null;
             if ($bmi !== null && $bmi !== '' && $bmi !== '0') {
-                $parts[] = 'BMI ' . $bmi;
+                $parts[] = 'BMI ' . $this->formatVitalValue($bmi);
                 $everRecorded['bmi'] = true;
             }
 
             $spo2 = $row['oxygen_saturation'] ?? $row['spo2'] ?? null;
             if ($spo2 !== null && $spo2 !== '' && $spo2 !== '0') {
-                $parts[] = 'SpO2 ' . $spo2 . '%';
+                $parts[] = 'SpO2 ' . $this->formatVitalValue($spo2) . '%';
                 $everRecorded['spo2'] = true;
             }
 
             $resp = $row['respiration'] ?? null;
             if ($resp !== null && $resp !== '' && $resp !== '0') {
-                $parts[] = 'Resp ' . $resp . ' /min';
+                $parts[] = 'Resp ' . $this->formatVitalValue($resp) . ' /min';
                 $everRecorded['respiration'] = true;
             }
 
@@ -367,16 +367,21 @@ final class ResponseFormatter
     }
 
     /**
-     * Weight values from VitalsService/DB may be floats with excess fractional digits;
-     * cap to one decimal for LLM-facing lines so replies do not echo long fractions.
+     * Normalize a raw vital-sign value (which may be a DB float like "76.000000") to a
+     * clean display string:
+     *   - Whole numbers (no meaningful decimal) → integer string  ("76.000000" → "76")
+     *   - Values with a meaningful decimal      → 1 decimal place ("98.600000" → "98.6")
+     *
+     * Non-numeric strings are returned as-is.
      */
-    private function formatVitalWeightLbsDisplay(mixed $weight): string
+    private function formatVitalValue(mixed $value): string
     {
-        if (is_numeric($weight)) {
-            return number_format((float) $weight, 1, '.', '');
+        if (!is_numeric($value)) {
+            return (string) $value;
         }
-
-        return (string) $weight;
+        $float     = (float) $value;
+        $formatted = number_format($float, 1, '.', '');
+        return str_ends_with($formatted, '.0') ? (string) (int) round($float) : $formatted;
     }
 
     /**
@@ -481,12 +486,6 @@ final class ResponseFormatter
                 $lines[] = '• ' . $date . ' — ' . $reason;
             }
             $sections[] = implode("\n", $lines);
-        }
-
-        // Scope note — critical for the LLM to qualify any gaps correctly.
-        $note = $result['data_scope_note'] ?? '';
-        if (is_string($note) && $note !== '') {
-            $sections[] = 'Data Scope Note: ' . $note;
         }
 
         return implode("\n\n", $sections);

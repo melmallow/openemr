@@ -30,3 +30,7 @@ class CopilotState(TypedDict, total=False):
     document_references: list[dict]  # [{id, name, date, category, doc_type}] from OpenEMR
     request_id: str
     error: str | None
+    # Observability metrics forwarded to Langfuse
+    retrieval_hit_count: int  # number of guideline chunks returned by the retriever
+    top_k_scores: list[float]  # Cohere relevance_score for each returned chunk
+    extraction_confidence: float | None  # field-fill rate for the extracted document (0–1)

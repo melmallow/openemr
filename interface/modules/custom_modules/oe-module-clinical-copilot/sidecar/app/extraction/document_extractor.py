@@ -7,6 +7,13 @@ import logging
 
 import anthropic
 import pdfplumber
+from PIL import Image
+
+try:
+    import pytesseract
+    _HAS_TESSERACT = True
+except ImportError:
+    _HAS_TESSERACT = False
 
 from app.extraction.schemas import BoundingBox, IntakeForm, LabReport
 
@@ -149,8 +156,62 @@ def _extract_page_words(pdf_bytes: bytes) -> list[dict]:
     return pages
 
 
-def _find_bbox_for_quote(quote: str, page_words: list[dict]) -> BoundingBox | None:
-    """Search page words for a substring match and return the enclosing bounding box."""
+def _extract_page_words_from_image(image_bytes: bytes) -> list[dict]:
+    """Extract words with positions from an image using Tesseract OCR.
+
+    Returns the same format as _extract_page_words: a list with a single
+    page dict containing {page_index, width, height, words}.
+    Falls back to an empty list if tesseract is not available.
+    """
+    if not _HAS_TESSERACT:
+        logger.debug("pytesseract not available, skipping image word extraction")
+        return []
+
+    try:
+        img = Image.open(io.BytesIO(image_bytes))
+        width, height = img.size
+
+        # pytesseract.image_to_data returns per-word bounding boxes
+        data = pytesseract.image_to_data(img, output_type=pytesseract.Output.DICT)
+
+        words = []
+        for i in range(len(data["text"])):
+            text = data["text"][i].strip()
+            if not text:
+                continue
+            words.append({
+                "text": text,
+                "x0": float(data["left"][i]),
+                "top": float(data["top"][i]),
+                "x1": float(data["left"][i] + data["width"][i]),
+                "bottom": float(data["top"][i] + data["height"][i]),
+            })
+
+        return [{
+            "page_index": 0,
+            "width": float(width),
+            "height": float(height),
+            "words": words,
+        }]
+    except Exception:
+        logger.exception("Failed to extract words from image via tesseract")
+        return []
+
+
+def _find_bbox_for_quote(
+    quote: str,
+    page_words: list[dict],
+    exclude: list[dict] | None = None,
+) -> BoundingBox | None:
+    """Search page words for a substring match and return the enclosing bounding box.
+
+    Args:
+        quote: Text to search for in the PDF.
+        page_words: Per-page word data from pdfplumber.
+        exclude: Optional list of bbox dicts to skip. If a match overlaps with
+            any excluded region (same page, overlapping coordinates), it is
+            skipped and the search continues to the next occurrence.
+    """
     if not quote or not quote.strip():
         return None
 
@@ -171,34 +232,56 @@ def _find_bbox_for_quote(quote: str, page_words: list[dict]) -> BoundingBox | No
             word_spans.append((char_start, char_end, wi))
             running_text += " "  # space between words
 
-        # Search for the needle in the running text
-        pos = running_text.find(needle)
-        if pos == -1:
-            continue
+        # Search for all occurrences of the needle in the running text
+        search_start = 0
+        while True:
+            pos = running_text.find(needle, search_start)
+            if pos == -1:
+                break
 
-        # Find which words overlap with the matched range
-        match_end = pos + len(needle)
-        x0, y0, x1, y1 = float("inf"), float("inf"), 0.0, 0.0
-        for char_start, char_end, wi in word_spans:
-            if char_end > pos and char_start < match_end:
-                w = words[wi]
-                x0 = min(x0, float(w["x0"]))
-                y0 = min(y0, float(w["top"]))
-                x1 = max(x1, float(w["x1"]))
-                y1 = max(y1, float(w["bottom"]))
+            # Find which words overlap with the matched range
+            match_end = pos + len(needle)
+            x0, y0, x1, y1 = float("inf"), float("inf"), 0.0, 0.0
+            for char_start, char_end, wi in word_spans:
+                if char_end > pos and char_start < match_end:
+                    w = words[wi]
+                    x0 = min(x0, float(w["x0"]))
+                    y0 = min(y0, float(w["top"]))
+                    x1 = max(x1, float(w["x1"]))
+                    y1 = max(y1, float(w["bottom"]))
 
-        if x0 < float("inf"):
-            return BoundingBox(
-                page=page["page_index"],
-                x0=x0,
-                y0=y0,
-                x1=x1,
-                y1=y1,
-                page_width=page["width"],
-                page_height=page["height"],
-            )
+            if x0 < float("inf"):
+                bbox = BoundingBox(
+                    page=page["page_index"],
+                    x0=x0,
+                    y0=y0,
+                    x1=x1,
+                    y1=y1,
+                    page_width=page["width"],
+                    page_height=page["height"],
+                )
+                if not _bbox_overlaps_any(bbox, exclude):
+                    return bbox
+
+            search_start = pos + 1
 
     return None
+
+
+def _bbox_overlaps_any(bbox: BoundingBox, exclude: list[dict] | None) -> bool:
+    """Check if a bbox overlaps with any region in the exclude list."""
+    if not exclude:
+        return False
+    for ex in exclude:
+        if (
+            ex.get("page") == bbox.page
+            and ex.get("x0", 0) < bbox.x1
+            and ex.get("x1", 0) > bbox.x0
+            and ex.get("y0", 0) < bbox.y1
+            and ex.get("y1", 0) > bbox.y0
+        ):
+            return True
+    return False
 
 
 def _enrich_citation_with_bbox(citation_dict: dict, page_words: list[dict]) -> dict:
@@ -228,14 +311,14 @@ class DocumentExtractor:
 
             if is_image:
                 text = self._extract_text_from_image(file_bytes, media_type)
-                page_words: list[dict] = []
+                page_words = _extract_page_words_from_image(file_bytes)
             else:
                 page_words = _extract_page_words(file_bytes)
                 text = self._extract_text_from_pdf(file_bytes)
 
             response = self._call_claude(LAB_SYSTEM_PROMPT, text)
 
-            # Enrich each result's citation with bbox (PDF only)
+            # Enrich each result's citation with bbox
             if page_words:
                 for result in response.get("results", []):
                     if "source_citation" in result:
@@ -265,14 +348,14 @@ class DocumentExtractor:
 
             if is_image:
                 text = self._extract_text_from_image(file_bytes, media_type)
-                page_words: list[dict] = []
+                page_words = _extract_page_words_from_image(file_bytes)
             else:
                 page_words = _extract_page_words(file_bytes)
                 text = self._extract_text_from_pdf(file_bytes)
 
             response = self._call_claude(INTAKE_SYSTEM_PROMPT, text)
 
-            # Enrich the top-level citation with bbox (PDF only)
+            # Enrich the top-level citation with bbox
             if page_words and "source_citation" in response:
                 _enrich_citation_with_bbox(response["source_citation"], page_words)
 
@@ -419,6 +502,49 @@ class DocumentExtractor:
                 extra={"document_id": document_id},
             )
             return None
+
+
+def compute_extraction_confidence(data: dict | None, doc_type: str | None) -> float | None:
+    """Compute a 0–1 confidence score for an extraction result based on field-fill rate.
+
+    The score reflects how completely the document was parsed — it does NOT assess
+    clinical accuracy. A score of 1.0 means every key field was populated; 0.0 means
+    the extraction produced no usable data.
+
+    Rules:
+    - ``lab_pdf``:    fraction of results that have both ``test_name`` and ``value``.
+    - ``intake_form``: fraction of six key fields that are non-null/non-empty:
+                        chief_concern, demographics.first_name, demographics.last_name,
+                        demographics.dob, current_medications (any), active_problems (any).
+    - Unknown or None doc_type → returns None (not applicable).
+    - data is None → returns 0.0 (extraction produced nothing).
+    """
+    if data is None:
+        return 0.0
+
+    if doc_type == "lab_pdf":
+        results = data.get("results", [])
+        if not results:
+            return 0.0
+        filled = sum(
+            1 for r in results
+            if r.get("test_name") and r.get("value") is not None and r.get("value") != ""
+        )
+        return round(filled / len(results), 3)
+
+    if doc_type == "intake_form":
+        demographics = data.get("demographics") or {}
+        scored: list[bool] = [
+            bool(data.get("chief_concern")),
+            bool(demographics.get("first_name")),
+            bool(demographics.get("last_name")),
+            bool(demographics.get("dob")),
+            bool(data.get("current_medications")),   # truthy when list is non-empty
+            bool(data.get("active_problems")),
+        ]
+        return round(sum(scored) / len(scored), 3)
+
+    return None
 
 
 # Backwards-compatible alias

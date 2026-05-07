@@ -6,6 +6,7 @@ from typing import Any
 
 from langgraph.graph import END, StateGraph
 
+from app.extraction.document_extractor import compute_extraction_confidence
 from app.nodes.evidence_retriever import evidence_retriever
 from app.nodes.intake_extractor import intake_extractor
 from app.nodes.supervisor import supervisor
@@ -103,11 +104,13 @@ def run_extraction(
     graph = _build_extraction_graph()
     result = graph.invoke(initial_state)
 
+    extracted_data = result.get("extracted_data")
     return {
-        "extracted_data": result.get("extracted_data"),
+        "extracted_data": extracted_data,
         "citations": result.get("citations", []),
         "tool_trace": result.get("tool_trace", []),
         "error": result.get("error"),
+        "extraction_confidence": compute_extraction_confidence(extracted_data, doc_type),
     }
 
 
@@ -140,6 +143,8 @@ def run_retrieval(
         "evidence_chunks": result.get("evidence_chunks", []),
         "citations": result.get("citations", []),
         "tool_trace": result.get("tool_trace", []),
+        "retrieval_hit_count": result.get("retrieval_hit_count", 0),
+        "top_k_scores": result.get("top_k_scores", []),
     }
 
 
@@ -197,11 +202,19 @@ def run_orchestration(
     graph = _build_full_graph()
     result = graph.invoke(initial_state)
 
+    extracted_data = result.get("extracted_data")
+    # doc_type is None for question-only flows; confidence is computed from the
+    # doc_type that was passed in (may be None if no document was uploaded).
+    effective_doc_type = doc_type if doc_file is not None else None
+
     return {
         "final_answer": result.get("final_answer"),
-        "extracted_data": result.get("extracted_data"),
+        "extracted_data": extracted_data,
         "evidence_chunks": result.get("evidence_chunks", []),
         "citations": result.get("citations", []),
         "tool_trace": result.get("tool_trace", []),
         "error": result.get("error"),
+        "retrieval_hit_count": result.get("retrieval_hit_count", 0),
+        "top_k_scores": result.get("top_k_scores", []),
+        "extraction_confidence": compute_extraction_confidence(extracted_data, effective_doc_type),
     }
