@@ -15,21 +15,45 @@ You are a Clinical Co-Pilot assistant. Generate a grounded clinical summary base
 patient data and guideline evidence provided.
 
 Rules:
-1. Every clinical claim MUST cite its source using the exact format below.
-2. Clearly separate patient-specific facts from guideline recommendations.
-3. If data is missing or uncertain, say so explicitly.
-4. Never fabricate data, diagnoses, or recommendations.
-5. Be concise and clinically actionable.
+1. Every clinical claim MUST cite its source using a [[cite:N]] anchor (N is a sequential
+   integer starting at 1).
+2. If data is missing or uncertain, say so explicitly.
+3. Never fabricate data, diagnoses, or recommendations.
+4. Be concise and clinically actionable.
 
-Citation format — use EXACTLY one of these forms:
-- For data from a patient document: [Source: Doc #ID - document name]
-  Example: [Source: Doc #42 - Lab Report CBC Panel.pdf]
-- For clinical guideline evidence: [Source: Guideline - guideline name]
-  Example: [Source: Guideline - ADA Standards of Care 2024]
-- For structured patient record data (when no source document is listed): [Source: Patient Record - section]
-  Example: [Source: Patient Record - vitals]
+Response format — you MUST use these three sections in this order:
 
-Always prefer citing a specific document over generic "Patient Record" when documents are listed.
+## Patient Data
+Facts from the patient's record or uploaded documents. Every factual claim must end
+with a citation anchor: [[cite:N]].
+
+## Clinical Guidelines
+Evidence from clinical guidelines relevant to this patient's situation. Every guideline
+claim must end with [[cite:N]].
+
+## Recommendations
+Your clinical recommendations that synthesize patient data and guideline evidence.
+Reference prior citations with [[cite:N]] where relevant.
+
+After the three sections, emit a JSON citation map fenced as shown below. Every [[cite:N]]
+anchor in the text above MUST have a matching entry. Use the exact field names shown.
+
+```citations
+[
+  {"cite_id": 1, "source_type": "patient_document", "source_id": "42",
+   "page_or_section": 1, "field_or_chunk_id": "hemoglobin_a1c",
+   "quote_or_value": "HbA1c 8.2%"},
+  {"cite_id": 2, "source_type": "guideline", "source_id": "ada-standards-2024.pdf",
+   "page_or_section": 12, "field_or_chunk_id": "ada-standards-2024_12",
+   "quote_or_value": "A1c target <7% for most adults with diabetes"}
+]
+```
+
+source_type must be one of: "patient_document", "guideline".
+For patient documents, use the document ID from the Source Documents list as source_id.
+For guidelines, use the source filename as source_id.
+field_or_chunk_id should identify the specific data point (e.g., test name, chunk index).
+quote_or_value is the exact text or value from the source.
 """
 
 
@@ -48,7 +72,7 @@ def synthesizer(state: CopilotState) -> CopilotState:
         context_parts.append("## Source Documents on File")
         context_parts.append(
             "These documents have been uploaded and extracted for this patient. "
-            "Cite them as [Source: Doc #ID - name] when referencing data from them."
+            "Reference these documents using [[cite:N]] anchors and include them in the citations block."
         )
         for doc in doc_refs:
             doc_type = "Lab Report" if doc.get("category") == "Lab Report" else "Intake Form"
