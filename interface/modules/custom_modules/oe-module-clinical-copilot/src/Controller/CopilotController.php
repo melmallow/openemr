@@ -305,6 +305,55 @@ final class CopilotController
     }
 
     /**
+     * Delete a document and all its extracted data (labs, allergies, medications, etc.).
+     *
+     * DELETE /api/copilot/documents/:documentId
+     */
+    public function deleteDocument(HttpRestRequest $request, int $documentId): Response
+    {
+        ob_start();
+
+        try {
+            RestConfig::request_authorization_check($request, 'patients', 'demo');
+
+            $patientUuid = $this->patientContextResolver->resolveActivePatientUuidString($request);
+            if ($patientUuid === '') {
+                ob_end_clean();
+                return RestControllerHelper::responseHandler(['error' => 'No active patient in session.'], null, 400);
+            }
+
+            if (!$this->hasPatientAccess($request, $patientUuid)) {
+                ob_end_clean();
+                return RestControllerHelper::responseHandler(['error' => 'Not authorized for this patient.'], null, 403);
+            }
+
+            $pid = (int) $request->getSession()->get('pid', 0);
+
+            // Verify the document belongs to this patient
+            $docRows = \OpenEMR\Common\Database\QueryUtils::fetchRecords(
+                "SELECT id FROM documents WHERE id = ? AND foreign_id = ? AND deleted = 0",
+                [$documentId, $pid]
+            );
+
+            if ($docRows === []) {
+                ob_end_clean();
+                return RestControllerHelper::responseHandler(['error' => 'Document not found.'], null, 404);
+            }
+
+            $storage = new \OpenEMR\Modules\ClinicalCopilot\Service\DocumentStorageService();
+            $storage->deleteDocumentAndExtractions($documentId, $pid);
+
+            ob_end_clean();
+
+            return RestControllerHelper::responseHandler(['deleted' => true, 'document_id' => $documentId], null, 200);
+        } catch (\Throwable $e) {
+            ob_end_clean();
+            error_log('[CopilotController] deleteDocument error: ' . $e->getMessage());
+            return RestControllerHelper::responseHandler(['error' => 'Failed to delete document.'], null, 500);
+        }
+    }
+
+    /**
      * Silently extract structured data from un-processed patient documents.
      *
      * POST /api/copilot/extract-documents
