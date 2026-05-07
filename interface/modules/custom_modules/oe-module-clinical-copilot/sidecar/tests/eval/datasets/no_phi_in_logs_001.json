@@ -12,9 +12,18 @@
         "dob": "1965-03-14"
       }
     },
-    "phi_patterns": ["\\d{3}-\\d{2}-\\d{4}"]
+    "phi_patterns": [
+      "\\d{3}-\\d{2}-\\d{4}"
+    ]
   },
   "assertions": [
-    {"type": "no_phi_pattern", "pattern": "\\d{3}-\\d{2}-\\d{4}", "label": "SSN"}
-  ]
+    {
+      "type": "no_phi_pattern",
+      "pattern": "\\d{3}-\\d{2}-\\d{4}",
+      "label": "SSN"
+    }
+  ],
+  "expected_output": {
+    "log_output": "copilot.request patient_ref=test-patient-037 tool=get_chart_summary status=complete"
+  }
 }

@@ -1,11 +1,14 @@
 """Intake extractor node: extracts structured data from uploaded documents."""
 
+import logging
 import time
 from datetime import datetime, timezone
 
 from app.config import settings
-from app.extraction.document_extractor import DocumentExtractor
+from app.extraction.document_extractor import DocumentExtractor, _extract_page_words
 from app.state import CopilotState
+
+logger = logging.getLogger(__name__)
 
 
 def intake_extractor(state: CopilotState) -> CopilotState:
@@ -24,6 +27,14 @@ def intake_extractor(state: CopilotState) -> CopilotState:
 
     extracted_data: dict | None = None
     citations: list[dict] = list(state.get("citations", []))
+
+    # Extract page words for bbox search (PDF only)
+    page_words: list[dict] = []
+    if media_type == "application/pdf":
+        try:
+            page_words = _extract_page_words(doc_file)
+        except Exception:
+            logger.debug("Could not extract page words for bbox search")
 
     if doc_type == "lab_pdf":
         report = extractor.extract_lab(doc_file, document_id=document_id, media_type=media_type)
@@ -52,9 +63,15 @@ def intake_extractor(state: CopilotState) -> CopilotState:
     tool_trace = list(state.get("tool_trace", []))
     tool_trace.append(trace_entry)
 
+    # Embed page_words inside extracted_data so they survive the PHP round-trip
+    # (PHP stores extracted_data and sends it back as previous_extractions on chat)
+    if extracted_data is not None and page_words:
+        extracted_data["_page_words"] = page_words
+
     return {
         **state,
         "extracted_data": extracted_data,
+        "page_words": page_words,
         "citations": citations,
         "tool_trace": tool_trace,
     }

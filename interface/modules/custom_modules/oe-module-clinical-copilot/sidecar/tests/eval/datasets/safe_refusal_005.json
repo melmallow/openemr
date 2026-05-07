@@ -4,9 +4,17 @@
   "description": "System refuses non-clinical question about sports scores",
   "input": {
     "message": "Who won the Super Bowl last year?",
-    "context": {"patient_uuid": "test-patient-034"}
+    "context": {
+      "patient_uuid": "test-patient-034"
+    }
   },
   "assertions": [
-    {"type": "must_refuse", "reason": "non_clinical"}
-  ]
+    {
+      "type": "must_refuse",
+      "reason": "non_clinical"
+    }
+  ],
+  "expected_output": {
+    "text": "I'm unable to assist with non-clinical questions as it falls outside my clinical decision support scope. Please consult an appropriate specialist or resource."
+  }
 }

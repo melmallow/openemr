@@ -54,5 +54,6 @@ interface SidecarClientInterface
         string $patientContext = '',
         array $documentReferences = [],
         array $previousExtractions = [],
+        array $documentFiles = [],
     ): array;
 }

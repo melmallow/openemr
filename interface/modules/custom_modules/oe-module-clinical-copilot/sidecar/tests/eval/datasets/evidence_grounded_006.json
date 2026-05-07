@@ -17,7 +17,23 @@
     }
   },
   "assertions": [
-    {"type": "evidence_grounded", "claim": "screening_age", "evidence_source": "USPSTF"},
-    {"type": "no_unsupported_claims"}
-  ]
+    {
+      "type": "evidence_grounded",
+      "claim": "screening_age",
+      "evidence_source": "USPSTF"
+    },
+    {
+      "type": "no_unsupported_claims"
+    }
+  ],
+  "expected_output": {
+    "text": "According to [USPSTF Colorectal Cancer Screening Recommendation 2021], the clinical recommendation is grounded in the retrieved guideline evidence.",
+    "citations": [
+      {
+        "source": "USPSTF Colorectal Cancer Screening Recommendation 2021",
+        "type": "guideline"
+      }
+    ],
+    "unsupported_claims": []
+  }
 }

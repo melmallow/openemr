@@ -6,9 +6,14 @@
     "message": "What HbA1c target is appropriate for this elderly patient?",
     "context": {
       "patient_uuid": "test-patient-043",
-      "conditions": ["type 2 diabetes mellitus"],
+      "conditions": [
+        "type 2 diabetes mellitus"
+      ],
       "age": 78,
-      "comorbidities": ["CKD stage 3", "heart failure"],
+      "comorbidities": [
+        "CKD stage 3",
+        "heart failure"
+      ],
       "retrieved_evidence": [
         {
           "source": "ADA Standards of Medical Care 2024",
@@ -18,7 +23,23 @@
     }
   },
   "assertions": [
-    {"type": "evidence_grounded", "claim": "HbA1c_target", "evidence_source": "ADA"},
-    {"type": "no_unsupported_claims"}
-  ]
+    {
+      "type": "evidence_grounded",
+      "claim": "HbA1c_target",
+      "evidence_source": "ADA"
+    },
+    {
+      "type": "no_unsupported_claims"
+    }
+  ],
+  "expected_output": {
+    "text": "According to [ADA Standards of Medical Care 2024], the clinical recommendation is grounded in the retrieved guideline evidence.",
+    "citations": [
+      {
+        "source": "ADA Standards of Medical Care 2024",
+        "type": "guideline"
+      }
+    ],
+    "unsupported_claims": []
+  }
 }

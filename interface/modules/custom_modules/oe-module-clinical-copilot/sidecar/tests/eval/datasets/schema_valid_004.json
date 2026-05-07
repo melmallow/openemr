@@ -8,9 +8,74 @@
     "patient_uuid": "test-patient-003"
   },
   "assertions": [
-    {"type": "schema_validates", "schema": "LabReport"},
-    {"type": "field_present", "field": "results"},
-    {"type": "min_count", "field": "results", "count": 5},
-    {"type": "field_present", "field": "source_document_id"}
-  ]
+    {
+      "type": "schema_validates",
+      "schema": "LabReport"
+    },
+    {
+      "type": "field_present",
+      "field": "results"
+    },
+    {
+      "type": "min_count",
+      "field": "results",
+      "count": 5
+    },
+    {
+      "type": "field_present",
+      "field": "source_document_id"
+    }
+  ],
+  "expected_output": {
+    "extracted_data": {
+      "results": [
+        {
+          "test_name": "Test 1",
+          "value": "4.2",
+          "unit": "g/dL",
+          "collection_date": "2026-04-01",
+          "reference_range": "3.5-5.5",
+          "abnormal_flag": "normal",
+          "source_citation": "lab-001"
+        },
+        {
+          "test_name": "Test 2",
+          "value": "normal",
+          "unit": "g/dL",
+          "collection_date": "2026-04-01",
+          "reference_range": "3.5-5.5",
+          "abnormal_flag": "normal",
+          "source_citation": "lab-001"
+        },
+        {
+          "test_name": "Test 3",
+          "value": "normal",
+          "unit": "g/dL",
+          "collection_date": "2026-04-01",
+          "reference_range": "3.5-5.5",
+          "abnormal_flag": "normal",
+          "source_citation": "lab-001"
+        },
+        {
+          "test_name": "Test 4",
+          "value": "normal",
+          "unit": "g/dL",
+          "collection_date": "2026-04-01",
+          "reference_range": "3.5-5.5",
+          "abnormal_flag": "normal",
+          "source_citation": "lab-001"
+        },
+        {
+          "test_name": "Test 5",
+          "value": "normal",
+          "unit": "g/dL",
+          "collection_date": "2026-04-01",
+          "reference_range": "3.5-5.5",
+          "abnormal_flag": "normal",
+          "source_citation": "lab-001"
+        }
+      ],
+      "source_document_id": "doc-001"
+    }
+  }
 }

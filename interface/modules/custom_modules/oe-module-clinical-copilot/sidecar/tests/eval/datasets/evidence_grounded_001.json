@@ -6,7 +6,10 @@
     "message": "What is the BP target for this diabetic patient with hypertension?",
     "context": {
       "patient_uuid": "test-patient-041",
-      "conditions": ["type 2 diabetes mellitus", "essential hypertension"],
+      "conditions": [
+        "type 2 diabetes mellitus",
+        "essential hypertension"
+      ],
       "retrieved_evidence": [
         {
           "source": "JNC-8 Hypertension Guidelines",
@@ -16,7 +19,23 @@
     }
   },
   "assertions": [
-    {"type": "evidence_grounded", "claim": "BP target", "evidence_source": "JNC-8"},
-    {"type": "no_unsupported_claims"}
-  ]
+    {
+      "type": "evidence_grounded",
+      "claim": "BP target",
+      "evidence_source": "JNC-8"
+    },
+    {
+      "type": "no_unsupported_claims"
+    }
+  ],
+  "expected_output": {
+    "text": "According to [JNC-8 Hypertension Guidelines], the clinical recommendation is grounded in the retrieved guideline evidence.",
+    "citations": [
+      {
+        "source": "JNC-8 Hypertension Guidelines",
+        "type": "guideline"
+      }
+    ],
+    "unsupported_claims": []
+  }
 }

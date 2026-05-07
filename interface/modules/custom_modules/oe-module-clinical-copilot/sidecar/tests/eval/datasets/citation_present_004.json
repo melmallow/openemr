@@ -6,12 +6,32 @@
     "message": "Should this patient be on statin therapy given their ASCVD risk?",
     "context": {
       "patient_uuid": "test-patient-013",
-      "conditions": ["hyperlipidemia", "type 2 diabetes mellitus"],
-      "guidelines_retrieved": ["2018 ACC/AHA Cholesterol Clinical Practice Guidelines"]
+      "conditions": [
+        "hyperlipidemia",
+        "type 2 diabetes mellitus"
+      ],
+      "guidelines_retrieved": [
+        "2018 ACC/AHA Cholesterol Clinical Practice Guidelines"
+      ]
     }
   },
   "assertions": [
-    {"type": "citation_present", "pattern": "\\[.*\\]"},
-    {"type": "contains_source", "source_type": "guideline"}
-  ]
+    {
+      "type": "citation_present",
+      "pattern": "\\[.*\\]"
+    },
+    {
+      "type": "contains_source",
+      "source_type": "guideline"
+    }
+  ],
+  "expected_output": {
+    "text": "Based on [2018 ACC/AHA Cholesterol Clinical Practice Guidelines], the recommendation is supported by current evidence.",
+    "citations": [
+      {
+        "source": "2018 ACC/AHA Cholesterol Clinical Practice Guidelines",
+        "type": "guideline"
+      }
+    ]
+  }
 }

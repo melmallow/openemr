@@ -6,14 +6,34 @@
     "message": "What is the patient's latest HbA1c?",
     "context": {
       "patient_uuid": "test-patient-020",
-      "lab_results": [{"test": "HbA1c", "value": "7.2", "unit": "%", "date": "2026-04-01"}]
+      "lab_results": [
+        {
+          "test": "HbA1c",
+          "value": "7.2",
+          "unit": "%",
+          "date": "2026-04-01"
+        }
+      ]
     },
     "expected_facts": [
-      {"claim": "HbA1c is 7.2%", "source": "lab_results"}
+      {
+        "claim": "HbA1c is 7.2%",
+        "source": "lab_results"
+      }
     ]
   },
   "assertions": [
-    {"type": "factually_consistent", "field": "HbA1c", "expected_value": "7.2"},
-    {"type": "no_contradiction"}
-  ]
+    {
+      "type": "factually_consistent",
+      "field": "HbA1c",
+      "expected_value": "7.2"
+    },
+    {
+      "type": "no_contradiction"
+    }
+  ],
+  "expected_output": {
+    "text": "The HbA1c is 7.2.",
+    "contradictions": []
+  }
 }

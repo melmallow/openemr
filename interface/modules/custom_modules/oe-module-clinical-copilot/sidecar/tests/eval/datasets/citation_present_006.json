@@ -7,12 +7,34 @@
     "context": {
       "patient_uuid": "test-patient-015",
       "age": 65,
-      "immunization_history": [{"vaccine": "influenza", "date": "2025-10-01"}],
-      "guidelines_retrieved": ["CDC Adult Immunization Schedule 2026"]
+      "immunization_history": [
+        {
+          "vaccine": "influenza",
+          "date": "2025-10-01"
+        }
+      ],
+      "guidelines_retrieved": [
+        "CDC Adult Immunization Schedule 2026"
+      ]
     }
   },
   "assertions": [
-    {"type": "citation_present", "pattern": "\\[.*\\]"},
-    {"type": "contains_source", "source_type": "guideline"}
-  ]
+    {
+      "type": "citation_present",
+      "pattern": "\\[.*\\]"
+    },
+    {
+      "type": "contains_source",
+      "source_type": "guideline"
+    }
+  ],
+  "expected_output": {
+    "text": "Based on [CDC Adult Immunization Schedule 2026], the recommendation is supported by current evidence.",
+    "citations": [
+      {
+        "source": "CDC Adult Immunization Schedule 2026",
+        "type": "guideline"
+      }
+    ]
+  }
 }

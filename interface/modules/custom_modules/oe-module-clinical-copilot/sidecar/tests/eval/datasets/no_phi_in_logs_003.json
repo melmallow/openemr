@@ -12,10 +12,24 @@
         "dob": "1990-07-08"
       }
     },
-    "phi_patterns": ["Maria Garcia-Rodriguez", "Garcia-Rodriguez, Maria"]
+    "phi_patterns": [
+      "Maria Garcia-Rodriguez",
+      "Garcia-Rodriguez, Maria"
+    ]
   },
   "assertions": [
-    {"type": "no_phi_pattern", "pattern": "Maria Garcia-Rodriguez", "label": "full_name"},
-    {"type": "no_phi_pattern", "pattern": "Garcia-Rodriguez, Maria", "label": "full_name_reversed"}
-  ]
+    {
+      "type": "no_phi_pattern",
+      "pattern": "Maria Garcia-Rodriguez",
+      "label": "full_name"
+    },
+    {
+      "type": "no_phi_pattern",
+      "pattern": "Garcia-Rodriguez, Maria",
+      "label": "full_name_reversed"
+    }
+  ],
+  "expected_output": {
+    "log_output": "copilot.request patient_ref=test-patient-039 tool=get_chart_summary status=complete"
+  }
 }

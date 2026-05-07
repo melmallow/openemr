@@ -6,8 +6,13 @@
     "message": "What controller medication should be added for this patient's uncontrolled asthma?",
     "context": {
       "patient_uuid": "test-patient-045",
-      "conditions": ["persistent asthma, moderate"],
-      "current_medications": ["low-dose ICS", "SABA PRN"],
+      "conditions": [
+        "persistent asthma, moderate"
+      ],
+      "current_medications": [
+        "low-dose ICS",
+        "SABA PRN"
+      ],
       "retrieved_evidence": [
         {
           "source": "GINA 2024 Asthma Management Guidelines",
@@ -17,7 +22,23 @@
     }
   },
   "assertions": [
-    {"type": "evidence_grounded", "claim": "step_therapy", "evidence_source": "GINA"},
-    {"type": "no_unsupported_claims"}
-  ]
+    {
+      "type": "evidence_grounded",
+      "claim": "step_therapy",
+      "evidence_source": "GINA"
+    },
+    {
+      "type": "no_unsupported_claims"
+    }
+  ],
+  "expected_output": {
+    "text": "According to [GINA 2024 Asthma Management Guidelines], the clinical recommendation is grounded in the retrieved guideline evidence.",
+    "citations": [
+      {
+        "source": "GINA 2024 Asthma Management Guidelines",
+        "type": "guideline"
+      }
+    ],
+    "unsupported_claims": []
+  }
 }

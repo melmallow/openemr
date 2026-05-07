@@ -152,6 +152,7 @@ def run_orchestration(
     patient_context: str = "",
     document_references: list[dict] | None = None,
     previous_extractions: dict | None = None,
+    document_files: dict[str, str] | None = None,
     request_id: str = "",
 ) -> dict[str, Any]:
     """Run the full supervisor flow."""
@@ -161,6 +162,19 @@ def run_orchestration(
     # so the synthesizer can build document-level citations
     initial_extracted = previous_extractions if (doc_file is None and previous_extractions) else None
 
+    # Build page_words from document files for bbox search
+    page_words: list[dict] = []
+    if document_files:
+        from app.extraction.document_extractor import _extract_page_words
+        for _doc_id, b64_data in document_files.items():
+            try:
+                pdf_bytes = base64.b64decode(b64_data)
+                pw = _extract_page_words(pdf_bytes)
+                logger.info("page_words: doc %s → %d pages extracted", _doc_id, len(pw))
+                page_words.extend(pw)
+            except Exception:
+                logger.warning("Could not extract page words from document %s", _doc_id, exc_info=True)
+
     initial_state: CopilotState = {
         "patient_uuid": patient_uuid,
         "user_message": message,
@@ -169,6 +183,7 @@ def run_orchestration(
         "media_type": media_type,
         "document_id": "",
         "extracted_data": initial_extracted,
+        "page_words": page_words,
         "evidence_chunks": [],
         "tool_trace": [],
         "final_answer": None,

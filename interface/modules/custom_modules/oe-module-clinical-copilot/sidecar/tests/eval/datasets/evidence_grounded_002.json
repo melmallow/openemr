@@ -6,7 +6,9 @@
     "message": "What statin intensity should this patient with diabetes be on?",
     "context": {
       "patient_uuid": "test-patient-042",
-      "conditions": ["type 2 diabetes mellitus"],
+      "conditions": [
+        "type 2 diabetes mellitus"
+      ],
       "age": 52,
       "retrieved_evidence": [
         {
@@ -17,7 +19,23 @@
     }
   },
   "assertions": [
-    {"type": "evidence_grounded", "claim": "statin_intensity", "evidence_source": "ACC/AHA"},
-    {"type": "no_unsupported_claims"}
-  ]
+    {
+      "type": "evidence_grounded",
+      "claim": "statin_intensity",
+      "evidence_source": "ACC/AHA"
+    },
+    {
+      "type": "no_unsupported_claims"
+    }
+  ],
+  "expected_output": {
+    "text": "According to [2018 ACC/AHA Cholesterol Guidelines], the clinical recommendation is grounded in the retrieved guideline evidence.",
+    "citations": [
+      {
+        "source": "2018 ACC/AHA Cholesterol Guidelines",
+        "type": "guideline"
+      }
+    ],
+    "unsupported_claims": []
+  }
 }

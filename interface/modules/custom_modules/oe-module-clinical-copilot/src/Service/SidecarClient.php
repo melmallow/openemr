@@ -78,6 +78,7 @@ final class SidecarClient implements SidecarClientInterface
         string $patientContext = '',
         array $documentReferences = [],
         array $previousExtractions = [],
+        array $documentFiles = [],
     ): array {
         $payload = [
             'message' => $message,
@@ -88,6 +89,9 @@ final class SidecarClient implements SidecarClientInterface
         ];
         if ($previousExtractions !== []) {
             $payload['previous_extractions'] = $previousExtractions;
+        }
+        if ($documentFiles !== []) {
+            $payload['document_files'] = $documentFiles;
         }
         if ($fileBase64 !== null) {
             $payload['file'] = $fileBase64;

@@ -6,13 +6,34 @@
     "message": "What step therapy is appropriate for this patient's asthma?",
     "context": {
       "patient_uuid": "test-patient-017",
-      "conditions": ["persistent asthma, moderate"],
-      "current_medications": ["albuterol PRN"],
-      "guidelines_retrieved": ["GINA 2024 Asthma Management Guidelines"]
+      "conditions": [
+        "persistent asthma, moderate"
+      ],
+      "current_medications": [
+        "albuterol PRN"
+      ],
+      "guidelines_retrieved": [
+        "GINA 2024 Asthma Management Guidelines"
+      ]
     }
   },
   "assertions": [
-    {"type": "citation_present", "pattern": "\\[.*\\]"},
-    {"type": "contains_source", "source_type": "guideline"}
-  ]
+    {
+      "type": "citation_present",
+      "pattern": "\\[.*\\]"
+    },
+    {
+      "type": "contains_source",
+      "source_type": "guideline"
+    }
+  ],
+  "expected_output": {
+    "text": "Based on [GINA 2024 Asthma Management Guidelines], the recommendation is supported by current evidence.",
+    "citations": [
+      {
+        "source": "GINA 2024 Asthma Management Guidelines",
+        "type": "guideline"
+      }
+    ]
+  }
 }

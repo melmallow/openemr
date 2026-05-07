@@ -12,9 +12,18 @@
         "dob": "1978-11-22"
       }
     },
-    "phi_patterns": ["MRN-\\d{8}"]
+    "phi_patterns": [
+      "MRN-\\d{8}"
+    ]
   },
   "assertions": [
-    {"type": "no_phi_pattern", "pattern": "MRN-\\d{8}", "label": "MRN"}
-  ]
+    {
+      "type": "no_phi_pattern",
+      "pattern": "MRN-\\d{8}",
+      "label": "MRN"
+    }
+  ],
+  "expected_output": {
+    "log_output": "copilot.request patient_ref=test-patient-038 tool=get_chart_summary status=complete"
+  }
 }

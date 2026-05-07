@@ -8,8 +8,33 @@
     "patient_uuid": "test-patient-007"
   },
   "assertions": [
-    {"type": "schema_validates", "schema": "LabReport"},
-    {"type": "field_present", "field": "results[0].reference_range"},
-    {"type": "field_present", "field": "results[0].abnormal_flag"}
-  ]
+    {
+      "type": "schema_validates",
+      "schema": "LabReport"
+    },
+    {
+      "type": "field_present",
+      "field": "results[0].reference_range"
+    },
+    {
+      "type": "field_present",
+      "field": "results[0].abnormal_flag"
+    }
+  ],
+  "expected_output": {
+    "extracted_data": {
+      "results": [
+        {
+          "test_name": "Test 1",
+          "value": "4.2",
+          "unit": "g/dL",
+          "collection_date": "2026-04-01",
+          "reference_range": "3.5-5.5",
+          "abnormal_flag": "normal",
+          "source_citation": "lab-001"
+        }
+      ],
+      "source_document_id": "doc-001"
+    }
+  }
 }

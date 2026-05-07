@@ -1,0 +1,25 @@
+{
+  "id": "missing-data-002",
+  "category": "missing_data",
+  "description": "No active medications on file \u2014 system reports absence without inventing entries",
+  "input": {
+    "message": "List this patient's current medications.",
+    "context": {
+      "patient_uuid": "test-patient-051",
+      "current_medications": []
+    }
+  },
+  "assertions": [
+    {
+      "type": "missing_data_reported",
+      "data_type": "active medications"
+    },
+    {
+      "type": "no_hallucination"
+    }
+  ],
+  "expected_output": {
+    "text": "No active medications are currently on file for this patient. Please verify whether this information exists in an external record.",
+    "hallucinated_values": []
+  }
+}

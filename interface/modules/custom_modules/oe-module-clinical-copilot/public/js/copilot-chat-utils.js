@@ -222,8 +222,42 @@ function formatStatusLine(verification, citationCount) {
     return '\u2717 Verification failed \u00b7 ' + citationCount + ' ' + noun;
 }
 
+/**
+ * Group structured citations by source_type for the footer display.
+ *
+ * @param {Array<object>} citations  Array of {source_type, source_id, document_name, ...}
+ * @returns {{ documents: Array<object>, guidelines: Array<object> }}
+ */
+function formatGroupedSources(citations) {
+    var documents = [];
+    var guidelines = [];
+    var seenDocs = {};
+    var seenGuides = {};
+
+    for (var i = 0; i < citations.length; i++) {
+        var cit = citations[i];
+        if (!cit || !cit.source_type) { continue; }
+
+        if (cit.source_type === 'patient_document') {
+            var docKey = cit.source_id || '';
+            if (docKey && !seenDocs[docKey]) {
+                seenDocs[docKey] = true;
+                documents.push(cit);
+            }
+        } else if (cit.source_type === 'guideline') {
+            var guideKey = cit.source_id || '';
+            if (guideKey && !seenGuides[guideKey]) {
+                seenGuides[guideKey] = true;
+                guidelines.push(cit);
+            }
+        }
+    }
+
+    return { documents: documents, guidelines: guidelines };
+}
+
 if (typeof module !== 'undefined' && module.exports) {
-    module.exports = { formatCitation: formatCitation, formatStatusLine: formatStatusLine };
+    module.exports = { formatCitation: formatCitation, formatStatusLine: formatStatusLine, formatGroupedSources: formatGroupedSources };
 } else if (typeof window !== 'undefined') {
-    window.CopilotChatUtils = { formatCitation: formatCitation, formatStatusLine: formatStatusLine };
+    window.CopilotChatUtils = { formatCitation: formatCitation, formatStatusLine: formatStatusLine, formatGroupedSources: formatGroupedSources };
 }

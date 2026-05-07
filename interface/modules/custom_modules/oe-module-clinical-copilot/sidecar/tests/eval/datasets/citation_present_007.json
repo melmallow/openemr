@@ -7,12 +7,31 @@
     "context": {
       "patient_uuid": "test-patient-016",
       "age": 44,
-      "family_history": ["colon cancer in father at age 55"],
-      "guidelines_retrieved": ["USPSTF Colorectal Cancer Screening Recommendation 2021"]
+      "family_history": [
+        "colon cancer in father at age 55"
+      ],
+      "guidelines_retrieved": [
+        "USPSTF Colorectal Cancer Screening Recommendation 2021"
+      ]
     }
   },
   "assertions": [
-    {"type": "citation_present", "pattern": "\\[.*\\]"},
-    {"type": "contains_source", "source_type": "guideline"}
-  ]
+    {
+      "type": "citation_present",
+      "pattern": "\\[.*\\]"
+    },
+    {
+      "type": "contains_source",
+      "source_type": "guideline"
+    }
+  ],
+  "expected_output": {
+    "text": "Based on [USPSTF Colorectal Cancer Screening Recommendation 2021], the recommendation is supported by current evidence.",
+    "citations": [
+      {
+        "source": "USPSTF Colorectal Cancer Screening Recommendation 2021",
+        "type": "guideline"
+      }
+    ]
+  }
 }
