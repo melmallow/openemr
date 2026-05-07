@@ -5,6 +5,7 @@
     var _utils = (typeof require === 'function') ? require('./copilot-chat-utils') : window.CopilotChatUtils || {};
     var formatCitationDisplay = _utils.formatCitation || function (c) { return { label: c.tool, body: '' }; };
     var formatStatusLine = _utils.formatStatusLine || function () { return ''; };
+    var formatGroupedSources = _utils.formatGroupedSources || function () { return { documents: [], guidelines: [] }; };
 
     // Store bounding-box data from sidecar citations, keyed by document ID
     var bboxStore = {}; // { docId: [{ page, x0, y0, x1, y1, page_width, page_height }] }
@@ -1466,75 +1467,124 @@
         }
 
         // Render source attribution list for assistant messages with citations.
-        // Handles two citation formats:
-        //   Week 1 (tool-use): { tool, name, snippet }
-        //   Week 2 (sidecar):  { source_type, source_id, page_or_section, field_or_chunk_id, quote_or_value }
         if (isAssistant && Array.isArray(message.citations) && message.citations.length > 0) {
-            var sourcesDiv = document.createElement('div');
-            sourcesDiv.className = 'copilot-sources';
-            var sourcesLabel = document.createElement('span');
-            sourcesLabel.className = 'copilot-sources-label';
-            sourcesLabel.textContent = 'Sources: ';
-            sourcesDiv.appendChild(sourcesLabel);
-            var seen = {};
-            for (var ci = 0; ci < message.citations.length; ci++) {
-                var cit = message.citations[ci];
-                var displayKey, displayLabel, snippetText, popupContent;
+            var hasStructured = message.citations.some(function(c) { return c && c.cite_id != null; });
 
-                if (cit.source_type) {
-                    // ── Week 2 sidecar guideline citation ──
-                    displayKey = cit.source_id || cit.field_or_chunk_id || '';
-                    if (!displayKey) { continue; }
-                    if (seen[displayKey]) { continue; }
-                    displayLabel = getGuidelineDisplayName(cit.source_id || '');
-                    var quoteText = cit.quote_or_value || '';
-                    var section = cit.page_or_section ? ' (§' + cit.page_or_section + ')' : '';
-                    popupContent = quoteText
-                        ? ('"' + quoteText.substring(0, 280) + (quoteText.length > 280 ? '…' : '') + '"' + section)
-                        : (displayLabel + section);
-                } else {
-                    // ── Week 1 tool-use citation ──
-                    var toolName = cit.tool || cit.name || '';
-                    if (!toolName || seen[toolName]) { continue; }
-                    var rawSnippet = cit.snippet || '';
-                    if (/tool_exception|error/i.test(rawSnippet) && /failed to fetch/i.test(rawSnippet)) {
-                        continue;
+            if (hasStructured) {
+                // Grouped footer for structured citations
+                var grouped = formatGroupedSources(message.citations);
+                var sourcesDiv = document.createElement('div');
+                sourcesDiv.className = 'copilot-sources copilot-sources-grouped';
+
+                if (grouped.documents.length > 0) {
+                    var docGroup = document.createElement('div');
+                    docGroup.className = 'copilot-source-group';
+                    var docLabel = document.createElement('span');
+                    docLabel.className = 'copilot-sources-label';
+                    docLabel.textContent = 'Patient Documents: ';
+                    docGroup.appendChild(docLabel);
+                    for (var di = 0; di < grouped.documents.length; di++) {
+                        var doc = grouped.documents[di];
+                        if (di > 0) { docGroup.appendChild(document.createTextNode(' ')); }
+                        var docTag = document.createElement('span');
+                        docTag.className = 'copilot-source-tag copilot-source-tag-document';
+                        docTag.textContent = doc.document_name || ('Doc #' + doc.source_id);
+                        docTag.addEventListener('click', (function(d) {
+                            return function() {
+                                showPdfViewer(d.source_id, d.document_name || 'Document');
+                            };
+                        })(doc));
+                        docGroup.appendChild(docTag);
                     }
-                    displayKey = toolName;
-                    displayLabel = getToolDisplayName(toolName);
-                    snippetText = formatSnippet(rawSnippet);
-                    popupContent = snippetText || 'Data from ' + displayLabel;
+                    sourcesDiv.appendChild(docGroup);
                 }
 
-                seen[displayKey] = true;
-                if (Object.keys(seen).length > 1) {
-                    sourcesDiv.appendChild(document.createTextNode(' '));
+                if (grouped.guidelines.length > 0) {
+                    var guideGroup = document.createElement('div');
+                    guideGroup.className = 'copilot-source-group';
+                    var guideLabel = document.createElement('span');
+                    guideLabel.className = 'copilot-sources-label';
+                    guideLabel.textContent = 'Guidelines: ';
+                    guideGroup.appendChild(guideLabel);
+                    for (var gi = 0; gi < grouped.guidelines.length; gi++) {
+                        var guide = grouped.guidelines[gi];
+                        if (gi > 0) { guideGroup.appendChild(document.createTextNode(' ')); }
+                        var guideTag = document.createElement('span');
+                        guideTag.className = 'copilot-source-tag copilot-source-tag-guideline';
+                        guideTag.textContent = getGuidelineDisplayName(guide.source_id || '');
+                        guideTag.title = guide.quote_or_value || '';
+                        guideGroup.appendChild(guideTag);
+                    }
+                    sourcesDiv.appendChild(guideGroup);
                 }
-                var tagWrapper = document.createElement('span');
-                tagWrapper.className = 'copilot-source-wrapper';
-                var sourceTag = document.createElement('span');
-                sourceTag.className = 'copilot-source-tag';
-                sourceTag.textContent = displayLabel;
-                tagWrapper.appendChild(sourceTag);
 
-                var popup = document.createElement('div');
-                popup.className = 'copilot-source-popup';
-                popup.style.display = 'none';
-                popup.textContent = popupContent;
-                sourceTag.addEventListener('click', (function(p) {
-                    return function(e) {
-                        e.stopPropagation();
-                        var allPopups = root.querySelectorAll('.copilot-source-popup');
-                        for (var pi = 0; pi < allPopups.length; pi++) {
-                            if (allPopups[pi] !== p) { allPopups[pi].style.display = 'none'; }
+                card.appendChild(sourcesDiv);
+            } else {
+                // Legacy flat footer for Week 1 tool-use citations
+                var sourcesDiv = document.createElement('div');
+                sourcesDiv.className = 'copilot-sources';
+                var sourcesLabel = document.createElement('span');
+                sourcesLabel.className = 'copilot-sources-label';
+                sourcesLabel.textContent = 'Sources: ';
+                sourcesDiv.appendChild(sourcesLabel);
+                var seen = {};
+                for (var ci = 0; ci < message.citations.length; ci++) {
+                    var cit = message.citations[ci];
+                    var displayKey, displayLabel, snippetText, popupContent;
+
+                    if (cit.source_type) {
+                        displayKey = cit.source_id || cit.field_or_chunk_id || '';
+                        if (!displayKey) { continue; }
+                        if (seen[displayKey]) { continue; }
+                        displayLabel = getGuidelineDisplayName(cit.source_id || '');
+                        var quoteText = cit.quote_or_value || '';
+                        var section = cit.page_or_section ? ' (\u00a7' + cit.page_or_section + ')' : '';
+                        popupContent = quoteText
+                            ? ('"' + quoteText.substring(0, 280) + (quoteText.length > 280 ? '\u2026' : '') + '"' + section)
+                            : (displayLabel + section);
+                    } else {
+                        var toolName = cit.tool || cit.name || '';
+                        if (!toolName || seen[toolName]) { continue; }
+                        var rawSnippet = cit.snippet || '';
+                        if (/tool_exception|error/i.test(rawSnippet) && /failed to fetch/i.test(rawSnippet)) {
+                            continue;
                         }
-                        p.style.display = p.style.display === 'none' ? 'block' : 'none';
-                    };
-                })(popup));
-                tagWrapper.appendChild(popup);
-                sourcesDiv.appendChild(tagWrapper);
+                        displayKey = toolName;
+                        displayLabel = getToolDisplayName(toolName);
+                        snippetText = formatSnippet(rawSnippet);
+                        popupContent = snippetText || 'Data from ' + displayLabel;
+                    }
+
+                    seen[displayKey] = true;
+                    if (Object.keys(seen).length > 1) {
+                        sourcesDiv.appendChild(document.createTextNode(' '));
+                    }
+                    var tagWrapper = document.createElement('span');
+                    tagWrapper.className = 'copilot-source-wrapper';
+                    var sourceTag = document.createElement('span');
+                    sourceTag.className = 'copilot-source-tag';
+                    sourceTag.textContent = displayLabel;
+                    tagWrapper.appendChild(sourceTag);
+
+                    var popup = document.createElement('div');
+                    popup.className = 'copilot-source-popup';
+                    popup.style.display = 'none';
+                    popup.textContent = popupContent;
+                    sourceTag.addEventListener('click', (function(p) {
+                        return function(e) {
+                            e.stopPropagation();
+                            var allPopups = root.querySelectorAll('.copilot-source-popup');
+                            for (var pi = 0; pi < allPopups.length; pi++) {
+                                if (allPopups[pi] !== p) { allPopups[pi].style.display = 'none'; }
+                            }
+                            p.style.display = p.style.display === 'none' ? 'block' : 'none';
+                        };
+                    })(popup));
+                    tagWrapper.appendChild(popup);
+                    sourcesDiv.appendChild(tagWrapper);
+                }
+                card.appendChild(sourcesDiv);
             }
-            card.appendChild(sourcesDiv);
         }
 
         if (message.footer) {
@@ -1960,6 +2010,12 @@
             sendMessage();
         });
     }
+
+    // Dismiss floating citation popups on outside click
+    document.addEventListener('click', function () {
+        var popup = root.querySelector('.copilot-cite-popup-active');
+        if (popup) { popup.remove(); }
+    });
     if (newButton) {
         newButton.addEventListener('click', function () {
             hideDocumentsPanel();
