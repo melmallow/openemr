@@ -228,6 +228,37 @@ def _parse_citation_block(raw_response: str) -> tuple[str, list[dict]]:
     return narrative, citations
 
 
+def _enrich_citations_with_bboxes(
+    citations: list[dict],
+    extracted_data: dict | None,
+) -> list[dict]:
+    """Attach PDF bounding-box data to patient-document citations.
+
+    Builds a lookup from stored extraction results and matches on
+    (source_id, field_or_chunk_id). Guideline citations get bbox=None.
+    """
+    if not extracted_data:
+        return citations
+
+    bbox_lookup: dict[tuple[str, str], dict] = {}
+    for result in extracted_data.get("results", []):
+        cite = result.get("source_citation")
+        if not cite or not isinstance(cite, dict):
+            continue
+        source_id = str(cite.get("source_id", ""))
+        field_id = cite.get("field_or_chunk_id", result.get("test_name", ""))
+        if source_id and cite.get("bbox"):
+            bbox_lookup[(source_id, field_id)] = cite["bbox"]
+
+    for citation in citations:
+        if citation.get("source_type") != "patient_document":
+            continue
+        key = (str(citation.get("source_id", "")), citation.get("field_or_chunk_id", ""))
+        citation["bbox"] = bbox_lookup.get(key)
+
+    return citations
+
+
 def _extract_document_citations(
     extracted_data: dict | None,
     doc_refs: list[dict],
