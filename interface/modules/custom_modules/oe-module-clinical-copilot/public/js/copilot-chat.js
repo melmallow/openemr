@@ -1398,7 +1398,6 @@
             popup.style.top = (rect.bottom + 4) + 'px';
             root.appendChild(popup);
             setTimeout(function() { popup.remove(); }, 5000);
-            }
         };
     }
 
