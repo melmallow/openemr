@@ -1,6 +1,7 @@
 """Synthesizer node: generates final grounded answer from extracted data + evidence."""
 
 import json
+import logging
 import re
 import time
 from datetime import datetime, timezone
@@ -10,6 +11,8 @@ from anthropic import Anthropic
 from app.config import settings
 from app.extraction.document_extractor import _find_bbox_for_quote
 from app.state import CopilotState
+
+logger = logging.getLogger(__name__)
 
 _SYSTEM_PROMPT = """\
 You are a Clinical Co-Pilot assistant. Generate a grounded clinical summary based on the
@@ -51,12 +54,23 @@ anchor in the text above MUST have a matching entry. Use the exact field names s
 ```
 
 source_type must be one of: "patient_document", "guideline", "ehr_record".
-For patient documents, use the document ID from the Source Documents list as source_id.
+
+IMPORTANT — source_type selection priority:
+- If a fact appears in the "Extracted Document Data" section AND a matching document
+  exists in the "Source Documents on File" list, you MUST use "patient_document" with
+  the numeric document ID from that list. This is required so the UI can open the PDF
+  viewer with a bounding-box highlight over the cited text.
+- Use "ehr_record" ONLY for facts that come exclusively from the "Patient Record
+  (from OpenEMR)" section and do NOT appear in any uploaded document.
+- Use "guideline" for clinical guideline evidence.
+
+For patient documents, use the numeric document ID from the Source Documents list as source_id.
 For guidelines, use the source filename as source_id.
-For ehr_record (data from the OpenEMR patient record such as allergies, medications,
-problems, vitals), use "OpenEMR" as source_id.
+For ehr_record, use "OpenEMR" as source_id.
 field_or_chunk_id should identify the specific data point (e.g., test name, chunk index).
-quote_or_value is the exact text or value from the source.
+quote_or_value is a SHORT exact quote or value from the source (max ~30 words). For lab
+results use just the test name and value, e.g. "Hemoglobin A1c 8.2%". Do NOT include
+reference ranges, flags, or full paragraphs in quote_or_value.
 """
 
 
@@ -108,7 +122,7 @@ def synthesizer(state: CopilotState) -> CopilotState:
 
     response = client.messages.create(
         model="claude-sonnet-4-20250514",
-        max_tokens=2048,
+        max_tokens=4096,
         system=_SYSTEM_PROMPT,
         messages=[
             {
@@ -129,8 +143,23 @@ def synthesizer(state: CopilotState) -> CopilotState:
     page_words = state.get("page_words") or (
         extracted_data.get("_page_words", []) if extracted_data else []
     )
+    logger.info(
+        "bbox enrichment: page_words=%d pages, doc_refs=%d, llm_citations=%d",
+        len(page_words) if page_words else 0,
+        len(doc_refs),
+        len(llm_citations),
+    )
     if llm_citations:
-        enriched_citations = _enrich_citations_with_bboxes(llm_citations, extracted_data, page_words)
+        enriched_citations = _enrich_citations_with_bboxes(llm_citations, extracted_data, page_words, doc_refs)
+        bbox_count = sum(1 for c in enriched_citations if c.get("bbox"))
+        logger.info("bbox enrichment: %d/%d citations got bbox", bbox_count, len(enriched_citations))
+        for c in enriched_citations:
+            if c.get("source_type") == "patient_document":
+                logger.info(
+                    "  cite %s: field=%s quote=%.50s bbox=%s",
+                    c.get("cite_id"), c.get("field_or_chunk_id"),
+                    c.get("quote_or_value", ""), "YES" if c.get("bbox") else "NO",
+                )
     else:
         # Fallback: use the existing extraction-based citation builder
         enriched_citations = _extract_document_citations(extracted_data, doc_refs)
@@ -272,10 +301,141 @@ def _parse_citation_block(raw_response: str) -> tuple[str, list[dict]]:
     return narrative, citations
 
 
+def _fuzzy_find_bbox(quote: str, page_words: list[dict]) -> BoundingBox | None:
+    """Try to locate a quote in PDF page words with progressive fallbacks.
+
+    Attempts in order:
+    1. Full quote
+    2. Quote stripped of trailing parentheticals, e.g. "(INR-adjusted)"
+    3. Comma-separated fragments in reverse order (most recent value last)
+       with date and flag markers stripped
+    """
+    if not quote or not page_words:
+        return None
+
+    # 1. Full quote
+    found = _find_bbox_for_quote(quote, page_words)
+    if found:
+        return found
+
+    # 2. Strip trailing parenthetical
+    stripped = re.sub(r"\s*\([^)]*\)\s*$", "", quote).strip()
+    if stripped and stripped != quote:
+        found = _find_bbox_for_quote(stripped, page_words)
+        if found:
+            return found
+
+    # 3. Comma-separated fragments (reverse: most recent value first)
+    fragments = [f.strip() for f in quote.split(",") if f.strip()]
+    if len(fragments) > 1:
+        for frag in reversed(fragments):
+            clean = re.sub(r"\([^)]*\)", "", frag).strip()
+            clean = re.sub(r"\[(?:HIGH|LOW|ABNORMAL|NORMAL)\]:?", "", clean, flags=re.IGNORECASE).strip()
+            if len(clean) >= 5:
+                found = _find_bbox_for_quote(clean, page_words)
+                if found:
+                    return found
+
+    # 4. Strip punctuation/brackets and try cleaned text
+    #    e.g. "Penicillin: Hives all over body (Wheal) [Moderate]" → "Penicillin Hives all over body"
+    cleaned = re.sub(r"\[.*?\]", "", quote)       # strip [Moderate] etc.
+    cleaned = re.sub(r"\(.*?\)", "", cleaned)      # strip (Wheal) etc.
+    cleaned = re.sub(r"[:\-;,]+", " ", cleaned)   # strip colons, dashes, semicolons
+    cleaned = re.sub(r"\s+", " ", cleaned).strip()
+    if cleaned and cleaned != quote and len(cleaned) >= 5:
+        found = _find_bbox_for_quote(cleaned, page_words)
+        if found:
+            return found
+
+    # 5. Try significant word sequences (first 3+ consecutive words, min 8 chars)
+    words = [w for w in cleaned.split() if len(w) >= 2]
+    if len(words) >= 2:
+        for size in range(min(len(words), 4), 1, -1):
+            substr = " ".join(words[:size])
+            if len(substr) >= 8:
+                found = _find_bbox_for_quote(substr, page_words)
+                if found:
+                    return found
+
+    # 6. Numeric values — lab results like "8.2", "152" are typically unique on the page
+    #    Skip 4-digit years (1900–2099) — they appear everywhere and cause false matches
+    numbers = re.findall(r"\d+\.?\d*", quote)
+    for num in numbers:
+        if len(num) < 2:
+            continue
+        if re.fullmatch(r"(?:19|20)\d{2}", num):
+            continue  # skip years
+        found = _find_bbox_for_quote(num, page_words)
+        if found:
+            return found
+
+    return None
+
+
+def _index_intake_field_bboxes(
+    extracted_data: dict,
+    source_id: str,
+    page_words: list[dict],
+    bbox_lookup: dict[tuple[str, str], dict],
+    doc_bboxes: dict[str, list[dict]],
+) -> None:
+    """Pre-compute per-field bboxes for intake form fields.
+
+    Searches the actual extracted text values in the PDF page words so that
+    LLM citations with field_or_chunk_id like "chief_concern", "allergies",
+    etc. can get exact bboxes without fuzzy matching.
+    """
+    field_texts: list[tuple[str, str]] = []  # (field_id, searchable_text)
+
+    # Chief concern
+    cc = extracted_data.get("chief_concern", "")
+    if cc:
+        field_texts.append(("chief_concern", cc))
+
+    # Allergies — search for each substance name
+    for allergy in extracted_data.get("allergies", []):
+        if isinstance(allergy, dict):
+            substance = allergy.get("substance", "")
+            if substance:
+                field_texts.append(("allergies", substance))
+
+    # Medications — search for each medication name
+    for med in extracted_data.get("current_medications", []):
+        if isinstance(med, dict):
+            name = med.get("name", "")
+            if name:
+                field_texts.append(("current_medications", name))
+
+    # Active problems — search for each condition
+    for problem in extracted_data.get("active_problems", []):
+        if isinstance(problem, dict):
+            condition = problem.get("condition", "")
+            if condition:
+                field_texts.append(("active_problems", condition))
+
+    # Family history — search for each relation + condition
+    for entry in extracted_data.get("family_history", []):
+        if isinstance(entry, dict):
+            text = f"{entry.get('relation', '')} {entry.get('condition', '')}".strip()
+            if text:
+                field_texts.append(("family_history", text))
+
+    for field_id, text in field_texts:
+        key = (source_id, field_id)
+        if key in bbox_lookup:
+            continue  # already indexed
+        found = _find_bbox_for_quote(text, page_words)
+        if found:
+            bbox_dict = found.model_dump()
+            bbox_lookup[key] = bbox_dict
+            doc_bboxes.setdefault(source_id, []).append(bbox_dict)
+
+
 def _enrich_citations_with_bboxes(
     citations: list[dict],
     extracted_data: dict | None,
     page_words: list[dict] | None = None,
+    doc_refs: list[dict] | None = None,
 ) -> list[dict]:
     """Attach PDF bounding-box data to patient-document citations.
 
@@ -283,9 +443,23 @@ def _enrich_citations_with_bboxes(
     1. Exact match on (source_id, field_or_chunk_id) from extraction results
     2. Search for quote_or_value text in PDF page words via _find_bbox_for_quote
     3. Fallback to first bbox from the same document
+
+    Also reclassifies ehr_record citations as patient_document when the quoted
+    text can be found in the PDF page words (the LLM sometimes misclassifies).
     """
     bbox_lookup: dict[tuple[str, str], dict] = {}
     doc_bboxes: dict[str, list[dict]] = {}  # source_id → [bbox, ...]
+
+    # Build document name lookup from doc_refs
+    doc_names: dict[str, str] = {}
+    # Collect all known document IDs for ehr_record reclassification
+    known_doc_ids: list[str] = []
+    if doc_refs:
+        for d in doc_refs:
+            did = str(d.get("id", ""))
+            if did:
+                doc_names[did] = d.get("name", f"Document {did}")
+                known_doc_ids.append(did)
 
     if extracted_data:
         def _index_citation(cite: dict, fallback_field: str = "") -> None:
@@ -304,24 +478,63 @@ def _enrich_citations_with_bboxes(
         # Index top-level citation (intake forms)
         _index_citation(extracted_data.get("source_citation"), "intake_form")
 
+        # Build per-field bboxes for intake form fields by searching extracted values in page_words
+        if page_words:
+            top_cite = extracted_data.get("source_citation")
+            intake_source_id = str(top_cite.get("source_id", "")) if top_cite else ""
+            if intake_source_id:
+                _index_intake_field_bboxes(extracted_data, intake_source_id, page_words, bbox_lookup, doc_bboxes)
+
+    # Reclassify misclassified ehr_record citations when quote is found in PDF.
+    if page_words and known_doc_ids:
+        for citation in citations:
+            if citation.get("source_type") != "ehr_record":
+                continue
+            quote = citation.get("quote_or_value", "")
+            if not quote:
+                continue
+            found = _fuzzy_find_bbox(quote, page_words)
+            if found:
+                citation["source_type"] = "patient_document"
+                citation["source_id"] = known_doc_ids[0]
+                citation["bbox"] = found.model_dump()
+                citation["document_name"] = doc_names.get(known_doc_ids[0], "Document")
+
     for citation in citations:
         if citation.get("source_type") != "patient_document":
             continue
         sid = str(citation.get("source_id", ""))
+
+        # Add document_name if not already set
+        if not citation.get("document_name") and sid in doc_names:
+            citation["document_name"] = doc_names[sid]
+
+        # Skip if bbox already set (e.g. from reclassification above)
+        if citation.get("bbox"):
+            continue
+
         key = (sid, citation.get("field_or_chunk_id", ""))
         bbox = bbox_lookup.get(key)
 
-        # Try searching for the quote text in the PDF page words
+        # Fallback: match by field_or_chunk_id alone (handles source_id mismatches)
+        if bbox is None:
+            fid = citation.get("field_or_chunk_id", "")
+            if fid:
+                for (_, lookup_fid), lookup_bbox in bbox_lookup.items():
+                    if lookup_fid == fid:
+                        bbox = lookup_bbox
+                        break
+
+        # Try searching for the quote text in the PDF page words (with fuzzy fallbacks)
         if bbox is None and page_words:
             quote = citation.get("quote_or_value", "")
-            found = _find_bbox_for_quote(quote, page_words)
-            if found:
-                bbox = found.model_dump()
+            if quote:
+                found = _fuzzy_find_bbox(quote, page_words)
+                if found:
+                    bbox = found.model_dump()
 
-        # Fallback: use first bbox from same document
-        if bbox is None:
-            fallback = doc_bboxes.get(sid, [])
-            bbox = fallback[0] if fallback else None
+        # No generic fallback — a wrong highlight is worse than no highlight.
+        # Only set bbox when we have a precise match for this citation's text.
         citation["bbox"] = bbox
 
     return citations

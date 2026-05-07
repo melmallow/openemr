@@ -169,9 +169,11 @@ def run_orchestration(
         for _doc_id, b64_data in document_files.items():
             try:
                 pdf_bytes = base64.b64decode(b64_data)
-                page_words.extend(_extract_page_words(pdf_bytes))
+                pw = _extract_page_words(pdf_bytes)
+                logger.info("page_words: doc %s → %d pages extracted", _doc_id, len(pw))
+                page_words.extend(pw)
             except Exception:
-                pass
+                logger.warning("Could not extract page words from document %s", _doc_id, exc_info=True)
 
     initial_state: CopilotState = {
         "patient_uuid": patient_uuid,

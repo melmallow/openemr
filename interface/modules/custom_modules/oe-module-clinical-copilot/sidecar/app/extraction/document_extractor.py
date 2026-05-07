@@ -240,6 +240,13 @@ class DocumentExtractor:
                 for result in response.get("results", []):
                     if "source_citation" in result:
                         _enrich_citation_with_bbox(result["source_citation"], page_words)
+                        # Fallback: search for the raw value when quote didn't match
+                        if not result["source_citation"].get("bbox"):
+                            value = result.get("value", "")
+                            if value and len(value) >= 2:
+                                bbox = _find_bbox_for_quote(value, page_words)
+                                if bbox:
+                                    result["source_citation"]["bbox"] = bbox.model_dump()
 
             return self._parse_lab_response(response, document_id)
         except Exception:
