@@ -8,6 +8,7 @@ from datetime import datetime, timezone
 from anthropic import Anthropic
 
 from app.config import settings
+from app.extraction.document_extractor import _find_bbox_for_quote
 from app.state import CopilotState
 
 _SYSTEM_PROMPT = """\
@@ -124,8 +125,9 @@ def synthesizer(state: CopilotState) -> CopilotState:
 
     # Enrich LLM-emitted citations with bbox data from stored extractions
     extracted_data = state.get("extracted_data")
+    page_words = state.get("page_words", [])
     if llm_citations:
-        enriched_citations = _enrich_citations_with_bboxes(llm_citations, extracted_data)
+        enriched_citations = _enrich_citations_with_bboxes(llm_citations, extracted_data, page_words)
     else:
         # Fallback: use the existing extraction-based citation builder
         enriched_citations = _extract_document_citations(extracted_data, doc_refs)
@@ -270,33 +272,34 @@ def _parse_citation_block(raw_response: str) -> tuple[str, list[dict]]:
 def _enrich_citations_with_bboxes(
     citations: list[dict],
     extracted_data: dict | None,
+    page_words: list[dict] | None = None,
 ) -> list[dict]:
     """Attach PDF bounding-box data to patient-document citations.
 
-    Builds a lookup from stored extraction results and matches on
-    (source_id, field_or_chunk_id). Guideline citations get bbox=None.
+    Strategy (in priority order):
+    1. Exact match on (source_id, field_or_chunk_id) from extraction results
+    2. Search for quote_or_value text in PDF page words via _find_bbox_for_quote
+    3. Fallback to first bbox from the same document
     """
-    if not extracted_data:
-        return citations
-
     bbox_lookup: dict[tuple[str, str], dict] = {}
     doc_bboxes: dict[str, list[dict]] = {}  # source_id → [bbox, ...]
 
-    def _index_citation(cite: dict, fallback_field: str = "") -> None:
-        if not cite or not isinstance(cite, dict):
-            return
-        source_id = str(cite.get("source_id", ""))
-        field_id = cite.get("field_or_chunk_id", fallback_field)
-        if source_id and cite.get("bbox"):
-            bbox_lookup[(source_id, field_id)] = cite["bbox"]
-            doc_bboxes.setdefault(source_id, []).append(cite["bbox"])
+    if extracted_data:
+        def _index_citation(cite: dict, fallback_field: str = "") -> None:
+            if not cite or not isinstance(cite, dict):
+                return
+            source_id = str(cite.get("source_id", ""))
+            field_id = cite.get("field_or_chunk_id", fallback_field)
+            if source_id and cite.get("bbox"):
+                bbox_lookup[(source_id, field_id)] = cite["bbox"]
+                doc_bboxes.setdefault(source_id, []).append(cite["bbox"])
 
-    # Index per-result citations (lab reports)
-    for result in extracted_data.get("results", []):
-        _index_citation(result.get("source_citation"), result.get("test_name", ""))
+        # Index per-result citations (lab reports)
+        for result in extracted_data.get("results", []):
+            _index_citation(result.get("source_citation"), result.get("test_name", ""))
 
-    # Index top-level citation (intake forms)
-    _index_citation(extracted_data.get("source_citation"), "intake_form")
+        # Index top-level citation (intake forms)
+        _index_citation(extracted_data.get("source_citation"), "intake_form")
 
     for citation in citations:
         if citation.get("source_type") != "patient_document":
@@ -304,8 +307,16 @@ def _enrich_citations_with_bboxes(
         sid = str(citation.get("source_id", ""))
         key = (sid, citation.get("field_or_chunk_id", ""))
         bbox = bbox_lookup.get(key)
+
+        # Try searching for the quote text in the PDF page words
+        if bbox is None and page_words:
+            quote = citation.get("quote_or_value", "")
+            found = _find_bbox_for_quote(quote, page_words)
+            if found:
+                bbox = found.model_dump()
+
+        # Fallback: use first bbox from same document
         if bbox is None:
-            # Fallback: use first bbox from same document when field name doesn't match
             fallback = doc_bboxes.get(sid, [])
             bbox = fallback[0] if fallback else None
         citation["bbox"] = bbox

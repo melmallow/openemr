@@ -21,6 +21,7 @@ class CopilotState(TypedDict, total=False):
     media_type: str  # MIME type: "application/pdf", "image/jpeg", etc.
     document_id: str  # OpenEMR document ID (passed from PHP)
     extracted_data: dict | None
+    page_words: list[dict]  # pdfplumber word data per page for bbox search
     evidence_chunks: list[dict]
     tool_trace: list[TraceEntry]
     final_answer: str | None
