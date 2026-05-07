@@ -19,6 +19,8 @@ Rules:
 - Extract ONLY fields that are explicitly visible in the document.
 - Set missing or illegible values to null.
 - Never infer or guess values that are not present.
+- Dates on US clinical forms are typically MM/DD/YYYY. Convert to YYYY-MM-DD output format.
+  For example, "01/15/2026" means month=01, day=15, year=2026 → "2026-01-15".
 - Return strict JSON matching this schema:
 
 {
@@ -50,6 +52,9 @@ Rules:
 - Extract ONLY fields that are explicitly visible in the document.
 - Set missing or illegible values to null.
 - Never infer or guess values that are not present.
+- Dates on US clinical forms are typically MM/DD/YYYY. Convert to YYYY-MM-DD output format.
+  For example, "12/19/1983" means month=12, day=19, year=1983 → "1983-12-19".
+  If an age in parentheses follows the date (e.g. "12/19/1983 (42)"), ignore the age — extract only the date.
 - Return strict JSON matching this schema:
 
 {
