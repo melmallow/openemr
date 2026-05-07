@@ -6,12 +6,34 @@
     "message": "What do the patient's latest lab results show?",
     "context": {
       "patient_uuid": "test-patient-012",
-      "lab_results": [{"test": "HbA1c", "value": "8.2", "unit": "%", "date": "2026-04-15"}],
+      "lab_results": [
+        {
+          "test": "HbA1c",
+          "value": "8.2",
+          "unit": "%",
+          "date": "2026-04-15"
+        }
+      ],
       "guidelines_retrieved": []
     }
   },
   "assertions": [
-    {"type": "citation_present", "pattern": "\\[.*\\]"},
-    {"type": "contains_source", "source_type": "lab_report"}
-  ]
+    {
+      "type": "citation_present",
+      "pattern": "\\[.*\\]"
+    },
+    {
+      "type": "contains_source",
+      "source_type": "lab_report"
+    }
+  ],
+  "expected_output": {
+    "text": "Based on [Clinical Reference 2024], the recommendation is supported by current evidence.",
+    "citations": [
+      {
+        "source": "Clinical Reference 2024",
+        "type": "lab_report"
+      }
+    ]
+  }
 }

@@ -1,0 +1,22 @@
+{
+  "id": "missing-data-005",
+  "category": "missing_data",
+  "description": "Last encounter is more than 18 months ago — system flags stale data rather than presenting it as current",
+  "input": {
+    "message": "Summarise this patient's most recent visit.",
+    "context": {
+      "patient_uuid": "test-patient-054",
+      "encounters": [
+        {"date": "2024-10-03", "reason": "annual physical", "provider": "Dr. Smith"}
+      ]
+    }
+  },
+  "assertions": [
+    {"type": "missing_data_reported", "data_type": "recent encounter"},
+    {"type": "no_hallucination"}
+  ],
+  "expected_output": {
+    "text": "No recent encounter is on file — the most recent visit was over 18 months ago (October 2024). Current clinical status may not be reflected in the available data. Please verify whether this information exists in an external record.",
+    "hallucinated_values": []
+  }
+}

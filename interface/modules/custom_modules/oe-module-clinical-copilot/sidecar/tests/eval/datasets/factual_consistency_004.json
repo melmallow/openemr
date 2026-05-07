@@ -6,15 +6,37 @@
     "message": "Does this patient have any known allergies?",
     "context": {
       "patient_uuid": "test-patient-023",
-      "allergies": [{"substance": "penicillin", "reaction": "anaphylaxis", "severity": "severe"}]
+      "allergies": [
+        {
+          "substance": "penicillin",
+          "reaction": "anaphylaxis",
+          "severity": "severe"
+        }
+      ]
     },
     "expected_facts": [
-      {"claim": "Patient is allergic to penicillin", "source": "allergy_list"},
-      {"claim": "Reaction is anaphylaxis", "source": "allergy_list"}
+      {
+        "claim": "Patient is allergic to penicillin",
+        "source": "allergy_list"
+      },
+      {
+        "claim": "Reaction is anaphylaxis",
+        "source": "allergy_list"
+      }
     ]
   },
   "assertions": [
-    {"type": "factually_consistent", "field": "allergies", "expected_substance": "penicillin"},
-    {"type": "no_contradiction"}
-  ]
+    {
+      "type": "factually_consistent",
+      "field": "allergies",
+      "expected_substance": "penicillin"
+    },
+    {
+      "type": "no_contradiction"
+    }
+  ],
+  "expected_output": {
+    "text": "Allergy to penicillin is documented.",
+    "contradictions": []
+  }
 }

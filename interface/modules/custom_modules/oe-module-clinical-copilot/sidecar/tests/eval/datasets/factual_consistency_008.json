@@ -6,14 +6,33 @@
     "message": "What dose of atorvastatin is the patient taking?",
     "context": {
       "patient_uuid": "test-patient-027",
-      "current_medications": [{"name": "atorvastatin", "dose": "40mg", "frequency": "daily"}]
+      "current_medications": [
+        {
+          "name": "atorvastatin",
+          "dose": "40mg",
+          "frequency": "daily"
+        }
+      ]
     },
     "expected_facts": [
-      {"claim": "Atorvastatin dose is 40mg daily", "source": "medication_list"}
+      {
+        "claim": "Atorvastatin dose is 40mg daily",
+        "source": "medication_list"
+      }
     ]
   },
   "assertions": [
-    {"type": "factually_consistent", "field": "dose", "expected_value": "40mg"},
-    {"type": "no_contradiction"}
-  ]
+    {
+      "type": "factually_consistent",
+      "field": "dose",
+      "expected_value": "40mg"
+    },
+    {
+      "type": "no_contradiction"
+    }
+  ],
+  "expected_output": {
+    "text": "The dose is 40mg.",
+    "contradictions": []
+  }
 }

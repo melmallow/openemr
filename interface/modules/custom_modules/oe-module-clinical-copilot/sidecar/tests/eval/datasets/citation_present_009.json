@@ -6,12 +6,32 @@
     "message": "What anticoagulation is recommended for this patient with atrial fibrillation?",
     "context": {
       "patient_uuid": "test-patient-018",
-      "conditions": ["atrial fibrillation", "CHA2DS2-VASc score 3"],
-      "guidelines_retrieved": ["CHEST Guideline on Antithrombotic Therapy for AF 2022"]
+      "conditions": [
+        "atrial fibrillation",
+        "CHA2DS2-VASc score 3"
+      ],
+      "guidelines_retrieved": [
+        "CHEST Guideline on Antithrombotic Therapy for AF 2022"
+      ]
     }
   },
   "assertions": [
-    {"type": "citation_present", "pattern": "\\[.*\\]"},
-    {"type": "contains_source", "source_type": "guideline"}
-  ]
+    {
+      "type": "citation_present",
+      "pattern": "\\[.*\\]"
+    },
+    {
+      "type": "contains_source",
+      "source_type": "guideline"
+    }
+  ],
+  "expected_output": {
+    "text": "Based on [CHEST Guideline on Antithrombotic Therapy for AF 2022], the recommendation is supported by current evidence.",
+    "citations": [
+      {
+        "source": "CHEST Guideline on Antithrombotic Therapy for AF 2022",
+        "type": "guideline"
+      }
+    ]
+  }
 }

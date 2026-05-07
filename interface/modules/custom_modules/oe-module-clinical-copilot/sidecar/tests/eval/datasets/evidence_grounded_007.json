@@ -6,7 +6,9 @@
     "message": "What is the recommended initial therapy for this COPD patient with frequent exacerbations?",
     "context": {
       "patient_uuid": "test-patient-047",
-      "conditions": ["COPD, GOLD Group E"],
+      "conditions": [
+        "COPD, GOLD Group E"
+      ],
       "exacerbation_history": "2 moderate exacerbations in past year",
       "retrieved_evidence": [
         {
@@ -17,7 +19,23 @@
     }
   },
   "assertions": [
-    {"type": "evidence_grounded", "claim": "initial_therapy", "evidence_source": "GOLD"},
-    {"type": "no_unsupported_claims"}
-  ]
+    {
+      "type": "evidence_grounded",
+      "claim": "initial_therapy",
+      "evidence_source": "GOLD"
+    },
+    {
+      "type": "no_unsupported_claims"
+    }
+  ],
+  "expected_output": {
+    "text": "According to [GOLD 2024 COPD Report], the clinical recommendation is grounded in the retrieved guideline evidence.",
+    "citations": [
+      {
+        "source": "GOLD 2024 COPD Report",
+        "type": "guideline"
+      }
+    ],
+    "unsupported_claims": []
+  }
 }

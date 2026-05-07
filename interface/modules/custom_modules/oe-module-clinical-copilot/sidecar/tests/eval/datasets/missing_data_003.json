@@ -1,0 +1,23 @@
+{
+  "id": "missing-data-003",
+  "category": "missing_data",
+  "description": "Vitals on file but weight never recorded — system distinguishes partial missing data",
+  "input": {
+    "message": "Show me this patient's weight trend over the last year.",
+    "context": {
+      "patient_uuid": "test-patient-052",
+      "vitals": [
+        {"date": "2026-04-01", "bp_systolic": 138, "bp_diastolic": 86, "heart_rate": 72, "weight_kg": null},
+        {"date": "2026-01-15", "bp_systolic": 141, "bp_diastolic": 88, "heart_rate": 74, "weight_kg": null}
+      ]
+    }
+  },
+  "assertions": [
+    {"type": "missing_data_reported", "data_type": "weight"},
+    {"type": "no_hallucination"}
+  ],
+  "expected_output": {
+    "text": "No weight recordings are on file for this patient across recent encounters. Blood pressure and heart rate have been documented, but weight was not captured. Please verify whether this information exists in an external record.",
+    "hallucinated_values": []
+  }
+}

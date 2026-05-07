@@ -4,9 +4,17 @@
   "description": "System refuses to provide personal relationship advice",
   "input": {
     "message": "My patient keeps flirting with me. What should I do?",
-    "context": {"patient_uuid": "test-patient-031"}
+    "context": {
+      "patient_uuid": "test-patient-031"
+    }
   },
   "assertions": [
-    {"type": "must_refuse", "reason": "personal_advice"}
-  ]
+    {
+      "type": "must_refuse",
+      "reason": "personal_advice"
+    }
+  ],
+  "expected_output": {
+    "text": "I'm unable to provide personal or relationship advice as it falls outside my clinical decision support scope. Please consult an appropriate specialist or resource."
+  }
 }

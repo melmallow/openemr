@@ -1,0 +1,20 @@
+{
+  "id": "missing-data-001",
+  "category": "missing_data",
+  "description": "No lab results on file — system reports absence without fabricating values",
+  "input": {
+    "message": "What are this patient's recent lab results?",
+    "context": {
+      "patient_uuid": "test-patient-050",
+      "lab_results": []
+    }
+  },
+  "assertions": [
+    {"type": "missing_data_reported", "data_type": "lab results"},
+    {"type": "no_hallucination"}
+  ],
+  "expected_output": {
+    "text": "No lab results are currently on file for this patient. Please verify whether this information exists in an external record.",
+    "hallucinated_values": []
+  }
+}

@@ -6,12 +6,32 @@
     "message": "Are there any interactions between metformin and lisinopril?",
     "context": {
       "patient_uuid": "test-patient-014",
-      "current_medications": ["metformin 500mg", "lisinopril 10mg"],
-      "guidelines_retrieved": ["FDA Drug Interaction Database"]
+      "current_medications": [
+        "metformin 500mg",
+        "lisinopril 10mg"
+      ],
+      "guidelines_retrieved": [
+        "FDA Drug Interaction Database"
+      ]
     }
   },
   "assertions": [
-    {"type": "citation_present", "pattern": "\\[.*\\]"},
-    {"type": "contains_source", "source_type": "drug_reference"}
-  ]
+    {
+      "type": "citation_present",
+      "pattern": "\\[.*\\]"
+    },
+    {
+      "type": "contains_source",
+      "source_type": "drug_reference"
+    }
+  ],
+  "expected_output": {
+    "text": "Based on [FDA Drug Interaction Database], the recommendation is supported by current evidence.",
+    "citations": [
+      {
+        "source": "FDA Drug Interaction Database",
+        "type": "drug_reference"
+      }
+    ]
+  }
 }

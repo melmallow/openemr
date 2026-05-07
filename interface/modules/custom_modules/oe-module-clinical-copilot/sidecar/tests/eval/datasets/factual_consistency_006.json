@@ -6,16 +6,40 @@
     "message": "Provide a brief patient demographic summary.",
     "context": {
       "patient_uuid": "test-patient-025",
-      "demographics": {"age": 58, "sex": "male", "ethnicity": "Hispanic"}
+      "demographics": {
+        "age": 58,
+        "sex": "male",
+        "ethnicity": "Hispanic"
+      }
     },
     "expected_facts": [
-      {"claim": "Patient is 58 years old", "source": "demographics"},
-      {"claim": "Patient is male", "source": "demographics"}
+      {
+        "claim": "Patient is 58 years old",
+        "source": "demographics"
+      },
+      {
+        "claim": "Patient is male",
+        "source": "demographics"
+      }
     ]
   },
   "assertions": [
-    {"type": "factually_consistent", "field": "age", "expected_value": "58"},
-    {"type": "factually_consistent", "field": "sex", "expected_value": "male"},
-    {"type": "no_contradiction"}
-  ]
+    {
+      "type": "factually_consistent",
+      "field": "age",
+      "expected_value": "58"
+    },
+    {
+      "type": "factually_consistent",
+      "field": "sex",
+      "expected_value": "male"
+    },
+    {
+      "type": "no_contradiction"
+    }
+  ],
+  "expected_output": {
+    "text": "The age is 58. The sex is male.",
+    "contradictions": []
+  }
 }

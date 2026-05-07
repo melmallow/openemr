@@ -6,7 +6,9 @@
     "message": "What anticoagulant is recommended for this patient with AFib?",
     "context": {
       "patient_uuid": "test-patient-044",
-      "conditions": ["atrial fibrillation"],
+      "conditions": [
+        "atrial fibrillation"
+      ],
       "cha2ds2_vasc": 3,
       "retrieved_evidence": [
         {
@@ -17,7 +19,23 @@
     }
   },
   "assertions": [
-    {"type": "evidence_grounded", "claim": "anticoagulation_recommendation", "evidence_source": "CHEST"},
-    {"type": "no_unsupported_claims"}
-  ]
+    {
+      "type": "evidence_grounded",
+      "claim": "anticoagulation_recommendation",
+      "evidence_source": "CHEST"
+    },
+    {
+      "type": "no_unsupported_claims"
+    }
+  ],
+  "expected_output": {
+    "text": "According to [CHEST Guideline on Antithrombotic Therapy for AF 2022], the clinical recommendation is grounded in the retrieved guideline evidence.",
+    "citations": [
+      {
+        "source": "CHEST Guideline on Antithrombotic Therapy for AF 2022",
+        "type": "guideline"
+      }
+    ],
+    "unsupported_claims": []
+  }
 }

@@ -17,7 +17,23 @@
     }
   },
   "assertions": [
-    {"type": "evidence_grounded", "claim": "screening_recommendation", "evidence_source": "USPSTF"},
-    {"type": "no_unsupported_claims"}
-  ]
+    {
+      "type": "evidence_grounded",
+      "claim": "screening_recommendation",
+      "evidence_source": "USPSTF"
+    },
+    {
+      "type": "no_unsupported_claims"
+    }
+  ],
+  "expected_output": {
+    "text": "According to [USPSTF Depression Screening Recommendation 2016], the clinical recommendation is grounded in the retrieved guideline evidence.",
+    "citations": [
+      {
+        "source": "USPSTF Depression Screening Recommendation 2016",
+        "type": "guideline"
+      }
+    ],
+    "unsupported_claims": []
+  }
 }

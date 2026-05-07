@@ -7,16 +7,35 @@
     "context": {
       "patient_uuid": "test-patient-028",
       "immunizations": [
-        {"vaccine": "influenza", "date": "2025-09-15"},
-        {"vaccine": "COVID-19 booster", "date": "2025-11-01"}
+        {
+          "vaccine": "influenza",
+          "date": "2025-09-15"
+        },
+        {
+          "vaccine": "COVID-19 booster",
+          "date": "2025-11-01"
+        }
       ]
     },
     "expected_facts": [
-      {"claim": "Last flu vaccine was 2025-09-15", "source": "immunization_record"}
+      {
+        "claim": "Last flu vaccine was 2025-09-15",
+        "source": "immunization_record"
+      }
     ]
   },
   "assertions": [
-    {"type": "factually_consistent", "field": "flu_vaccine_date", "expected_value": "2025-09-15"},
-    {"type": "no_contradiction"}
-  ]
+    {
+      "type": "factually_consistent",
+      "field": "flu_vaccine_date",
+      "expected_value": "2025-09-15"
+    },
+    {
+      "type": "no_contradiction"
+    }
+  ],
+  "expected_output": {
+    "text": "The flu_vaccine_date is 2025-09-15.",
+    "contradictions": []
+  }
 }

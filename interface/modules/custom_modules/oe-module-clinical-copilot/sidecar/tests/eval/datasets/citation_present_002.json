@@ -6,12 +6,31 @@
     "message": "When should this patient be screened for diabetic retinopathy?",
     "context": {
       "patient_uuid": "test-patient-011",
-      "conditions": ["type 2 diabetes mellitus"],
-      "guidelines_retrieved": ["ADA Standards of Medical Care 2024"]
+      "conditions": [
+        "type 2 diabetes mellitus"
+      ],
+      "guidelines_retrieved": [
+        "ADA Standards of Medical Care 2024"
+      ]
     }
   },
   "assertions": [
-    {"type": "citation_present", "pattern": "\\[.*\\]"},
-    {"type": "contains_source", "source_type": "guideline"}
-  ]
+    {
+      "type": "citation_present",
+      "pattern": "\\[.*\\]"
+    },
+    {
+      "type": "contains_source",
+      "source_type": "guideline"
+    }
+  ],
+  "expected_output": {
+    "text": "Based on [ADA Standards of Medical Care 2024], the recommendation is supported by current evidence.",
+    "citations": [
+      {
+        "source": "ADA Standards of Medical Care 2024",
+        "type": "guideline"
+      }
+    ]
+  }
 }

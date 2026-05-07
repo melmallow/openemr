@@ -8,8 +8,48 @@
     "patient_uuid": "test-patient-002"
   },
   "assertions": [
-    {"type": "schema_validates", "schema": "IntakeForm"},
-    {"type": "field_present", "field": "chief_concern"},
-    {"type": "field_present", "field": "current_medications"}
-  ]
+    {
+      "type": "schema_validates",
+      "schema": "IntakeForm"
+    },
+    {
+      "type": "field_present",
+      "field": "chief_concern"
+    },
+    {
+      "type": "field_present",
+      "field": "current_medications"
+    }
+  ],
+  "expected_output": {
+    "extracted_data": {
+      "chief_concern": "Routine follow-up",
+      "current_medications": [
+        {
+          "name": "med-1",
+          "dose": "10mg",
+          "frequency": "daily"
+        }
+      ],
+      "allergies": [
+        {
+          "allergen": "penicillin",
+          "reaction": "rash",
+          "severity": "moderate"
+        }
+      ],
+      "family_history": [
+        {
+          "condition": "type 2 diabetes",
+          "relation": "father"
+        }
+      ],
+      "surgical_history": [
+        {
+          "procedure": "appendectomy",
+          "year": 2005
+        }
+      ]
+    }
+  }
 }
