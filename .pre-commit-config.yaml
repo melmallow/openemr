@@ -149,3 +149,12 @@ repos:
     language: system
     stages:
     - commit-msg
+
+  - id: clinical-copilot-eval-gate
+    name: Clinical Copilot Eval Gate
+    entry: bash interface/modules/custom_modules/oe-module-clinical-copilot/sidecar/scripts/eval_gate.sh
+    language: system
+    stages:
+    - pre-push
+    pass_filenames: false
+    always_run: true
