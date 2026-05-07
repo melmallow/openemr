@@ -40,12 +40,13 @@ final class SidecarClient implements SidecarClientInterface
         return getenv('COPILOT_SIDECAR_URL') ?: self::DEFAULT_BASE_URL;
     }
 
-    public function extract(string $fileBase64, string $docType, string $patientUuid, string $requestId = ''): array
+    public function extract(string $fileBase64, string $docType, string $patientUuid, string $requestId = '', string $mediaType = 'application/pdf'): array
     {
         return $this->post('/extract', [
             'file' => $fileBase64,
             'doc_type' => $docType,
             'patient_uuid' => $patientUuid,
+            'media_type' => $mediaType,
             'request_id' => $requestId,
         ]) ?? [
             'extracted_data' => null,

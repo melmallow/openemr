@@ -46,6 +46,7 @@ class ExtractRequest(BaseModel):
     file: str  # base64-encoded
     doc_type: str  # "lab_pdf" | "intake_form"
     patient_uuid: str
+    media_type: str = "application/pdf"  # MIME type of the file
     request_id: str = ""
 
 
@@ -60,6 +61,7 @@ class OrchestrateRequest(BaseModel):
     patient_uuid: str
     file: str | None = None
     doc_type: str | None = None
+    media_type: str = "application/pdf"
     patient_context: str = ""
     document_references: list[dict] = []
     previous_extractions: dict | None = None
@@ -70,7 +72,7 @@ class OrchestrateRequest(BaseModel):
 def extract(req: ExtractRequest) -> dict:
     """Document extraction endpoint — delegates to intake-extractor."""
     from app.graph import run_extraction
-    return run_extraction(req.file, req.doc_type, req.patient_uuid, req.request_id)
+    return run_extraction(req.file, req.doc_type, req.patient_uuid, req.request_id, req.media_type)
 
 
 @app.post("/retrieve", status_code=status.HTTP_200_OK)
@@ -89,6 +91,7 @@ def orchestrate(req: OrchestrateRequest) -> dict:
         patient_uuid=req.patient_uuid,
         file_b64=req.file,
         doc_type=req.doc_type,
+        media_type=req.media_type,
         patient_context=req.patient_context,
         document_references=req.document_references,
         previous_extractions=req.previous_extractions,

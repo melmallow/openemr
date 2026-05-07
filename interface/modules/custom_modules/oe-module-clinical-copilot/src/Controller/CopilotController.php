@@ -412,6 +412,13 @@ final class CopilotController
 
             // Map category to doc_type for the sidecar
             $docType = $category === 'Lab Report' ? 'lab_pdf' : 'intake_form';
+            $mimetype = $doc['mimetype'] ?? 'application/pdf';
+
+            // Skip unsupported MIME types
+            if (!self::isSupportedMimetype($mimetype)) {
+                $errors[] = ['document_id' => $docId, 'error' => 'unsupported_mimetype'];
+                continue;
+            }
 
             // Read file bytes from OpenEMR document storage
             try {
@@ -429,7 +436,7 @@ final class CopilotController
 
             // Send to sidecar for extraction
             $fileBase64 = base64_encode($fileBytes);
-            $result = $sidecar->extract($fileBase64, $docType, $patientUuid);
+            $result = $sidecar->extract($fileBase64, $docType, $patientUuid, '', $mimetype);
 
             if (isset($result['error']) && $result['error'] !== null) {
                 $errors[] = ['document_id' => $docId, 'error' => $result['error']];
@@ -632,5 +639,23 @@ final class CopilotController
 
         $resolved = $this->patientContextResolver->resolveActivePatientUuidString($request);
         return $resolved !== '' && hash_equals($resolved, $patientUuid);
+    }
+
+    /**
+     * MIME types supported for document extraction (PDFs and images).
+     */
+    private const SUPPORTED_MIMETYPES = [
+        'application/pdf',
+        'image/jpeg',
+        'image/png',
+        'image/gif',
+        'image/webp',
+        'image/tiff',
+        'image/bmp',
+    ];
+
+    private static function isSupportedMimetype(string $mimetype): bool
+    {
+        return in_array($mimetype, self::SUPPORTED_MIMETYPES, true);
     }
 }

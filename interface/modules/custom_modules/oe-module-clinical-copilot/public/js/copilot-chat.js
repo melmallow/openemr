@@ -330,7 +330,8 @@
         if (!docsPanel) { return; }
         var html = '<h3>Patient Documents</h3>';
         docs.forEach(function (doc) {
-            var icon = doc.mimetype === 'application/pdf' ? '&#x1F4C4;' : '&#x1F4CE;';
+            var icon = doc.mimetype === 'application/pdf' ? '&#x1F4C4;'
+                : (doc.mimetype && doc.mimetype.indexOf('image/') === 0 ? '&#x1F5BC;' : '&#x1F4CE;');
             var dateStr = doc.date ? new Date(doc.date).toLocaleDateString() : '';
             var sizeStr = doc.size ? formatFileSize(doc.size) : '';
             var meta = [dateStr, doc.category, sizeStr].filter(Boolean).join(' \u00B7 ');
