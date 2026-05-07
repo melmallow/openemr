@@ -151,9 +151,20 @@
 
     var pdfViewerActive = false;
 
-    function showPdfViewer(docId, docName) {
+    function showPdfViewer(docId, docName, clickedBbox) {
         var viewer = document.getElementById('copilot-pdf-viewer');
         if (!viewer) { return; }
+
+        // If a specific bbox was passed from a citation click, inject it into bboxStore
+        if (clickedBbox) {
+            var key = String(docId);
+            if (!bboxStore[key]) { bboxStore[key] = []; }
+            // Avoid duplicates
+            var isDup = bboxStore[key].some(function(b) {
+                return b.page === clickedBbox.page && b.x0 === clickedBbox.x0 && b.y0 === clickedBbox.y0;
+            });
+            if (!isDup) { bboxStore[key].push(clickedBbox); }
+        }
 
         pdfViewerActive = true;
         if (historyEl) { historyEl.style.display = 'none'; }
@@ -1346,43 +1357,47 @@
     function _makeCiteClickHandler(citation) {
         return function(e) {
             e.stopPropagation();
-            if (citation.bbox && citation.source_id && citation.source_type !== 'ehr_record') {
-                showPdfViewer(citation.source_id, citation.document_name || 'Document');
-            } else {
-                var existing = root.querySelector('.copilot-cite-popup-active');
-                if (existing) { existing.remove(); }
-                var popup = document.createElement('div');
-                popup.className = 'copilot-cite-popup copilot-cite-popup-active';
-                var srcLabel = '';
-                if (citation.source_type === 'guideline') {
-                    srcLabel = 'Guideline: ' + getGuidelineDisplayName(citation.source_id || '');
-                } else if (citation.source_type === 'ehr_record') {
-                    srcLabel = 'Source: OpenEMR Patient Record';
-                } else if (citation.document_name) {
-                    srcLabel = 'Source: ' + citation.document_name;
-                } else if (citation.source_id) {
-                    srcLabel = 'Source: Doc #' + citation.source_id;
-                }
-                if (citation.page_or_section) {
-                    srcLabel += ' (\u00a7' + citation.page_or_section + ')';
-                }
-                var srcDiv = document.createElement('div');
-                srcDiv.style.fontWeight = '600';
-                srcDiv.style.marginBottom = '0.25rem';
-                srcDiv.textContent = srcLabel;
-                popup.appendChild(srcDiv);
-                if (citation.quote_or_value) {
-                    var quoteDiv = document.createElement('div');
-                    quoteDiv.style.fontStyle = 'italic';
-                    quoteDiv.textContent = '\u201c' + citation.quote_or_value + '\u201d';
-                    popup.appendChild(quoteDiv);
-                }
-                var rect = e.target.getBoundingClientRect();
-                popup.style.position = 'fixed';
-                popup.style.left = rect.left + 'px';
-                popup.style.top = (rect.bottom + 4) + 'px';
-                root.appendChild(popup);
-                setTimeout(function() { popup.remove(); }, 5000);
+            // Patient documents with numeric IDs → always open the document viewer
+            var hasNumericId = citation.source_id && /^\d+$/.test(String(citation.source_id));
+            if (citation.source_type === 'patient_document' && hasNumericId) {
+                showPdfViewer(citation.source_id, citation.document_name || 'Document', citation.bbox || null);
+                return;
+            }
+            // Guidelines, ehr_record, or non-viewable → show popup
+            var existing = root.querySelector('.copilot-cite-popup-active');
+            if (existing) { existing.remove(); }
+            var popup = document.createElement('div');
+            popup.className = 'copilot-cite-popup copilot-cite-popup-active';
+            var srcLabel = '';
+            if (citation.source_type === 'guideline') {
+                srcLabel = 'Guideline: ' + getGuidelineDisplayName(citation.source_id || '');
+            } else if (citation.source_type === 'ehr_record') {
+                srcLabel = 'Source: OpenEMR Patient Record';
+            } else if (citation.document_name) {
+                srcLabel = 'Source: ' + citation.document_name;
+            } else if (citation.source_id) {
+                srcLabel = 'Source: Doc #' + citation.source_id;
+            }
+            if (citation.page_or_section) {
+                srcLabel += ' (\u00a7' + citation.page_or_section + ')';
+            }
+            var srcDiv = document.createElement('div');
+            srcDiv.style.fontWeight = '600';
+            srcDiv.style.marginBottom = '0.25rem';
+            srcDiv.textContent = srcLabel;
+            popup.appendChild(srcDiv);
+            if (citation.quote_or_value) {
+                var quoteDiv = document.createElement('div');
+                quoteDiv.style.fontStyle = 'italic';
+                quoteDiv.textContent = '\u201c' + citation.quote_or_value + '\u201d';
+                popup.appendChild(quoteDiv);
+            }
+            var rect = e.target.getBoundingClientRect();
+            popup.style.position = 'fixed';
+            popup.style.left = rect.left + 'px';
+            popup.style.top = (rect.bottom + 4) + 'px';
+            root.appendChild(popup);
+            setTimeout(function() { popup.remove(); }, 5000);
             }
         };
     }
