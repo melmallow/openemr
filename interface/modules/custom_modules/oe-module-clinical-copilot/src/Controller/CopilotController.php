@@ -305,6 +305,152 @@ final class CopilotController
     }
 
     /**
+     * Delete a document and all its extracted data (labs, allergies, medications, etc.).
+     *
+     * DELETE /api/copilot/documents/:documentId
+     */
+    public function deleteDocument(HttpRestRequest $request, int $documentId): Response
+    {
+        ob_start();
+
+        try {
+            RestConfig::request_authorization_check($request, 'patients', 'demo');
+
+            $patientUuid = $this->patientContextResolver->resolveActivePatientUuidString($request);
+            if ($patientUuid === '') {
+                ob_end_clean();
+                return RestControllerHelper::responseHandler(['error' => 'No active patient in session.'], null, 400);
+            }
+
+            if (!$this->hasPatientAccess($request, $patientUuid)) {
+                ob_end_clean();
+                return RestControllerHelper::responseHandler(['error' => 'Not authorized for this patient.'], null, 403);
+            }
+
+            $pid = (int) $request->getSession()->get('pid', 0);
+
+            // Verify the document belongs to this patient
+            $docRows = \OpenEMR\Common\Database\QueryUtils::fetchRecords(
+                "SELECT id FROM documents WHERE id = ? AND foreign_id = ? AND deleted = 0",
+                [$documentId, $pid]
+            );
+
+            if ($docRows === []) {
+                ob_end_clean();
+                return RestControllerHelper::responseHandler(['error' => 'Document not found.'], null, 404);
+            }
+
+            $storage = new \OpenEMR\Modules\ClinicalCopilot\Service\DocumentStorageService();
+            $storage->deleteDocumentAndExtractions($documentId, $pid);
+
+            ob_end_clean();
+
+            return RestControllerHelper::responseHandler(['deleted' => true, 'document_id' => $documentId], null, 200);
+        } catch (\Throwable $e) {
+            ob_end_clean();
+            error_log('[CopilotController] deleteDocument error: ' . $e->getMessage());
+            return RestControllerHelper::responseHandler(['error' => 'Failed to delete document.'], null, 500);
+        }
+    }
+
+    /**
+     * Upload a document (Lab Report or Intake Form) for the active patient.
+     *
+     * POST /api/copilot/documents/upload
+     * Body: { file: base64, filename: string, category: "Lab Report"|"Patient Information", mimetype?: string }
+     */
+    public function uploadDocument(HttpRestRequest $request): Response
+    {
+        ob_start();
+
+        try {
+            RestConfig::request_authorization_check($request, 'patients', 'demo');
+
+            $patientUuid = $this->patientContextResolver->resolveActivePatientUuidString($request);
+            if ($patientUuid === '') {
+                ob_end_clean();
+                return RestControllerHelper::responseHandler(['error' => 'No active patient in session.'], null, 400);
+            }
+
+            if (!$this->hasPatientAccess($request, $patientUuid)) {
+                ob_end_clean();
+                return RestControllerHelper::responseHandler(['error' => 'Not authorized for this patient.'], null, 403);
+            }
+
+            $payload = (array) json_decode((string) file_get_contents('php://input'), true);
+            $fileBase64 = trim((string) ($payload['file'] ?? ''));
+            $filename   = trim((string) ($payload['filename'] ?? ''));
+            $category   = trim((string) ($payload['category'] ?? ''));
+            $mimetype   = trim((string) ($payload['mimetype'] ?? 'application/pdf'));
+
+            if ($fileBase64 === '' || $filename === '') {
+                ob_end_clean();
+                return RestControllerHelper::responseHandler(['error' => 'file and filename are required.'], null, 400);
+            }
+
+            $allowedCategories = ['Lab Report', 'Patient Information'];
+            if (!in_array($category, $allowedCategories, true)) {
+                ob_end_clean();
+                return RestControllerHelper::responseHandler(['error' => 'category must be "Lab Report" or "Patient Information".'], null, 400);
+            }
+
+            if (!self::isSupportedMimetype($mimetype)) {
+                ob_end_clean();
+                return RestControllerHelper::responseHandler(['error' => 'Unsupported file type.'], null, 400);
+            }
+
+            $fileBytes = base64_decode($fileBase64, true);
+            if ($fileBytes === false || $fileBytes === '') {
+                ob_end_clean();
+                return RestControllerHelper::responseHandler(['error' => 'Invalid base64 file data.'], null, 400);
+            }
+
+            $pid = (int) $request->getSession()->get('pid', 0);
+
+            // Look up the category ID
+            $catRow = \OpenEMR\Common\Database\QueryUtils::fetchRecords(
+                "SELECT id FROM categories WHERE name = ?",
+                [$category]
+            );
+            if ($catRow === []) {
+                ob_end_clean();
+                return RestControllerHelper::responseHandler(['error' => 'Category not found in database.'], null, 500);
+            }
+            $categoryId = (int) $catRow[0]['id'];
+
+            // Create the document via OpenEMR's Document class
+            $doc = new \Document();
+            $error = $doc->createDocument(
+                $pid,
+                $categoryId,
+                $filename,
+                $mimetype,
+                $fileBytes,
+            );
+
+            if ($error !== '') {
+                ob_end_clean();
+                error_log('[CopilotController] createDocument error: ' . $error);
+                return RestControllerHelper::responseHandler(['error' => 'Failed to store document: ' . $error], null, 500);
+            }
+
+            $documentId = (int) $doc->get_id();
+
+            ob_end_clean();
+
+            return RestControllerHelper::responseHandler([
+                'document_id' => $documentId,
+                'filename' => $filename,
+                'category' => $category,
+            ], null, 200);
+        } catch (\Throwable $e) {
+            ob_end_clean();
+            error_log('[CopilotController] uploadDocument error: ' . $e->getMessage());
+            return RestControllerHelper::responseHandler(['error' => 'Failed to upload document.'], null, 500);
+        }
+    }
+
+    /**
      * Silently extract structured data from un-processed patient documents.
      *
      * POST /api/copilot/extract-documents
@@ -363,6 +509,13 @@ final class CopilotController
 
             // Map category to doc_type for the sidecar
             $docType = $category === 'Lab Report' ? 'lab_pdf' : 'intake_form';
+            $mimetype = $doc['mimetype'] ?? 'application/pdf';
+
+            // Skip unsupported MIME types
+            if (!self::isSupportedMimetype($mimetype)) {
+                $errors[] = ['document_id' => $docId, 'error' => 'unsupported_mimetype'];
+                continue;
+            }
 
             // Read file bytes from OpenEMR document storage
             try {
@@ -380,7 +533,7 @@ final class CopilotController
 
             // Send to sidecar for extraction
             $fileBase64 = base64_encode($fileBytes);
-            $result = $sidecar->extract($fileBase64, $docType, $patientUuid);
+            $result = $sidecar->extract($fileBase64, $docType, $patientUuid, '', $mimetype);
 
             if (isset($result['error']) && $result['error'] !== null) {
                 $errors[] = ['document_id' => $docId, 'error' => $result['error']];
@@ -583,5 +736,23 @@ final class CopilotController
 
         $resolved = $this->patientContextResolver->resolveActivePatientUuidString($request);
         return $resolved !== '' && hash_equals($resolved, $patientUuid);
+    }
+
+    /**
+     * MIME types supported for document extraction (PDFs and images).
+     */
+    private const SUPPORTED_MIMETYPES = [
+        'application/pdf',
+        'image/jpeg',
+        'image/png',
+        'image/gif',
+        'image/webp',
+        'image/tiff',
+        'image/bmp',
+    ];
+
+    private static function isSupportedMimetype(string $mimetype): bool
+    {
+        return in_array($mimetype, self::SUPPORTED_MIMETYPES, true);
     }
 }

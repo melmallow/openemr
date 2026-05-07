@@ -79,15 +79,17 @@ def run_extraction(
     doc_type: str,
     patient_uuid: str,
     request_id: str,
+    media_type: str = "application/pdf",
 ) -> dict[str, Any]:
     """Run document extraction via the extraction subgraph."""
-    pdf_bytes = base64.b64decode(file_b64)
+    file_bytes = base64.b64decode(file_b64)
 
     initial_state: CopilotState = {
         "patient_uuid": patient_uuid,
         "user_message": "",
-        "doc_file": pdf_bytes,
+        "doc_file": file_bytes,
         "doc_type": doc_type,
+        "media_type": media_type,
         "document_id": "",
         "extracted_data": None,
         "evidence_chunks": [],
@@ -120,6 +122,7 @@ def run_retrieval(
         "user_message": query,
         "doc_file": None,
         "doc_type": None,
+        "media_type": "application/pdf",
         "document_id": "",
         "extracted_data": context.get("extracted_data") if context else None,
         "evidence_chunks": [],
@@ -145,6 +148,7 @@ def run_orchestration(
     patient_uuid: str,
     file_b64: str | None = None,
     doc_type: str | None = None,
+    media_type: str = "application/pdf",
     patient_context: str = "",
     document_references: list[dict] | None = None,
     previous_extractions: dict | None = None,
@@ -162,6 +166,7 @@ def run_orchestration(
         "user_message": message,
         "doc_file": doc_file,
         "doc_type": doc_type,
+        "media_type": media_type,
         "document_id": "",
         "extracted_data": initial_extracted,
         "evidence_chunks": [],

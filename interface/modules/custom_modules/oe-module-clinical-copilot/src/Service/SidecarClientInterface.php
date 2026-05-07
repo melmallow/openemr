@@ -24,7 +24,7 @@ interface SidecarClientInterface
      *     error: string|null,
      * }
      */
-    public function extract(string $fileBase64, string $docType, string $patientUuid, string $requestId = ''): array;
+    public function extract(string $fileBase64, string $docType, string $patientUuid, string $requestId = '', string $mediaType = 'application/pdf'): array;
 
     /**
      * @return array{

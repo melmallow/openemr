@@ -4,7 +4,7 @@ import time
 from datetime import datetime, timezone
 
 from app.config import settings
-from app.extraction.pdf_extractor import PdfExtractor
+from app.extraction.document_extractor import DocumentExtractor
 from app.state import CopilotState
 
 
@@ -15,24 +15,25 @@ def intake_extractor(state: CopilotState) -> CopilotState:
     doc_file = state.get("doc_file")
     doc_type = state.get("doc_type", "lab_pdf")
     document_id = state.get("document_id", "unknown")
+    media_type = state.get("media_type", "application/pdf")
 
     if doc_file is None:
         return state
 
-    extractor = PdfExtractor(anthropic_api_key=settings.copilot_anthropic_api_key)
+    extractor = DocumentExtractor(anthropic_api_key=settings.copilot_anthropic_api_key)
 
     extracted_data: dict | None = None
     citations: list[dict] = list(state.get("citations", []))
 
     if doc_type == "lab_pdf":
-        report = extractor.extract_lab(doc_file, document_id=document_id)
+        report = extractor.extract_lab(doc_file, document_id=document_id, media_type=media_type)
         if report is not None:
             extracted_data = report.model_dump(mode="json")
             for result in extracted_data.get("results", []):
                 if "source_citation" in result:
                     citations.append(result["source_citation"])
     elif doc_type == "intake_form":
-        form = extractor.extract_intake(doc_file, document_id=document_id)
+        form = extractor.extract_intake(doc_file, document_id=document_id, media_type=media_type)
         if form is not None:
             extracted_data = form.model_dump(mode="json")
             if "source_citation" in extracted_data:

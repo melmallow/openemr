@@ -18,6 +18,7 @@ class CopilotState(TypedDict, total=False):
     user_message: str
     doc_file: bytes | None
     doc_type: str | None  # "lab_pdf" | "intake_form"
+    media_type: str  # MIME type: "application/pdf", "image/jpeg", etc.
     document_id: str  # OpenEMR document ID (passed from PHP)
     extracted_data: dict | None
     evidence_chunks: list[dict]

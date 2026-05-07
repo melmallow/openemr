@@ -624,6 +624,99 @@ final class DocumentStorageService implements DocumentStorageServiceInterface
         }
     }
 
+    // ── Deletion ──────────────────────────────────────────────────────────────
+
+    /**
+     * Remove all extracted data linked to a document and soft-delete the document itself.
+     *
+     * Cleans up: procedure_result → procedure_report → procedure_order (labs),
+     * lists rows (allergies, problems, family_history, raw_extractions),
+     * prescriptions (medications).
+     */
+    public function deleteDocumentAndExtractions(int $documentId, int $pid): void
+    {
+        // ── 1. Lab results: procedure_result → procedure_report → procedure_order
+        $reportRows = \OpenEMR\Common\Database\QueryUtils::fetchRecords(
+            "SELECT DISTINCT procedure_report_id FROM procedure_result WHERE document_id = ?",
+            [$documentId]
+        );
+
+        if ($reportRows !== []) {
+            // Delete procedure_result rows for this document
+            \OpenEMR\Common\Database\QueryUtils::sqlInsert(
+                "DELETE FROM procedure_result WHERE document_id = ?",
+                [$documentId]
+            );
+
+            // Clean up empty procedure_report and procedure_order rows
+            foreach ($reportRows as $rr) {
+                $reportId = (int) $rr['procedure_report_id'];
+                $remaining = \OpenEMR\Common\Database\QueryUtils::fetchRecords(
+                    "SELECT COUNT(*) AS cnt FROM procedure_result WHERE procedure_report_id = ?",
+                    [$reportId]
+                );
+                if (isset($remaining[0]['cnt']) && (int) $remaining[0]['cnt'] === 0) {
+                    // Get the order ID before deleting the report
+                    $orderRow = \OpenEMR\Common\Database\QueryUtils::fetchRecords(
+                        "SELECT procedure_order_id FROM procedure_report WHERE procedure_report_id = ?",
+                        [$reportId]
+                    );
+                    \OpenEMR\Common\Database\QueryUtils::sqlInsert(
+                        "DELETE FROM procedure_report WHERE procedure_report_id = ?",
+                        [$reportId]
+                    );
+
+                    // Delete procedure_order if no reports remain
+                    if (isset($orderRow[0]['procedure_order_id'])) {
+                        $orderId = (int) $orderRow[0]['procedure_order_id'];
+                        $remainingReports = \OpenEMR\Common\Database\QueryUtils::fetchRecords(
+                            "SELECT COUNT(*) AS cnt FROM procedure_report WHERE procedure_order_id = ?",
+                            [$orderId]
+                        );
+                        if (isset($remainingReports[0]['cnt']) && (int) $remainingReports[0]['cnt'] === 0) {
+                            \OpenEMR\Common\Database\QueryUtils::sqlInsert(
+                                "DELETE FROM procedure_order WHERE procedure_order_id = ?",
+                                [$orderId]
+                            );
+                        }
+                    }
+                }
+            }
+        }
+
+        // ── 2. Intake data in lists (allergies, problems, family_history)
+        $marker = '%[copilot:extracted:doc_id:' . $documentId . ']%';
+        \OpenEMR\Common\Database\QueryUtils::sqlInsert(
+            "DELETE FROM lists WHERE pid = ? AND comments LIKE ?",
+            [$pid, $marker]
+        );
+
+        // ── 3. Raw extraction records in lists
+        $rawMarker = '%[copilot:raw_extraction:doc_id:' . $documentId . ']%';
+        \OpenEMR\Common\Database\QueryUtils::sqlInsert(
+            "DELETE FROM lists WHERE pid = ? AND type = 'copilot_raw_extraction' AND comments LIKE ?",
+            [$pid, $rawMarker]
+        );
+
+        // ── 4. Medications in prescriptions
+        $prescriptionMarker = '%[copilot:extracted:doc_id:' . $documentId . ']%';
+        \OpenEMR\Common\Database\QueryUtils::sqlInsert(
+            "DELETE FROM prescriptions WHERE patient_id = ? AND note LIKE ?",
+            [$pid, $prescriptionMarker]
+        );
+
+        // ── 5. Soft-delete the document itself
+        \OpenEMR\Common\Database\QueryUtils::sqlInsert(
+            "UPDATE documents SET deleted = 1 WHERE id = ? AND foreign_id = ?",
+            [$documentId, $pid]
+        );
+
+        $this->logger->info('Deleted document and all extracted data', [
+            'document_id' => $documentId,
+            'pid' => $pid,
+        ]);
+    }
+
     // ── Utility ───────────────────────────────────────────────────────────────
 
     /**

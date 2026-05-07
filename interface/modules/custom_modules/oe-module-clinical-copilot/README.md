@@ -138,6 +138,73 @@ supervisor
 2. If the question contains guideline-intent patterns (`should`, `recommend`, `guideline`, `standard of care`, `first-line`, `is it safe`, etc.) → `evidence_retriever`
 3. Otherwise (plain data-lookup) → `synthesizer` directly
 
+### Document extraction pipeline
+
+`PdfExtractor` handles both document types (`lab_pdf` and `intake_form`) using a two-step process:
+
+**Step 1 — text extraction.** `pdfplumber` extracts text from each page. If the result is fewer than 50 characters (scanned/image PDFs), it falls back to Claude Vision: the PDF is sent base64-encoded as a `document` content block to `claude-sonnet-4-20250514`, which returns the OCR'd text.
+
+**Step 2 — structured extraction.** The extracted text is sent to Claude with a strict system prompt that instructs it to extract only explicitly visible fields and return valid JSON. No inference or hallucination — missing values are set to `null`.
+
+For **lab PDFs**, Claude extracts a list of `LabResult` objects:
+
+```
+test_name | value | unit | reference_range | collection_date | abnormal_flag | source_citation
+```
+
+For **intake forms**, Claude extracts a structured `IntakeForm`:
+
+```
+demographics        → first_name, last_name, dob, sex, insurance, mrn, …
+chief_concern       → free text
+current_medications → name, dose, frequency, route, rxnorm, reason, started
+allergies           → substance, reaction, severity, onset, snomed_code
+active_problems     → condition, icd10, snomed_code
+surgical_history    → list of strings
+social_history      → tobacco, alcohol, recreational_drugs, exercise, caffeine, occupation
+family_history      → relation + condition pairs
+source_citation     → one citation covering the whole form
+```
+
+**Step 3 — bounding box enrichment.** After Claude returns the JSON, `pdfplumber` re-scans each page's words with pixel coordinates. For each citation's `quote_or_value`, the extractor does a substring search across all pages and records the enclosing bounding box (`page`, `x0`, `y0`, `x1`, `y1`, `page_width`, `page_height`). This allows the UI to highlight the exact text region that sourced each extracted value.
+
+**What comes back to PHP.** The `intake_extractor` node serializes the Pydantic model to a dict and returns it in `CopilotState.extracted_data`. `SidecarClient` passes it back to the PHP orchestrator in the `/extract` or `/orchestrate` response body under `extracted_data`.
+
+### Document extraction → persistence flow
+
+```
+PHP uploads PDF (base64) via SidecarClient.extract()
+        ↓
+sidecar /extract endpoint
+        ↓
+PdfExtractor.extract_lab() or .extract_intake()
+  pdfplumber text extraction (or Claude Vision fallback)
+        ↓
+Claude: structured JSON extraction
+        ↓
+bounding box enrichment per citation
+        ↓
+LabReport / IntakeForm (Pydantic models, validated)
+        ↓
+SidecarClient returns extracted_data to PHP
+        ↓
+DocumentStorageService (PHP)
+  lab_pdf  → procedure_order → procedure_report → procedure_result rows
+  intake_form:
+    allergies       → lists (type='allergy')
+    medications     → prescriptions
+    active_problems → lists (type='medical_problem')
+    family_history  → lists (type='family_history')
+    social_history  → history_data (upsert, non-empty fields only)
+  raw backup        → lists (type='copilot_raw_extraction')
+        ↓
+All written rows tagged [copilot:extracted:doc_id:{id}] in comments/note
+```
+
+Deduplication runs before every insert: medications are checked by RxNorm code first, then normalized drug name (lowercased, dosage-form suffixes stripped). Problems check by ICD-10 code first, then title. Allergies check by substance name. If a match is found the row is skipped and logged.
+
+`DocumentStorageService.isDocumentExtracted()` checks all three stores (procedure_result, lists extraction marker, raw backup) before re-processing a document, making uploads idempotent.
+
 ### RAG corpus
 
 Guideline documents live in `sidecar/app/rag/corpus/`:

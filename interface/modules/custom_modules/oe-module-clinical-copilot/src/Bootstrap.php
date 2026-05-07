@@ -74,6 +74,14 @@ final class Bootstrap
             return (new CopilotController())->documents($request);
         });
 
+        $event->addToRouteMap('DELETE /api/copilot/documents/:documentId', static function ($documentId, $request) {
+            return (new CopilotController())->deleteDocument($request, (int) $documentId);
+        });
+
+        $event->addToRouteMap('POST /api/copilot/documents/upload', static function ($request) {
+            return (new CopilotController())->uploadDocument($request);
+        });
+
         $event->addToRouteMap('POST /api/copilot/extract-documents', static function ($request) {
             return (new CopilotController())->extractDocuments($request);
         });

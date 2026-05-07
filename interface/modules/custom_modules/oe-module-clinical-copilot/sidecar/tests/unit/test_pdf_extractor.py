@@ -6,7 +6,7 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
-from app.extraction.pdf_extractor import PdfExtractor
+from app.extraction.document_extractor import DocumentExtractor as PdfExtractor
 from app.extraction.schemas import IntakeForm, LabReport
 
 
@@ -16,7 +16,7 @@ class TestExtractText:
     def setup_method(self) -> None:
         self.extractor = PdfExtractor(anthropic_api_key="test-key")
 
-    @patch("app.extraction.pdf_extractor.pdfplumber")
+    @patch("app.extraction.document_extractor.pdfplumber")
     def test_extract_text_with_pdfplumber(self, mock_pdfplumber: MagicMock) -> None:
         """pdfplumber returns sufficient text, no vision fallback needed."""
         mock_page = MagicMock()
@@ -29,11 +29,11 @@ class TestExtractText:
 
         mock_pdfplumber.open.return_value = mock_pdf
 
-        result = self.extractor._extract_text(b"fake-pdf-bytes")
+        result = self.extractor._extract_text_from_pdf(b"fake-pdf-bytes")
         assert "Hemoglobin" in result
         assert len(result) >= 50
 
-    @patch("app.extraction.pdf_extractor.pdfplumber")
+    @patch("app.extraction.document_extractor.pdfplumber")
     def test_falls_back_to_vision_when_text_sparse(self, mock_pdfplumber: MagicMock) -> None:
         """Falls back to Claude Vision when pdfplumber extracts < 50 chars."""
         mock_page = MagicMock()
@@ -46,8 +46,8 @@ class TestExtractText:
 
         mock_pdfplumber.open.return_value = mock_pdf
 
-        with patch.object(self.extractor, "_extract_with_vision", return_value="Vision extracted text with lots of content here") as mock_vision:
-            result = self.extractor._extract_text(b"fake-pdf-bytes")
+        with patch.object(self.extractor, "_extract_with_vision_pdf", return_value="Vision extracted text with lots of content here") as mock_vision:
+            result = self.extractor._extract_text_from_pdf(b"fake-pdf-bytes")
             mock_vision.assert_called_once_with(b"fake-pdf-bytes")
             assert result == "Vision extracted text with lots of content here"
 
@@ -81,7 +81,8 @@ class TestExtractLab:
         }
 
         with (
-            patch.object(self.extractor, "_extract_text", return_value="Hemoglobin 14.2 g/dL ref 12.0-17.5 collected 2026-01-15"),
+            patch("app.extraction.document_extractor._extract_page_words", return_value=[]),
+            patch.object(self.extractor, "_extract_text_from_pdf", return_value="Hemoglobin 14.2 g/dL ref 12.0-17.5 collected 2026-01-15"),
             patch.object(self.extractor, "_call_claude", return_value=claude_response),
         ):
             report = self.extractor.extract_lab(b"fake-pdf", "doc-123")
@@ -96,7 +97,8 @@ class TestExtractLab:
     def test_extract_lab_returns_none_on_invalid_response(self) -> None:
         """extract_lab returns None when Claude returns unparseable JSON."""
         with (
-            patch.object(self.extractor, "_extract_text", return_value="Some extracted text here that is long enough"),
+            patch("app.extraction.document_extractor._extract_page_words", return_value=[]),
+            patch.object(self.extractor, "_extract_text_from_pdf", return_value="Some extracted text here that is long enough"),
             patch.object(self.extractor, "_call_claude", return_value={"invalid": "structure"}),
         ):
             report = self.extractor.extract_lab(b"fake-pdf", "doc-123")
@@ -106,7 +108,8 @@ class TestExtractLab:
     def test_extract_lab_returns_none_on_exception(self) -> None:
         """extract_lab returns None when _call_claude raises an exception."""
         with (
-            patch.object(self.extractor, "_extract_text", return_value="Some extracted text here that is long enough"),
+            patch("app.extraction.document_extractor._extract_page_words", return_value=[]),
+            patch.object(self.extractor, "_extract_text_from_pdf", return_value="Some extracted text here that is long enough"),
             patch.object(self.extractor, "_call_claude", side_effect=Exception("API error")),
         ):
             report = self.extractor.extract_lab(b"fake-pdf", "doc-123")
@@ -165,7 +168,8 @@ class TestExtractIntake:
     def test_extract_intake_parses_full_response(self) -> None:
         """extract_intake returns IntakeForm with all new fields populated."""
         with (
-            patch.object(self.extractor, "_extract_text", return_value="intake form text " * 10),
+            patch("app.extraction.document_extractor._extract_page_words", return_value=[]),
+            patch.object(self.extractor, "_extract_text_from_pdf", return_value="intake form text " * 10),
             patch.object(self.extractor, "_call_claude", return_value=self._minimal_claude_response()),
         ):
             form = self.extractor.extract_intake(b"fake-pdf", "intake-001")
@@ -202,7 +206,8 @@ class TestExtractIntake:
         del response["social_history"]
 
         with (
-            patch.object(self.extractor, "_extract_text", return_value="intake form text " * 10),
+            patch("app.extraction.document_extractor._extract_page_words", return_value=[]),
+            patch.object(self.extractor, "_extract_text_from_pdf", return_value="intake form text " * 10),
             patch.object(self.extractor, "_call_claude", return_value=response),
         ):
             form = self.extractor.extract_intake(b"fake-pdf", "intake-001")
@@ -215,7 +220,8 @@ class TestExtractIntake:
     def test_extract_intake_returns_none_on_invalid_response(self) -> None:
         """extract_intake returns None when Claude returns an unparseable structure."""
         with (
-            patch.object(self.extractor, "_extract_text", return_value="intake form text " * 10),
+            patch("app.extraction.document_extractor._extract_page_words", return_value=[]),
+            patch.object(self.extractor, "_extract_text_from_pdf", return_value="intake form text " * 10),
             patch.object(self.extractor, "_call_claude", return_value={"invalid": "structure"}),
         ):
             form = self.extractor.extract_intake(b"fake-pdf", "intake-001")
@@ -225,7 +231,8 @@ class TestExtractIntake:
     def test_extract_intake_returns_none_on_exception(self) -> None:
         """extract_intake returns None when _call_claude raises an exception."""
         with (
-            patch.object(self.extractor, "_extract_text", return_value="intake form text " * 10),
+            patch("app.extraction.document_extractor._extract_page_words", return_value=[]),
+            patch.object(self.extractor, "_extract_text_from_pdf", return_value="intake form text " * 10),
             patch.object(self.extractor, "_call_claude", side_effect=Exception("API error")),
         ):
             form = self.extractor.extract_intake(b"fake-pdf", "intake-001")

@@ -570,11 +570,124 @@
     font-size: 0.85rem;
 }
 
+.copilot-doc-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 0.5rem;
+}
+
 .copilot-documents-panel h3 {
     font-size: 0.8rem;
     font-weight: 600;
     color: #333;
-    margin: 0 0 0.5rem 0;
+    margin: 0;
+}
+
+.copilot-doc-header-actions {
+    display: flex;
+    align-items: center;
+    gap: 0.35rem;
+}
+
+.copilot-doc-upload-btn {
+    background: #eff6ff;
+    border: 1px solid #93c5fd;
+    border-radius: 4px;
+    color: #1d4ed8;
+    font-size: 0.7rem;
+    font-weight: 600;
+    line-height: 1;
+    cursor: pointer;
+    padding: 0.25rem 0.45rem;
+    transition: color 0.15s, background 0.15s, border-color 0.15s;
+    white-space: nowrap;
+}
+
+.copilot-doc-upload-btn:hover {
+    background: #dbeafe;
+    border-color: #60a5fa;
+}
+
+.copilot-doc-refresh {
+    background: none;
+    border: 1px solid #d1d5db;
+    border-radius: 4px;
+    color: #6b7280;
+    font-size: 0.9rem;
+    line-height: 1;
+    cursor: pointer;
+    padding: 0.2rem 0.35rem;
+    transition: color 0.15s, background 0.15s;
+}
+
+.copilot-doc-refresh:hover {
+    color: #1d4ed8;
+    background: #eff6ff;
+}
+
+.copilot-doc-upload-status {
+    padding: 0.5rem 0.6rem;
+    background: #f8fafc;
+    border: 1px solid #e2e8f0;
+    border-radius: 6px;
+    margin-bottom: 0.5rem;
+}
+
+.copilot-upload-steps {
+    display: flex;
+    align-items: center;
+    gap: 0.3rem;
+    margin-bottom: 0.35rem;
+}
+
+.copilot-upload-step {
+    font-size: 0.65rem;
+    color: #94a3b8;
+    font-weight: 500;
+}
+
+.copilot-upload-step.active {
+    color: #1d4ed8;
+    font-weight: 700;
+}
+
+.copilot-upload-step-sep {
+    font-size: 0.6rem;
+    color: #cbd5e1;
+}
+
+.copilot-upload-bar-track {
+    height: 4px;
+    background: #e2e8f0;
+    border-radius: 2px;
+    overflow: hidden;
+    margin-bottom: 0.3rem;
+}
+
+.copilot-upload-bar-fill {
+    height: 100%;
+    background: #3b82f6;
+    border-radius: 2px;
+    transition: width 0.4s ease;
+}
+
+.copilot-upload-bar-error {
+    background: #ef4444;
+}
+
+.copilot-upload-label {
+    font-size: 0.7rem;
+    color: #475569;
+    text-align: center;
+}
+
+.copilot-doc-upload-error .copilot-upload-label {
+    color: #dc2626;
+}
+
+.copilot-doc-upload-error .copilot-upload-step.active {
+    color: #dc2626;
 }
 
 .copilot-doc-item {
@@ -586,6 +699,26 @@
     border-radius: 6px;
     margin-bottom: 0.4rem;
     background: #fafafa;
+    position: relative;
+}
+
+.copilot-doc-delete {
+    flex-shrink: 0;
+    align-self: center;
+    background: none;
+    border: none;
+    color: #9ca3af;
+    font-size: 1.1rem;
+    line-height: 1;
+    cursor: pointer;
+    padding: 0.15rem 0.3rem;
+    border-radius: 4px;
+    transition: color 0.15s, background 0.15s;
+}
+
+.copilot-doc-delete:hover {
+    color: #dc2626;
+    background: #fef2f2;
 }
 
 .copilot-doc-icon {
@@ -646,6 +779,67 @@
     line-height: 1rem;
     text-align: center;
     font-weight: 700;
+}
+
+/* -- Per-document extraction progress bar -- */
+
+.copilot-doc-progress {
+    margin-top: 0.35rem;
+    display: flex;
+    align-items: center;
+    gap: 0.4rem;
+}
+
+.copilot-doc-progress-bar {
+    flex: 1;
+    height: 4px;
+    background: #e5e7eb;
+    border-radius: 2px;
+    overflow: hidden;
+}
+
+.copilot-doc-progress-fill {
+    height: 100%;
+    width: 0%;
+    background: #3b82f6;
+    border-radius: 2px;
+    transition: width 0.4s ease;
+}
+
+.copilot-doc-progress-fill.copilot-doc-progress-active {
+    width: 100%;
+    animation: copilot-progress-indeterminate 1.5s ease-in-out infinite;
+    background: linear-gradient(90deg, #3b82f6 0%, #60a5fa 50%, #3b82f6 100%);
+    background-size: 200% 100%;
+}
+
+@keyframes copilot-progress-indeterminate {
+    0%   { background-position: 200% 0; }
+    100% { background-position: -200% 0; }
+}
+
+.copilot-doc-progress-label {
+    font-size: 0.65rem;
+    color: #6b7280;
+    white-space: nowrap;
+}
+
+/* -- Per-document inline debug -- */
+
+.copilot-doc-debug-inline {
+    margin-top: 0.4rem;
+    border-top: none;
+    padding-top: 0;
+}
+
+.copilot-doc-debug-inline .copilot-debug-toggle {
+    font-size: 0.65rem;
+    padding: 0.2rem 0.4rem;
+}
+
+.copilot-doc-debug-inline .copilot-debug-pre {
+    max-height: 250px;
+    font-size: 0.62rem;
 }
 
 /* -- Dev debug section (RAG response dump) -- */
