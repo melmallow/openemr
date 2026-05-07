@@ -184,12 +184,19 @@
                         title.className = 'copilot-pdf-title';
                         title.textContent = docName || 'Document';
                         viewer.appendChild(title);
+                        var wrapper = document.createElement('div');
+                        wrapper.className = 'copilot-pdf-page-wrapper';
                         var img = document.createElement('img');
+                        img.className = 'copilot-pdf-canvas';
                         img.src = url;
                         img.style.maxWidth = '100%';
                         img.style.display = 'block';
-                        img.style.margin = '0 auto';
-                        viewer.appendChild(img);
+                        wrapper.appendChild(img);
+                        viewer.appendChild(_buildZoomToolbar(wrapper));
+                        var scrollArea = document.createElement('div');
+                        scrollArea.className = 'copilot-pdf-scroll-area';
+                        scrollArea.appendChild(wrapper);
+                        viewer.appendChild(scrollArea);
                     });
                 }
                 return resp.arrayBuffer().then(function (buf) {
@@ -240,6 +247,46 @@
         document.head.appendChild(script);
     }
 
+    function _buildZoomToolbar(wrapper) {
+        var zoomLevel = 1.0;
+        var toolbar = document.createElement('div');
+        toolbar.className = 'copilot-pdf-zoom-toolbar';
+
+        var outBtn = document.createElement('button');
+        outBtn.type = 'button';
+        outBtn.className = 'copilot-pdf-zoom-btn';
+        outBtn.innerHTML = '&#x1F50D;&#x2212;';
+        outBtn.title = 'Zoom out';
+
+        var label = document.createElement('span');
+        label.className = 'copilot-pdf-zoom-label';
+        label.textContent = '100%';
+
+        var inBtn = document.createElement('button');
+        inBtn.type = 'button';
+        inBtn.className = 'copilot-pdf-zoom-btn';
+        inBtn.innerHTML = '&#x1F50D;&#x2B;';
+        inBtn.title = 'Zoom in';
+
+        function applyZoom() {
+            label.textContent = Math.round(zoomLevel * 100) + '%';
+            wrapper.style.transformOrigin = 'top left';
+            wrapper.style.transform = 'scale(' + zoomLevel + ')';
+        }
+
+        outBtn.addEventListener('click', function () {
+            if (zoomLevel > 0.5) { zoomLevel = Math.round((zoomLevel - 0.25) * 100) / 100; applyZoom(); }
+        });
+        inBtn.addEventListener('click', function () {
+            if (zoomLevel < 3.0) { zoomLevel = Math.round((zoomLevel + 0.25) * 100) / 100; applyZoom(); }
+        });
+
+        toolbar.appendChild(outBtn);
+        toolbar.appendChild(label);
+        toolbar.appendChild(inBtn);
+        return toolbar;
+    }
+
     function _renderPage(pdfjsLib, container, pdfData, pageIndex, bboxes, docName) {
         pdfjsLib.getDocument({ data: pdfData }).promise.then(function (pdf) {
             return pdf.getPage(pageIndex + 1);
@@ -253,7 +300,13 @@
 
             var wrapper = document.createElement('div');
             wrapper.className = 'copilot-pdf-page-wrapper';
-            container.appendChild(wrapper);
+
+            container.appendChild(_buildZoomToolbar(wrapper));
+
+            var scrollArea = document.createElement('div');
+            scrollArea.className = 'copilot-pdf-scroll-area';
+            scrollArea.appendChild(wrapper);
+            container.appendChild(scrollArea);
 
             var containerWidth = container.clientWidth - 16;
             var viewport = page.getViewport({ scale: 1.0 });

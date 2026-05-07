@@ -925,11 +925,48 @@
     padding: 2rem 0;
 }
 
+.copilot-pdf-zoom-toolbar {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.5rem;
+    padding: 0.35rem 0;
+    border-bottom: 1px solid #e5e7eb;
+    margin-bottom: 0.35rem;
+}
+
+.copilot-pdf-zoom-btn {
+    background: #f3f4f6;
+    border: 1px solid #d1d5db;
+    border-radius: 4px;
+    padding: 0.15rem 0.5rem;
+    cursor: pointer;
+    font-size: 0.75rem;
+    line-height: 1;
+    color: #374151;
+}
+
+.copilot-pdf-zoom-btn:hover { background: #e5e7eb; }
+
+.copilot-pdf-zoom-label {
+    font-size: 0.75rem;
+    font-weight: 600;
+    color: #6b7280;
+    min-width: 2.5rem;
+    text-align: center;
+}
+
+.copilot-pdf-scroll-area {
+    overflow: auto;
+    max-height: calc(100vh - 200px);
+}
+
 .copilot-pdf-page-wrapper {
     position: relative;
     display: block;
     overflow: hidden;
     background: #fff;
+    transform-origin: top left;
 }
 
 .copilot-pdf-canvas {
