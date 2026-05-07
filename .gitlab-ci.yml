@@ -1,0 +1,39 @@
+stages:
+  - test
+
+clinical_copilot_eval_gate:
+  stage: test
+  image: python:3.12
+  allow_failure: false
+  interruptible: true
+  rules:
+    # Block every MR unconditionally — any code change can regress eval behaviour.
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+    # Always run on the default branch so the baseline stays honest.
+    - if: '$CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
+    # On feature branches, only run when copilot module files change.
+    - if: '$CI_COMMIT_BRANCH'
+      changes:
+        - interface/modules/custom_modules/oe-module-clinical-copilot/**/*
+  variables:
+    SIDECAR_DIR: "$CI_PROJECT_DIR/interface/modules/custom_modules/oe-module-clinical-copilot/sidecar"
+    JUNIT_PATH: "$CI_PROJECT_DIR/eval-junit.xml"
+  before_script:
+    - python --version
+    - pip install --upgrade pip --quiet
+    - pip install -r $SIDECAR_DIR/requirements.txt --quiet
+    - pip install -e "$SIDECAR_DIR[dev]" --quiet
+  script:
+    - cd $SIDECAR_DIR
+    # Run eval suite and write JUnit report to a stable path for artifact capture.
+    - python -m pytest tests/eval/ -v --tb=short --junitxml "$JUNIT_PATH"
+    # Enforce regression and pass-threshold policy against the JUnit output.
+    - python -m tests.eval.gate_policy --eval-dir tests/eval --junit-path "$JUNIT_PATH"
+  artifacts:
+    # Capture the report even on failure so MR test results tab always populates.
+    when: always
+    reports:
+      junit: eval-junit.xml
+    paths:
+      - eval-junit.xml
+    expire_in: 30 days
