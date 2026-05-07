@@ -933,6 +933,10 @@
     padding: 0.35rem 0;
     border-bottom: 1px solid #e5e7eb;
     margin-bottom: 0.35rem;
+    position: sticky;
+    top: 0;
+    background: #fff;
+    z-index: 2;
 }
 
 .copilot-pdf-zoom-btn {
@@ -957,8 +961,7 @@
 }
 
 .copilot-pdf-scroll-area {
-    overflow: auto;
-    max-height: calc(100vh - 200px);
+    overflow: visible;
 }
 
 .copilot-pdf-page-wrapper {

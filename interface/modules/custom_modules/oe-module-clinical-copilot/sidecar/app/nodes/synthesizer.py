@@ -281,15 +281,22 @@ def _enrich_citations_with_bboxes(
 
     bbox_lookup: dict[tuple[str, str], dict] = {}
     doc_bboxes: dict[str, list[dict]] = {}  # source_id → [bbox, ...]
-    for result in extracted_data.get("results", []):
-        cite = result.get("source_citation")
+
+    def _index_citation(cite: dict, fallback_field: str = "") -> None:
         if not cite or not isinstance(cite, dict):
-            continue
+            return
         source_id = str(cite.get("source_id", ""))
-        field_id = cite.get("field_or_chunk_id", result.get("test_name", ""))
+        field_id = cite.get("field_or_chunk_id", fallback_field)
         if source_id and cite.get("bbox"):
             bbox_lookup[(source_id, field_id)] = cite["bbox"]
             doc_bboxes.setdefault(source_id, []).append(cite["bbox"])
+
+    # Index per-result citations (lab reports)
+    for result in extracted_data.get("results", []):
+        _index_citation(result.get("source_citation"), result.get("test_name", ""))
+
+    # Index top-level citation (intake forms)
+    _index_citation(extracted_data.get("source_citation"), "intake_form")
 
     for citation in citations:
         if citation.get("source_type") != "patient_document":

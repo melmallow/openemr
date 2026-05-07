@@ -147,6 +147,31 @@ class TestEnrichCitationsWithBboxes:
         assert result[0]["bbox"] is not None
         assert result[0]["bbox"]["page"] == 0
 
+    def test_intake_form_top_level_citation_bbox(self) -> None:
+        """Intake forms store bbox in top-level source_citation, not in results."""
+        citations = [
+            {
+                "cite_id": 1,
+                "source_type": "patient_document",
+                "source_id": "42",
+                "field_or_chunk_id": "medications",
+                "quote_or_value": "Metformin 1000mg",
+            }
+        ]
+        extracted_data = {
+            "results": [],
+            "source_citation": {
+                "source_id": "42",
+                "field_or_chunk_id": "intake_form",
+                "bbox": {"page": 0, "x0": 50, "y0": 100, "x1": 500, "y1": 700,
+                         "page_width": 612, "page_height": 792},
+            },
+        }
+        result = _enrich_citations_with_bboxes(citations, extracted_data)
+
+        assert result[0]["bbox"] is not None
+        assert result[0]["bbox"]["x0"] == 50
+
     def test_unmatched_document_gets_null_bbox(self) -> None:
         """When source_id doesn't match any extraction, bbox is None."""
         citations = [
