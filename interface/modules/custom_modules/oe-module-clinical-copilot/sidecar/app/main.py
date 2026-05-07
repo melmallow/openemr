@@ -65,6 +65,7 @@ class OrchestrateRequest(BaseModel):
     patient_context: str = ""
     document_references: list[dict] = []
     previous_extractions: dict | None = None
+    document_files: dict[str, str] = {}  # doc_id → base64-encoded PDF bytes
     request_id: str = ""
 
 
@@ -95,5 +96,6 @@ def orchestrate(req: OrchestrateRequest) -> dict:
         patient_context=req.patient_context,
         document_references=req.document_references,
         previous_extractions=req.previous_extractions,
+        document_files=req.document_files,
         request_id=req.request_id,
     )

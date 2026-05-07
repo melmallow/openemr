@@ -125,7 +125,10 @@ def synthesizer(state: CopilotState) -> CopilotState:
 
     # Enrich LLM-emitted citations with bbox data from stored extractions
     extracted_data = state.get("extracted_data")
-    page_words = state.get("page_words", [])
+    # page_words can come from state (upload flow) or embedded in extracted_data (chat flow)
+    page_words = state.get("page_words") or (
+        extracted_data.get("_page_words", []) if extracted_data else []
+    )
     if llm_citations:
         enriched_citations = _enrich_citations_with_bboxes(llm_citations, extracted_data, page_words)
     else:

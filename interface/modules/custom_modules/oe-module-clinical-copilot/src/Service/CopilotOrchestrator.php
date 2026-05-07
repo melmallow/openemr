@@ -399,6 +399,9 @@ final class CopilotOrchestrator
         // Fetch previously extracted data so question-only flows can cite source documents
         $previousExtractions = $this->fetchPreviousExtractions($patientUuid);
 
+        // Fetch raw document bytes so synthesizer can search for citation quotes in PDFs
+        $documentFiles = $this->fetchDocumentFiles($documentReferences);
+
         $result = $this->sidecarClient->orchestrate(
             $message,
             $patientUuid,
@@ -408,6 +411,7 @@ final class CopilotOrchestrator
             $patientContext,
             $documentReferences,
             $previousExtractions,
+            $documentFiles,
         );
 
         $latencyMs = (int) round((microtime(true) - $t0) * 1000);
@@ -467,6 +471,49 @@ final class CopilotOrchestrator
                 ORDER BY d.date DESC";
 
         return \OpenEMR\Common\Database\QueryUtils::fetchRecords($sql, [$pid]);
+    }
+
+    /**
+     * Fetch raw file bytes for each document reference so the sidecar can search
+     * for citation quotes in the PDF text and produce precise bounding boxes.
+     *
+     * @param list<array{id: int|string, name: string, date: string, category: string}> $documentReferences
+     * @return array<string, string> Map of document_id → base64-encoded file bytes (PDFs only)
+     */
+    private function fetchDocumentFiles(array $documentReferences): array
+    {
+        $files = [];
+        foreach ($documentReferences as $ref) {
+            $docId = (int) ($ref['id'] ?? 0);
+            if ($docId <= 0) {
+                continue;
+            }
+            try {
+                $doc = new \Document($docId);
+                $url = $doc->get_url();
+                if ($url === '') {
+                    continue;
+                }
+                // Only fetch PDFs — images don't need pdfplumber word extraction
+                $mimetype = $doc->get_mimetype();
+                if ($mimetype !== 'application/pdf') {
+                    continue;
+                }
+                $path = str_replace('file://', '', $url);
+                if (is_file($path)) {
+                    $bytes = file_get_contents($path);
+                    if ($bytes !== false) {
+                        $files[(string) $docId] = base64_encode($bytes);
+                    }
+                }
+            } catch (\Throwable $e) {
+                $this->logger->debug('Could not fetch document file', [
+                    'document_id' => $docId,
+                    'exception' => $e,
+                ]);
+            }
+        }
+        return $files;
     }
 
     /**

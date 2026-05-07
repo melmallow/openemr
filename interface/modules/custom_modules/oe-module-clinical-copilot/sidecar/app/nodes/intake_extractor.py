@@ -63,6 +63,11 @@ def intake_extractor(state: CopilotState) -> CopilotState:
     tool_trace = list(state.get("tool_trace", []))
     tool_trace.append(trace_entry)
 
+    # Embed page_words inside extracted_data so they survive the PHP round-trip
+    # (PHP stores extracted_data and sends it back as previous_extractions on chat)
+    if extracted_data is not None and page_words:
+        extracted_data["_page_words"] = page_words
+
     return {
         **state,
         "extracted_data": extracted_data,
