@@ -316,6 +316,7 @@
                 return;
             }
 
+            seedKnownDocs(docs);
             renderDocumentsList(docs);
             await renderExtractionDebugAfterPanel();
         } catch (e) {
@@ -639,6 +640,80 @@
             }
         } catch (e) {
             alert('Failed to delete document.');
+        }
+    }
+
+    // ── Document upload watcher ──────────────────────────────────────────────
+    // Polls for newly uploaded documents so extraction starts automatically
+    // after a user uploads a Lab Report or Patient Information document,
+    // without requiring a page reload or widget reinit.
+    var _knownDocIds = {};        // { docId: true } — IDs we already know about
+    var _docWatcherTimer = null;
+    var DOC_WATCH_INTERVAL_MS = 15000; // 15 seconds
+
+    function startDocumentWatcher() {
+        stopDocumentWatcher();
+        _docWatcherTimer = setInterval(checkForNewDocuments, DOC_WATCH_INTERVAL_MS);
+    }
+
+    function stopDocumentWatcher() {
+        if (_docWatcherTimer) {
+            clearInterval(_docWatcherTimer);
+            _docWatcherTimer = null;
+        }
+    }
+
+    /**
+     * Seed the known-doc set from an array of doc objects (e.g. from fetchDocuments).
+     */
+    function seedKnownDocs(docs) {
+        _knownDocIds = {};
+        if (Array.isArray(docs)) {
+            docs.forEach(function (d) { _knownDocIds[d.id] = true; });
+        }
+    }
+
+    /**
+     * Lightweight poll: fetch the document list and check for new unextracted docs.
+     * If found, trigger extraction and refresh the UI.
+     */
+    async function checkForNewDocuments() {
+        var apiCsrf = getApiCsrfToken();
+        if (!apiCsrf) { return; }
+        try {
+            if (typeof top !== 'undefined' && typeof top.restoreSession === 'function') {
+                top.restoreSession();
+            }
+            var response = await fetch(resolveApiBaseUrl() + '/apis/default/api/copilot/documents', {
+                method: 'GET',
+                credentials: 'same-origin',
+                headers: { APICSRFTOKEN: apiCsrf }
+            });
+            var payload = await response.json().catch(function () { return {}; });
+            var docs = unwrapApiPayload(payload);
+            if (!response.ok || !Array.isArray(docs)) { return; }
+
+            // Detect new unextracted documents
+            var hasNewUnextracted = false;
+            docs.forEach(function (doc) {
+                if (!_knownDocIds[doc.id]) {
+                    _knownDocIds[doc.id] = true;
+                    if (!doc.extracted) {
+                        hasNewUnextracted = true;
+                    }
+                }
+            });
+
+            if (hasNewUnextracted) {
+                // New docs found — trigger extraction
+                await triggerExtraction();
+                // Refresh the documents panel if it's currently visible
+                if (docsPanelActive) {
+                    fetchDocuments();
+                }
+            }
+        } catch (e) {
+            // Non-critical — silently skip
         }
     }
 
@@ -1776,6 +1851,24 @@
     }
 
     triggerExtraction();
+    // Seed known-doc IDs so the upload watcher has a baseline, then start polling
+    (async function () {
+        var apiCsrf = getApiCsrfToken();
+        if (!apiCsrf) { startDocumentWatcher(); return; }
+        try {
+            if (typeof top !== 'undefined' && typeof top.restoreSession === 'function') {
+                top.restoreSession();
+            }
+            var resp = await fetch(resolveApiBaseUrl() + '/apis/default/api/copilot/documents', {
+                method: 'GET', credentials: 'same-origin',
+                headers: { APICSRFTOKEN: apiCsrf }
+            });
+            var pl = await resp.json().catch(function () { return {}; });
+            var docs = unwrapApiPayload(pl);
+            if (resp.ok && Array.isArray(docs)) { seedKnownDocs(docs); }
+        } catch (e) { /* non-critical */ }
+        startDocumentWatcher();
+    })();
 
     // Expose reinit for patient switches. The demographics iframe calls this
     // via the inline bootstrap script when a new patient is loaded.
@@ -1820,6 +1913,9 @@
                 fetchBriefing();
             }
             triggerExtraction();
+            // Reset watcher for new patient
+            _knownDocIds = {};
+            startDocumentWatcher();
         }
     };
 })();
