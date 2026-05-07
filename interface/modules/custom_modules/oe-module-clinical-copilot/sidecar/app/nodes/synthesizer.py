@@ -115,14 +115,27 @@ def synthesizer(state: CopilotState) -> CopilotState:
         ],
     )
 
-    final_answer = response.content[0].text if response.content else "Unable to generate response."
+    raw_answer = response.content[0].text if response.content else "Unable to generate response."
+
+    # Parse structured citations from the LLM response
+    narrative, llm_citations = _parse_citation_block(raw_answer)
+
+    # Enrich LLM-emitted citations with bbox data from stored extractions
+    extracted_data = state.get("extracted_data")
+    if llm_citations:
+        enriched_citations = _enrich_citations_with_bboxes(llm_citations, extracted_data)
+    else:
+        # Fallback: use the existing extraction-based citation builder
+        enriched_citations = _extract_document_citations(extracted_data, doc_refs)
+        # Strip [[cite:N]] anchors from narrative since they have no matching metadata
+        narrative = re.sub(r"\[\[cite:\d+\]\]", "", narrative).strip()
 
     latency_ms = int((time.time() - t0) * 1000)
 
     trace_entry = {
         "node": "synthesizer",
         "decision": None,
-        "reason": f"Generated {len(final_answer)} char response",
+        "reason": f"Generated {len(narrative)} char response",
         "timestamp": datetime.now(timezone.utc).isoformat(),
         "latency_ms": latency_ms,
     }
@@ -130,14 +143,14 @@ def synthesizer(state: CopilotState) -> CopilotState:
     tool_trace = list(state.get("tool_trace", []))
     tool_trace.append(trace_entry)
 
-    # Add document-level citations from extracted data alongside guideline citations
-    citations = list(state.get("citations", []))
-    citations.extend(_extract_document_citations(state.get("extracted_data"), doc_refs))
+    # Merge guideline citations from evidence_retriever with document citations
+    all_citations = list(state.get("citations", []))
+    all_citations.extend(enriched_citations)
 
     return {
         **state,
-        "final_answer": final_answer,
-        "citations": citations,
+        "final_answer": narrative,
+        "citations": all_citations,
         "tool_trace": tool_trace,
     }
 
