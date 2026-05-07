@@ -281,13 +281,150 @@
         });
     }
 
+    var _uploadAccept = '.pdf,.jpg,.jpeg,.png,.gif,.webp,.tiff,.bmp';
+    var _docHeaderHtml = '<div class="copilot-doc-header">' +
+        '<h3>Patient Documents</h3>' +
+        '<div class="copilot-doc-header-actions">' +
+        '<button type="button" class="copilot-doc-upload-btn" id="copilot-upload-lab" title="Upload Lab Report">&#x2B; Lab</button>' +
+        '<button type="button" class="copilot-doc-upload-btn" id="copilot-upload-intake" title="Upload Intake Form">&#x2B; Intake</button>' +
+        '<button type="button" class="copilot-doc-refresh" id="copilot-doc-refresh" title="Refresh documents">&#x21BB;</button>' +
+        '</div></div>' +
+        '<input type="file" id="copilot-doc-file-input" accept="' + _uploadAccept + '" style="display:none">';
+
+    var _pendingUploadCategory = '';
+
+    function _attachDocHeaderHandlers() {
+        var refreshBtn = document.getElementById('copilot-doc-refresh');
+        if (refreshBtn) { refreshBtn.addEventListener('click', function () { fetchDocuments(); }); }
+
+        var labBtn = document.getElementById('copilot-upload-lab');
+        if (labBtn) { labBtn.addEventListener('click', function () { _startUpload('Lab Report'); }); }
+
+        var intakeBtn = document.getElementById('copilot-upload-intake');
+        if (intakeBtn) { intakeBtn.addEventListener('click', function () { _startUpload('Patient Information'); }); }
+
+        var fileInput = document.getElementById('copilot-doc-file-input');
+        if (fileInput) { fileInput.addEventListener('change', _handleFileSelected); }
+    }
+
+    function _startUpload(category) {
+        _pendingUploadCategory = category;
+        var fileInput = document.getElementById('copilot-doc-file-input');
+        if (fileInput) {
+            fileInput.value = '';
+            fileInput.click();
+        }
+    }
+
+    function _buildUploadProgressHtml(step, label, error) {
+        var pct = error ? 0 : Math.round((step / 3) * 100);
+        var barClass = error ? 'copilot-upload-bar-error' : '';
+        return '<div class="copilot-doc-upload-status' + (error ? ' copilot-doc-upload-error' : '') + '">' +
+            '<div class="copilot-upload-steps">' +
+            '<span class="copilot-upload-step' + (step >= 1 ? ' active' : '') + '">1. Upload</span>' +
+            '<span class="copilot-upload-step-sep">\u203A</span>' +
+            '<span class="copilot-upload-step' + (step >= 2 ? ' active' : '') + '">2. Extract</span>' +
+            '<span class="copilot-upload-step-sep">\u203A</span>' +
+            '<span class="copilot-upload-step' + (step >= 3 ? ' active' : '') + '">3. Save</span>' +
+            '</div>' +
+            '<div class="copilot-upload-bar-track"><div class="copilot-upload-bar-fill ' + barClass + '" style="width:' + pct + '%"></div></div>' +
+            '<div class="copilot-upload-label">' + escapeHtml(label) + '</div>' +
+            '</div>';
+    }
+
+    function _setUploadProgress(step, label, error) {
+        var el = docsPanel && docsPanel.querySelector('.copilot-doc-upload-status');
+        if (el) {
+            el.outerHTML = _buildUploadProgressHtml(step, label, error);
+        }
+    }
+
+    async function _handleFileSelected(e) {
+        var file = e.target.files && e.target.files[0];
+        if (!file || !_pendingUploadCategory) { return; }
+
+        var category = _pendingUploadCategory;
+        _pendingUploadCategory = '';
+
+        // Insert progress widget after header
+        if (docsPanel) {
+            var header = docsPanel.querySelector('.copilot-doc-header');
+            if (header) {
+                var tmp = document.createElement('div');
+                tmp.innerHTML = _buildUploadProgressHtml(1, 'Uploading ' + file.name + '\u2026', false);
+                header.after(tmp.firstChild);
+            }
+        }
+
+        try {
+            var base64 = await _fileToBase64(file);
+
+            var apiCsrf = getApiCsrfToken();
+            if (!apiCsrf) {
+                _setUploadProgress(1, 'Upload failed: no CSRF token.', true);
+                return;
+            }
+
+            if (typeof top !== 'undefined' && typeof top.restoreSession === 'function') {
+                top.restoreSession();
+            }
+
+            var response = await fetch(resolveApiBaseUrl() + '/apis/default/api/copilot/documents/upload', {
+                method: 'POST',
+                credentials: 'same-origin',
+                headers: { 'Content-Type': 'application/json', APICSRFTOKEN: apiCsrf },
+                body: JSON.stringify({
+                    file: base64,
+                    filename: file.name,
+                    category: category,
+                    mimetype: file.type || 'application/pdf'
+                })
+            });
+
+            var payload = await response.json().catch(function () { return {}; });
+            var data = unwrapApiPayload(payload);
+
+            if (!response.ok || (data && data.error)) {
+                _setUploadProgress(1, 'Upload failed: ' + ((data && data.error) || 'Unknown error'), true);
+                return;
+            }
+
+            // Step 2: Extracting
+            _setUploadProgress(2, 'Extracting data from ' + file.name + '\u2026', false);
+
+            await triggerExtraction();
+
+            // Step 3: Saving / refreshing
+            _setUploadProgress(3, 'Done! Refreshing\u2026', false);
+
+            fetchDocuments();
+        } catch (err) {
+            _setUploadProgress(1, 'Upload failed: ' + err.message, true);
+        }
+    }
+
+    function _fileToBase64(file) {
+        return new Promise(function (resolve, reject) {
+            var reader = new FileReader();
+            reader.onload = function () {
+                // Strip the data:...;base64, prefix
+                var result = reader.result;
+                var idx = result.indexOf(',');
+                resolve(idx >= 0 ? result.substring(idx + 1) : result);
+            };
+            reader.onerror = function () { reject(new Error('Failed to read file.')); };
+            reader.readAsDataURL(file);
+        });
+    }
+
     async function fetchDocuments() {
         if (!docsPanel) { return; }
         docsPanel.innerHTML = '<div class="copilot-doc-loading">Loading documents...</div>';
 
         var apiCsrf = getApiCsrfToken();
         if (!apiCsrf) {
-            docsPanel.innerHTML = '<div class="copilot-doc-empty">Unable to load documents (no CSRF token).</div>';
+            docsPanel.innerHTML = _docHeaderHtml + '<div class="copilot-doc-empty">Unable to load documents (no CSRF token).</div>';
+            _attachDocHeaderHandlers();
             return;
         }
 
@@ -305,7 +442,8 @@
             var docs = unwrapApiPayload(payload);
 
             if (!response.ok || !Array.isArray(docs) || docs.length === 0) {
-                docsPanel.innerHTML = '<div class="copilot-doc-empty">No documents found for this patient.</div>';
+                docsPanel.innerHTML = _docHeaderHtml + '<div class="copilot-doc-empty">No documents found for this patient.</div>';
+                _attachDocHeaderHandlers();
                 renderDebugSection();
                 await renderExtractionDebugAfterPanel();
                 return;
@@ -315,7 +453,8 @@
             renderDocumentsList(docs);
             await renderExtractionDebugAfterPanel();
         } catch (e) {
-            docsPanel.innerHTML = '<div class="copilot-doc-empty">Error loading documents.</div>';
+            docsPanel.innerHTML = _docHeaderHtml + '<div class="copilot-doc-empty">Error loading documents.</div>';
+            _attachDocHeaderHandlers();
             renderDebugSection();
             await renderExtractionDebugAfterPanel();
         }
@@ -323,8 +462,7 @@
 
     function renderDocumentsList(docs) {
         if (!docsPanel) { return; }
-        var html = '<div class="copilot-doc-header"><h3>Patient Documents</h3>' +
-            '<button type="button" class="copilot-doc-refresh" id="copilot-doc-refresh" title="Refresh documents">&#x21BB;</button></div>';
+        var html = _docHeaderHtml;
         docs.forEach(function (doc) {
             var icon = doc.mimetype === 'application/pdf' ? '&#x1F4C4;'
                 : (doc.mimetype && doc.mimetype.indexOf('image/') === 0 ? '&#x1F5BC;' : '&#x1F4CE;');
@@ -352,11 +490,7 @@
         });
         docsPanel.innerHTML = html;
         renderDebugSection();
-        // Attach refresh handler
-        var refreshBtn = document.getElementById('copilot-doc-refresh');
-        if (refreshBtn) {
-            refreshBtn.addEventListener('click', function () { fetchDocuments(); });
-        }
+        _attachDocHeaderHandlers();
         // Attach delete handlers via event delegation
         docsPanel.querySelectorAll('.copilot-doc-delete').forEach(function (btn) {
             btn.addEventListener('click', function (e) {

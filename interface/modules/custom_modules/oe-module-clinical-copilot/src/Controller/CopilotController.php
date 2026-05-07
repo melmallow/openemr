@@ -354,6 +354,103 @@ final class CopilotController
     }
 
     /**
+     * Upload a document (Lab Report or Intake Form) for the active patient.
+     *
+     * POST /api/copilot/documents/upload
+     * Body: { file: base64, filename: string, category: "Lab Report"|"Patient Information", mimetype?: string }
+     */
+    public function uploadDocument(HttpRestRequest $request): Response
+    {
+        ob_start();
+
+        try {
+            RestConfig::request_authorization_check($request, 'patients', 'demo');
+
+            $patientUuid = $this->patientContextResolver->resolveActivePatientUuidString($request);
+            if ($patientUuid === '') {
+                ob_end_clean();
+                return RestControllerHelper::responseHandler(['error' => 'No active patient in session.'], null, 400);
+            }
+
+            if (!$this->hasPatientAccess($request, $patientUuid)) {
+                ob_end_clean();
+                return RestControllerHelper::responseHandler(['error' => 'Not authorized for this patient.'], null, 403);
+            }
+
+            $payload = (array) json_decode((string) file_get_contents('php://input'), true);
+            $fileBase64 = trim((string) ($payload['file'] ?? ''));
+            $filename   = trim((string) ($payload['filename'] ?? ''));
+            $category   = trim((string) ($payload['category'] ?? ''));
+            $mimetype   = trim((string) ($payload['mimetype'] ?? 'application/pdf'));
+
+            if ($fileBase64 === '' || $filename === '') {
+                ob_end_clean();
+                return RestControllerHelper::responseHandler(['error' => 'file and filename are required.'], null, 400);
+            }
+
+            $allowedCategories = ['Lab Report', 'Patient Information'];
+            if (!in_array($category, $allowedCategories, true)) {
+                ob_end_clean();
+                return RestControllerHelper::responseHandler(['error' => 'category must be "Lab Report" or "Patient Information".'], null, 400);
+            }
+
+            if (!self::isSupportedMimetype($mimetype)) {
+                ob_end_clean();
+                return RestControllerHelper::responseHandler(['error' => 'Unsupported file type.'], null, 400);
+            }
+
+            $fileBytes = base64_decode($fileBase64, true);
+            if ($fileBytes === false || $fileBytes === '') {
+                ob_end_clean();
+                return RestControllerHelper::responseHandler(['error' => 'Invalid base64 file data.'], null, 400);
+            }
+
+            $pid = (int) $request->getSession()->get('pid', 0);
+
+            // Look up the category ID
+            $catRow = \OpenEMR\Common\Database\QueryUtils::fetchRecords(
+                "SELECT id FROM categories WHERE name = ?",
+                [$category]
+            );
+            if ($catRow === []) {
+                ob_end_clean();
+                return RestControllerHelper::responseHandler(['error' => 'Category not found in database.'], null, 500);
+            }
+            $categoryId = (int) $catRow[0]['id'];
+
+            // Create the document via OpenEMR's Document class
+            $doc = new \Document();
+            $error = $doc->createDocument(
+                $pid,
+                $categoryId,
+                $filename,
+                $mimetype,
+                $fileBytes,
+            );
+
+            if ($error !== '') {
+                ob_end_clean();
+                error_log('[CopilotController] createDocument error: ' . $error);
+                return RestControllerHelper::responseHandler(['error' => 'Failed to store document: ' . $error], null, 500);
+            }
+
+            $documentId = (int) $doc->get_id();
+
+            ob_end_clean();
+
+            return RestControllerHelper::responseHandler([
+                'document_id' => $documentId,
+                'filename' => $filename,
+                'category' => $category,
+            ], null, 200);
+        } catch (\Throwable $e) {
+            ob_end_clean();
+            error_log('[CopilotController] uploadDocument error: ' . $e->getMessage());
+            return RestControllerHelper::responseHandler(['error' => 'Failed to upload document.'], null, 500);
+        }
+    }
+
+    /**
      * Silently extract structured data from un-processed patient documents.
      *
      * POST /api/copilot/extract-documents
