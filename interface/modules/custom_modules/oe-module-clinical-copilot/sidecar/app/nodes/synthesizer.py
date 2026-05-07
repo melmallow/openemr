@@ -1,5 +1,7 @@
 """Synthesizer node: generates final grounded answer from extracted data + evidence."""
 
+import json
+import re
 import time
 from datetime import datetime, timezone
 
@@ -197,6 +199,33 @@ def _format_extracted_data(data: dict) -> str:
             parts.append(f"  - {f.get('relation', '?')}: {f.get('condition', '?')}")
 
     return "\n".join(parts)
+
+
+def _parse_citation_block(raw_response: str) -> tuple[str, list[dict]]:
+    """Split LLM response into narrative + structured citation list.
+
+    Looks for a fenced ```citations block at the end of the response.
+    Returns (narrative_with_cite_anchors, parsed_citation_list).
+    On parse failure, returns the raw text (with ```citations fence stripped)
+    and an empty list.
+    """
+    pattern = r"```citations\s*\n(.*?)```"
+    match = re.search(pattern, raw_response, re.DOTALL)
+    if not match:
+        return raw_response, []
+
+    narrative = raw_response[: match.start()].rstrip()
+    json_text = match.group(1).strip()
+
+    try:
+        citations = json.loads(json_text)
+    except (json.JSONDecodeError, ValueError):
+        return narrative, []
+
+    if not isinstance(citations, list):
+        return narrative, []
+
+    return narrative, citations
 
 
 def _extract_document_citations(
