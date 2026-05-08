@@ -384,7 +384,7 @@ final class SourceAttributionChecker
         $skipKeys = [
             // Universal internal fields
             'id', 'uuid', 'pid', 'pubpid', 'puuid', 'user', 'groupname', 'authorized',
-            'activity', 'modifydate', 'table', 'facility_id', 'external_id',
+            'activity', 'modifydate', 'table', 'facility_id', 'external_id', 'status',
             // Lab/procedure fields
             'procedure_result_id', 'document_id', 'result_status', 'range_low', 'range_high',
             'date_report', 'result_code', 'coding', 'subtype', 'date_ordered', 'order_status',
@@ -416,7 +416,15 @@ final class SourceAttributionChecker
                 if (in_array($value, [null, '', '0000-00-00', '0000-00-00 00:00:00'], true)) {
                     continue;
                 }
-                if (is_array($value) || is_object($value)) {
+                if (is_array($value)) {
+                    $count = count($value);
+                    if ($count > 0) {
+                        $label = ucwords(str_replace('_', ' ', $key));
+                        $parts[] = $label . ': ' . $count . ($count === 1 ? ' entry' : ' entries');
+                    }
+                    continue;
+                }
+                if (is_object($value)) {
                     continue;
                 }
                 $label = ucwords(str_replace('_', ' ', $key));
