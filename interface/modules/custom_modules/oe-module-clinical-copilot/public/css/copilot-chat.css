@@ -2,8 +2,8 @@
     position: fixed;
     right: 1rem;
     bottom: 0;
-    width: 460px;
-    height: 70vh;
+    width: 560px;
+    height: 78vh;
     min-width: 460px;
     min-height: 320px;
     max-width: 90vw;
@@ -902,22 +902,24 @@
 /* -- PDF viewer with bounding-box overlay -- */
 
 .copilot-doc-modal {
-    position: fixed;
+    position: absolute;
     inset: 0;
-    z-index: 11000;
-    background: rgba(17, 24, 39, 0.55);
+    z-index: 50;
+    background: rgba(17, 24, 39, 0.45);
     display: flex;
     align-items: center;
     justify-content: center;
-    padding: 1rem;
+    padding: 1.25rem;
 }
 
 .copilot-doc-modal-content {
-    width: min(96vw, 1100px);
-    max-height: 92vh;
+    width: 88%;
+    height: 88%;
+    max-width: none;
+    max-height: none;
     background: #fff;
     border-radius: 8px;
-    box-shadow: 0 16px 40px rgba(0, 0, 0, 0.28);
+    box-shadow: 0 12px 28px rgba(0, 0, 0, 0.32);
     overflow: hidden;
     display: flex;
     flex-direction: column;
@@ -943,6 +945,69 @@
 
 .copilot-doc-modal-close:hover {
     background: #f3f4f6;
+}
+
+/* -- Inline confirmation dialog -- */
+
+.copilot-confirm-overlay {
+    position: absolute;
+    inset: 0;
+    z-index: 60;
+    background: rgba(17, 24, 39, 0.45);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 1.25rem;
+}
+
+.copilot-confirm-dialog {
+    background: #fff;
+    border-radius: 8px;
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.22);
+    padding: 1.25rem 1.5rem 1rem;
+    max-width: 22rem;
+    width: 100%;
+}
+
+.copilot-confirm-msg {
+    font-size: 0.875rem;
+    color: #111827;
+    margin: 0 0 1rem;
+    line-height: 1.45;
+}
+
+.copilot-confirm-actions {
+    display: flex;
+    justify-content: flex-end;
+    gap: 0.5rem;
+}
+
+.copilot-confirm-cancel {
+    padding: 0.35rem 0.85rem;
+    border: 1px solid #d1d5db;
+    background: #f9fafb;
+    color: #374151;
+    border-radius: 5px;
+    font-size: 0.8rem;
+    cursor: pointer;
+}
+
+.copilot-confirm-cancel:hover {
+    background: #f3f4f6;
+}
+
+.copilot-confirm-ok {
+    padding: 0.35rem 0.85rem;
+    border: none;
+    background: #dc2626;
+    color: #fff;
+    border-radius: 5px;
+    font-size: 0.8rem;
+    cursor: pointer;
+}
+
+.copilot-confirm-ok:hover {
+    background: #b91c1c;
 }
 
 .copilot-pdf-viewer {

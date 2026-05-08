@@ -204,6 +204,10 @@
                                 var sourceWidth = Number(b.page_width) || img.naturalWidth || renderedWidth;
                                 var sourceHeight = Number(b.page_height) || img.naturalHeight || renderedHeight;
                                 if (!sourceWidth || !sourceHeight) { continue; }
+                                // Skip highlights covering >80% of the page (bad bbox data)
+                                var bboxArea = (b.x1 - b.x0) * (b.y1 - b.y0);
+                                var pageArea = sourceWidth * sourceHeight;
+                                if (pageArea > 0 && bboxArea / pageArea > 0.8) { continue; }
 
                                 var sx = renderedWidth / sourceWidth;
                                 var sy = renderedHeight / sourceHeight;
@@ -368,6 +372,11 @@
                     });
                     for (var i = 0; i < pageBboxes.length; i++) {
                         var b = pageBboxes[i];
+                        if (!b.page_width || !b.page_height) { continue; }
+                        // Skip highlights covering >80% of the page (bad bbox data)
+                        var bboxArea = (b.x1 - b.x0) * (b.y1 - b.y0);
+                        var pageArea = b.page_width * b.page_height;
+                        if (pageArea > 0 && bboxArea / pageArea > 0.8) { continue; }
                         var highlight = document.createElement('div');
                         highlight.className = 'copilot-pdf-highlight';
                         var sx = scaledViewport.width / b.page_width;
@@ -561,7 +570,7 @@
                 method: 'GET',
                 credentials: 'same-origin',
                 headers: { APICSRFTOKEN: apiCsrf }
-            }, 12000);
+            }, 20000);
             var payload = await response.json().catch(function () { return {}; });
             var docs = unwrapApiPayload(payload);
 
@@ -573,11 +582,19 @@
                 return;
             }
 
+            fetchDocuments._retried = false;
             seedKnownDocs(docs);
             renderDocumentsList(docs);
             maybeAutoTriggerExtraction(docs);
             await renderExtractionDebugAfterPanel();
         } catch (e) {
+            // Auto-retry once on timeout (cold-start or extraction blocking workers)
+            if (e && e.name === 'AbortError' && !fetchDocuments._retried) {
+                fetchDocuments._retried = true;
+                setTimeout(function () { fetchDocuments(); }, 3000);
+                return;
+            }
+            fetchDocuments._retried = false;
             var timeoutMsg = (e && e.name === 'AbortError')
                 ? 'Timed out loading documents. Please try again.'
                 : 'Error loading documents.';
@@ -844,7 +861,7 @@
                 method: 'POST',
                 credentials: 'same-origin',
                 headers: { APICSRFTOKEN: apiCsrf }
-            }, 65000);
+            }, 130000);
             var payload = await response.json().catch(function () { return {}; });
             var result = unwrapApiPayload(payload);
             if (!response.ok || (result && result.error)) {
@@ -897,32 +914,53 @@
         }
     }
 
+    function showConfirmDialog(message, onConfirm) {
+        var overlay = document.getElementById('copilot-confirm-overlay');
+        var msg     = document.getElementById('copilot-confirm-msg');
+        var okBtn   = document.getElementById('copilot-confirm-ok');
+        var cancelBtn = document.getElementById('copilot-confirm-cancel');
+        if (!overlay) { return; }
+        msg.textContent = message;
+        overlay.style.display = 'flex';
+        function cleanup() {
+            overlay.style.display = 'none';
+            okBtn.removeEventListener('click', handleOk);
+            cancelBtn.removeEventListener('click', handleCancel);
+        }
+        function handleOk() { cleanup(); onConfirm(); }
+        function handleCancel() { cleanup(); }
+        okBtn.addEventListener('click', handleOk);
+        cancelBtn.addEventListener('click', handleCancel);
+    }
+
     async function deleteDocument(docId) {
-        if (!confirm('Delete this document and all its extracted data (medications, allergies, labs, etc.)?')) {
-            return;
-        }
-        var apiCsrf = getApiCsrfToken();
-        if (!apiCsrf) { return; }
-        try {
-            if (typeof top !== 'undefined' && typeof top.restoreSession === 'function') {
-                top.restoreSession();
+        showConfirmDialog(
+            'Delete this document and all its extracted data (medications, allergies, labs, etc.)?',
+            async function () {
+                var apiCsrf = getApiCsrfToken();
+                if (!apiCsrf) { return; }
+                try {
+                    if (typeof top !== 'undefined' && typeof top.restoreSession === 'function') {
+                        top.restoreSession();
+                    }
+                    var response = await fetch(resolveApiBaseUrl() + '/apis/default/api/copilot/documents/' + docId, {
+                        method: 'DELETE',
+                        credentials: 'same-origin',
+                        headers: { APICSRFTOKEN: apiCsrf }
+                    });
+                    if (response.ok) {
+                        // Re-render the documents panel
+                        fetchDocuments();
+                    } else {
+                        var payload = await response.json().catch(function () { return {}; });
+                        var data = unwrapApiPayload(payload);
+                        alert('Failed to delete document: ' + ((data && data.error) || 'Unknown error'));
+                    }
+                } catch (e) {
+                    alert('Failed to delete document.');
+                }
             }
-            var response = await fetch(resolveApiBaseUrl() + '/apis/default/api/copilot/documents/' + docId, {
-                method: 'DELETE',
-                credentials: 'same-origin',
-                headers: { APICSRFTOKEN: apiCsrf }
-            });
-            if (response.ok) {
-                // Re-render the documents panel
-                fetchDocuments();
-            } else {
-                var payload = await response.json().catch(function () { return {}; });
-                var data = unwrapApiPayload(payload);
-                alert('Failed to delete document: ' + ((data && data.error) || 'Unknown error'));
-            }
-        } catch (e) {
-            alert('Failed to delete document.');
-        }
+        );
     }
 
     // ── Document upload watcher ──────────────────────────────────────────────
@@ -1081,6 +1119,15 @@
             '<div class="copilot-doc-modal-content">',
             '<button type="button" class="copilot-doc-modal-close" id="copilot-doc-modal-close" aria-label="Close document viewer">&times;</button>',
             '<div class="copilot-pdf-viewer" id="copilot-pdf-viewer" style="display:none;"></div>',
+            '</div>',
+            '</div>',
+            '<div class="copilot-confirm-overlay" id="copilot-confirm-overlay" style="display:none;">',
+            '<div class="copilot-confirm-dialog">',
+            '<p class="copilot-confirm-msg" id="copilot-confirm-msg"></p>',
+            '<div class="copilot-confirm-actions">',
+            '<button type="button" class="copilot-confirm-cancel" id="copilot-confirm-cancel">Cancel</button>',
+            '<button type="button" class="copilot-confirm-ok" id="copilot-confirm-ok">Delete</button>',
+            '</div>',
             '</div>',
             '</div>',
             '<div class="copilot-composer">',

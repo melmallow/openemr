@@ -9,7 +9,10 @@ from datetime import datetime, timezone
 from anthropic import Anthropic
 
 from app.config import settings
+from app.eval_outcome import evaluate_live
 from app.extraction.document_extractor import _find_bbox_for_quote
+from app.extraction.schemas import BoundingBox
+from app.observability import log_eval_scores, trace_generation
 from app.state import CopilotState
 
 logger = logging.getLogger(__name__)
@@ -143,6 +146,20 @@ def synthesizer(state: CopilotState) -> CopilotState:
 
     raw_answer = response.content[0].text if response.content else "Unable to generate response."
 
+    # Log the Anthropic call to LangFuse as a GENERATION so token counts and
+    # cost are surfaced in the Tracing UI and cost dashboards.
+    input_tokens = response.usage.input_tokens if response.usage else 0
+    output_tokens = response.usage.output_tokens if response.usage else 0
+    with trace_generation(
+        name="synthesizer_llm",
+        model=response.model,
+        parent_id=state.get("request_id", ""),
+        input_tokens=input_tokens,
+        output_tokens=output_tokens,
+        metadata={"request_id": state.get("request_id", "")},
+    ):
+        pass  # work is already done; context manager logs the generation on exit
+
     # Parse structured citations from the LLM response
     narrative, llm_citations = _parse_citation_block(raw_answer)
     if llm_citations:
@@ -179,26 +196,46 @@ def synthesizer(state: CopilotState) -> CopilotState:
 
     latency_ms = int((time.time() - t0) * 1000)
 
+    # Merge guideline citations from evidence_retriever with document citations
+    all_citations = list(state.get("citations", []))
+    all_citations.extend(enriched_citations)
+
+    # ── Per-encounter eval outcome ────────────────────────────────────────────
+    # Run deterministic quality checks against the live response and push each
+    # as a named LangFuse score so they appear alongside cost and latency in
+    # the Tracing UI.  Also carried in tool_trace back to the PHP orchestrator.
+    outcome = evaluate_live(
+        final_answer=narrative,
+        citations=all_citations,
+        extracted_data=state.get("extracted_data"),
+        evidence_chunks=state.get("evidence_chunks", []),
+        doc_type=state.get("doc_type"),
+    )
+    log_eval_scores(state.get("request_id", ""), outcome)
+    if outcome.get("failures"):
+        logger.info("eval_outcome failures: %s", outcome["failures"])
+
     trace_entry = {
         "node": "synthesizer",
         "decision": None,
         "reason": f"Generated {len(narrative)} char response",
         "timestamp": datetime.now(timezone.utc).isoformat(),
         "latency_ms": latency_ms,
+        "input_tokens": input_tokens,
+        "output_tokens": output_tokens,
+        "model": response.model,
+        "eval_outcome": outcome,
     }
 
     tool_trace = list(state.get("tool_trace", []))
     tool_trace.append(trace_entry)
-
-    # Merge guideline citations from evidence_retriever with document citations
-    all_citations = list(state.get("citations", []))
-    all_citations.extend(enriched_citations)
 
     return {
         **state,
         "final_answer": narrative,
         "citations": all_citations,
         "tool_trace": tool_trace,
+        "eval_outcome": outcome,
     }
 
 
@@ -604,6 +641,61 @@ def _enrich_citations_with_bboxes(
             intake_source_id = str(top_cite.get("source_id", "")) if top_cite else ""
             if intake_source_id:
                 _index_intake_field_bboxes(extracted_data, intake_source_id, page_words, bbox_lookup, doc_bboxes)
+
+        # Index Vision-derived per-field bboxes (image intake forms). This is
+        # the path that fires for photo/scan uploads where OCR substring
+        # matching can't reliably anchor each section, so we let Claude
+        # Vision report each section's coordinates directly.
+        #
+        # Two shapes are accepted:
+        #   1. _field_bboxes_by_doc: {doc_id: {field_id: bbox}} — produced by
+        #      the PHP merge step so multi-document patients keep each
+        #      document's coordinates intact.
+        #   2. _field_bboxes: {field_id: bbox} — flat shape produced by a
+        #      single fresh extraction (used by upload paths and tests). We
+        #      attribute it to the intake citation's source_id, falling back
+        #      to the sole uploaded doc when the LLM emitted a placeholder.
+        if isinstance(extracted_data, dict):
+            by_doc = extracted_data.get("_field_bboxes_by_doc")
+            if isinstance(by_doc, dict):
+                for doc_id_key, field_map in by_doc.items():
+                    if not isinstance(field_map, dict):
+                        continue
+                    sid = str(doc_id_key).strip()
+                    if not sid:
+                        continue
+                    for field_id, bbox_dict in field_map.items():
+                        if not isinstance(bbox_dict, dict):
+                            continue
+                        aliases = _field_aliases(str(field_id)) or {str(field_id)}
+                        for alias in aliases:
+                            # Vision-derived bboxes are higher signal for
+                            # image uploads than OCR fallback — let them win
+                            # on collisions with previously indexed bboxes.
+                            bbox_lookup[(sid, alias)] = bbox_dict
+                        doc_bboxes.setdefault(sid, []).append(bbox_dict)
+
+            flat = extracted_data.get("_field_bboxes")
+            if isinstance(flat, dict) and flat:
+                top_cite = extracted_data.get("source_citation") or {}
+                intake_source_id = str(top_cite.get("source_id", "")).strip()
+                source_ids_for_index = [intake_source_id] if intake_source_id else []
+                if (
+                    intake_source_id
+                    and not intake_source_id.isdigit()
+                    and len(known_doc_ids) == 1
+                ):
+                    source_ids_for_index.append(known_doc_ids[0])
+                elif not intake_source_id and len(known_doc_ids) == 1:
+                    source_ids_for_index.append(known_doc_ids[0])
+                for field_id, bbox_dict in flat.items():
+                    if not isinstance(bbox_dict, dict):
+                        continue
+                    aliases = _field_aliases(str(field_id)) or {str(field_id)}
+                    for sid in source_ids_for_index:
+                        for alias in aliases:
+                            bbox_lookup[(sid, alias)] = bbox_dict
+                        doc_bboxes.setdefault(sid, []).append(bbox_dict)
 
     # Reclassify misclassified ehr_record citations when quote is found in PDF.
     if page_words and known_doc_ids:
