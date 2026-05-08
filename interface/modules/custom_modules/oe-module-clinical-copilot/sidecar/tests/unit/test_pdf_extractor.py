@@ -448,6 +448,79 @@ class TestExtractLab:
         assert report.results[0].source_citation.bbox.y0 == 400.0
         assert report.results[1].source_citation.bbox.y0 == 455.0
 
+    def test_extract_lab_image_skips_per_row_vision_for_large_result_sets(self) -> None:
+        """Avoid expensive per-row Vision calls when image lab has many rows."""
+        claude_response = {
+            "results": [
+                {
+                    "test_name": "Hemoglobin A1c",
+                    "value": "8.2",
+                    "unit": "%",
+                    "reference_range": "<5.7 normal",
+                    "collection_date": "2026-04-18",
+                    "abnormal_flag": True,
+                    "source_citation": {
+                        "source_type": "lab_pdf",
+                        "source_id": "doc-123",
+                        "page_or_section": 1,
+                        "field_or_chunk_id": "hba1c_result",
+                        "quote_or_value": "Hemoglobin A1c 8.2 %",
+                    },
+                },
+                {
+                    "test_name": "Fasting Glucose",
+                    "value": "152",
+                    "unit": "mg/dL",
+                    "reference_range": "70-99 fasting",
+                    "collection_date": "2026-04-18",
+                    "abnormal_flag": True,
+                    "source_citation": {
+                        "source_type": "lab_pdf",
+                        "source_id": "doc-123",
+                        "page_or_section": 1,
+                        "field_or_chunk_id": "glucose_result",
+                        "quote_or_value": "Fasting Glucose 152 mg/dL",
+                    },
+                },
+                {
+                    "test_name": "eGFR",
+                    "value": "77",
+                    "unit": "mL/min/1.73m2",
+                    "reference_range": ">=60",
+                    "collection_date": "2026-04-18",
+                    "abnormal_flag": False,
+                    "source_citation": {
+                        "source_type": "lab_pdf",
+                        "source_id": "doc-123",
+                        "page_or_section": 1,
+                        "field_or_chunk_id": "egfr_result",
+                        "quote_or_value": "eGFR 77 mL/min/1.73m2",
+                    },
+                },
+            ]
+        }
+        batch_map = {
+            "hba1c_result": {"page": 0, "x0": 120.0, "y0": 400.0, "x1": 780.0, "y1": 440.0, "page_width": 1000.0, "page_height": 1600.0},
+            "glucose_result": {"page": 0, "x0": 120.0, "y0": 455.0, "x1": 780.0, "y1": 495.0, "page_width": 1000.0, "page_height": 1600.0},
+            "egfr_result": {"page": 0, "x0": 120.0, "y0": 510.0, "x1": 780.0, "y1": 550.0, "page_width": 1000.0, "page_height": 1600.0},
+        }
+        with (
+            patch("app.extraction.document_extractor._extract_page_words_from_image", return_value=[]),
+            patch.object(self.extractor, "_extract_text_from_image", return_value="Hemoglobin A1c 8.2\nFasting Glucose 152\neGFR 77"),
+            patch("app.extraction.document_extractor._extract_image_dimensions", return_value=(1000.0, 1600.0)),
+            patch.object(self.extractor, "_extract_lab_table_bbox_from_image_with_vision", return_value=None),
+            patch.object(self.extractor, "_extract_lab_bboxes_from_image_with_vision", return_value=batch_map),
+            patch.object(self.extractor, "_extract_single_lab_bbox_from_image_with_vision", return_value=None) as mock_single,
+            patch.object(self.extractor, "_call_claude", return_value=claude_response),
+        ):
+            report = self.extractor.extract_lab(b"fake-image", "doc-123", media_type="image/png")
+
+        assert report is not None
+        mock_single.assert_not_called()
+        assert report.results[0].source_citation.bbox.y0 == 400.0
+        assert report.results[1].source_citation.bbox.y0 == 455.0
+        assert report.results[2].source_citation.bbox.y0 == 510.0
+
 
 def test_find_bbox_for_quote_normalizes_unicode_symbols() -> None:
     """Quote matching handles OCR text with dash/superscript variants."""
@@ -508,6 +581,34 @@ def test_sanitize_vision_bbox_map_rejects_duplicate_rows() -> None:
         "egfr_result": dict(one_row),
     }
     out = _sanitize_vision_bbox_map_for_results(vision_map, results)
+    assert out == {}
+
+
+def test_sanitize_vision_bbox_map_rejects_out_of_order_rows() -> None:
+    """Vision maps with non-monotonic row order are rejected for safety."""
+    results = [
+        {"source_citation": {"field_or_chunk_id": "hba1c_result"}},
+        {"source_citation": {"field_or_chunk_id": "glucose_result"}},
+        {"source_citation": {"field_or_chunk_id": "egfr_result"}},
+    ]
+    vision_map = {
+        "hba1c_result": {
+            "page": 0, "x0": 100.0, "y0": 420.0, "x1": 780.0, "y1": 460.0,
+            "page_width": 1024.0, "page_height": 1456.0,
+        },
+        # Regressed behavior: later result row mapped above first row.
+        "glucose_result": {
+            "page": 0, "x0": 100.0, "y0": 350.0, "x1": 780.0, "y1": 390.0,
+            "page_width": 1024.0, "page_height": 1456.0,
+        },
+        "egfr_result": {
+            "page": 0, "x0": 100.0, "y0": 510.0, "x1": 780.0, "y1": 550.0,
+            "page_width": 1024.0, "page_height": 1456.0,
+        },
+    }
+
+    out = _sanitize_vision_bbox_map_for_results(vision_map, results)
+
     assert out == {}
 
 

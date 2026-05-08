@@ -1,0 +1,196 @@
+name: Clinical Copilot CI
+
+# Runs on every PR and push to master/rel-* branches.
+# Any test regression in PHP unit, Python unit, or Python eval categories
+# hard-blocks the PR via gate_policy.py.
+
+on:
+  push:
+    branches:
+      - master
+      - rel-*
+    paths:
+      - 'interface/modules/custom_modules/oe-module-clinical-copilot/**'
+  pull_request:
+    branches:
+      - master
+      - rel-*
+    paths:
+      - 'interface/modules/custom_modules/oe-module-clinical-copilot/**'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}-${{ github.event_name == 'pull_request' && github.event.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  MODULE: interface/modules/custom_modules/oe-module-clinical-copilot
+  SIDECAR: interface/modules/custom_modules/oe-module-clinical-copilot/sidecar
+
+# ─────────────────────────────────────────────────────────────────────────────
+# Job 1: PHP unit tests (isolated — no database or Docker required)
+# ─────────────────────────────────────────────────────────────────────────────
+jobs:
+  php-unit:
+    name: PHP Unit Tests
+    runs-on: ubuntu-24.04
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup PHP and Composer
+        uses: ./.github/actions/setup-php-composer
+        with:
+          php-version: '8.2'
+
+      - name: Run copilot PHPUnit testsuite
+        run: |
+          composer phpunit-isolated -- \
+            --testsuite copilot \
+            --log-junit ${{ env.MODULE }}/junit-php.xml \
+            --no-coverage
+        # Forward non-zero exit to the gate job rather than failing immediately;
+        # gate_policy.py will emit a structured failure message.
+        continue-on-error: true
+
+      - name: Upload PHP JUnit XML
+        uses: actions/upload-artifact@v4
+        with:
+          name: junit-php
+          path: ${{ env.MODULE }}/junit-php.xml
+          if-no-files-found: warn
+
+# ─────────────────────────────────────────────────────────────────────────────
+# Job 2: Python unit tests + eval tests
+# ─────────────────────────────────────────────────────────────────────────────
+  python-tests:
+    name: Python Tests (unit + eval)
+    runs-on: ubuntu-24.04
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          cache: pip
+
+      - name: Install sidecar dependencies
+        working-directory: ${{ env.SIDECAR }}
+        run: pip install -e ".[dev]"
+
+      - name: Run Python unit tests
+        working-directory: ${{ env.SIDECAR }}
+        run: |
+          pytest tests/unit \
+            --junitxml=junit-python-unit.xml \
+            --tb=short \
+            -q
+        continue-on-error: true
+
+      - name: Run Python eval tests
+        working-directory: ${{ env.SIDECAR }}
+        # Eval tests are self-contained; no LangFuse credentials required.
+        run: |
+          pytest tests/eval \
+            --junitxml=junit-python-eval.xml \
+            --tb=short \
+            -q
+        continue-on-error: true
+
+      - name: Upload Python unit JUnit XML
+        uses: actions/upload-artifact@v4
+        with:
+          name: junit-python-unit
+          path: ${{ env.SIDECAR }}/junit-python-unit.xml
+          if-no-files-found: warn
+
+      - name: Upload Python eval JUnit XML
+        uses: actions/upload-artifact@v4
+        with:
+          name: junit-python-eval
+          path: ${{ env.SIDECAR }}/junit-python-eval.xml
+          if-no-files-found: warn
+
+# ─────────────────────────────────────────────────────────────────────────────
+# Job 3: Merge JUnit XMLs → run gate_policy.py
+# A non-zero exit code here is what actually fails the PR check.
+# ─────────────────────────────────────────────────────────────────────────────
+  gate:
+    name: Gate Policy
+    runs-on: ubuntu-24.04
+    needs: [php-unit, python-tests]
+    # Always run even if upstream jobs were marked continue-on-error.
+    if: always()
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Download PHP JUnit XML
+        uses: actions/download-artifact@v4
+        with:
+          name: junit-php
+          path: gate-artifacts
+        continue-on-error: true
+
+      - name: Download Python unit JUnit XML
+        uses: actions/download-artifact@v4
+        with:
+          name: junit-python-unit
+          path: gate-artifacts
+        continue-on-error: true
+
+      - name: Download Python eval JUnit XML
+        uses: actions/download-artifact@v4
+        with:
+          name: junit-python-eval
+          path: gate-artifacts
+        continue-on-error: true
+
+      - name: Merge JUnit XMLs into single file
+        run: |
+          python3 - <<'EOF'
+          import glob, xml.etree.ElementTree as ET, sys, os
+
+          out = ET.Element("testsuites")
+          missing = []
+
+          for pattern in ["gate-artifacts/junit-php.xml",
+                           "gate-artifacts/junit-python-unit.xml",
+                           "gate-artifacts/junit-python-eval.xml"]:
+            files = glob.glob(pattern)
+            if not files:
+              missing.append(pattern)
+              print(f"WARNING: {pattern} not found — treating as empty", flush=True)
+              continue
+            for path in files:
+              root = ET.fromstring(open(path).read())
+              # Handle both <testsuites><testsuite>…</testsuite></testsuites>
+              # and bare <testsuite>…</testsuite> roots.
+              if root.tag == "testsuites":
+                for child in root:
+                  out.append(child)
+              else:
+                out.append(root)
+
+          ET.ElementTree(out).write("gate-artifacts/junit-merged.xml",
+                                    encoding="unicode", xml_declaration=True)
+          print(f"Merged {3 - len(missing)} XML(s) into junit-merged.xml", flush=True)
+          EOF
+
+      - name: Run gate_policy.py
+        run: |
+          python3 ${{ env.SIDECAR }}/tests/eval/gate_policy.py \
+            --junit-path gate-artifacts/junit-merged.xml \
+            --eval-dir   ${{ env.SIDECAR }}/tests/eval

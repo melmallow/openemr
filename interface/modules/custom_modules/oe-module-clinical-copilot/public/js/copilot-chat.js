@@ -840,13 +840,16 @@
             }
             // Activate progress bars for all unextracted documents
             setExtractionProgressState('extracting');
-            var response = await fetch(resolveApiBaseUrl() + '/apis/default/api/copilot/extract-documents', {
+            var response = await _fetchWithTimeout(resolveApiBaseUrl() + '/apis/default/api/copilot/extract-documents', {
                 method: 'POST',
                 credentials: 'same-origin',
                 headers: { APICSRFTOKEN: apiCsrf }
-            });
+            }, 65000);
             var payload = await response.json().catch(function () { return {}; });
             var result = unwrapApiPayload(payload);
+            if (!response.ok || (result && result.error)) {
+                throw new Error((result && result.error) || 'Extraction failed');
+            }
             // Mark all progress bars as complete
             setExtractionProgressState('done');
             // Fetch extraction debug whenever there is any extracted data on file —

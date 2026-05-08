@@ -101,6 +101,8 @@ Rules:
 Return ONLY valid JSON. No markdown, no explanation."""
 
 _MIN_TEXT_LENGTH = 50
+# Keep image extraction bounded so `/extract` stays responsive for UI uploads.
+_MAX_RESULTS_FOR_SINGLE_ROW_VISION = 2
 
 # Image MIME types supported for vision-based extraction
 _IMAGE_MEDIA_TYPES = frozenset({
@@ -494,12 +496,14 @@ def _sanitize_vision_bbox_map_for_results(
     unique_rows = len(set(row_signatures))
     unique_y_bands = len(set(round(y / 6.0) for y in y_centers))
     expected = len(filtered)
-    if unique_rows < expected or unique_y_bands < expected:
+    has_non_monotonic_rows = any(y_centers[i] + 3.0 < y_centers[i - 1] for i in range(1, len(y_centers)))
+    if unique_rows < expected or unique_y_bands < expected or has_non_monotonic_rows:
         logger.warning(
-            "vision bbox map rejected: expected=%d unique_rows=%d unique_y_bands=%d",
+            "vision bbox map rejected: expected=%d unique_rows=%d unique_y_bands=%d non_monotonic=%s",
             expected,
             unique_rows,
             unique_y_bands,
+            has_non_monotonic_rows,
         )
         return {}
 
@@ -685,49 +689,55 @@ class DocumentExtractor:
             vision_bbox_map = _sanitize_vision_bbox_map_for_results(vision_bbox_map, results)
             if is_image and image_dimensions is not None and results:
                 image_width, image_height = image_dimensions
-                for result in results:
-                    citation = result.get("source_citation") or {}
-                    field_id = str(citation.get("field_or_chunk_id", "")).strip()
-                    if not field_id:
-                        continue
+                if len(results) <= _MAX_RESULTS_FOR_SINGLE_ROW_VISION:
+                    for result in results:
+                        citation = result.get("source_citation") or {}
+                        field_id = str(citation.get("field_or_chunk_id", "")).strip()
+                        if not field_id:
+                            continue
 
-                    single_bbox: dict | None = None
-                    # Prefer single-target detection inside cropped results table ROI when available.
-                    if table_bbox is not None and table_crop is not None:
-                        cropped_bytes, cropped_width, cropped_height = table_crop
-                        local_single = self._extract_single_lab_bbox_from_image_with_vision(
-                            file_bytes=cropped_bytes,
-                            media_type=media_type,
-                            test_name=str(result.get("test_name", "")),
-                            value=str(result.get("value", "")),
-                            unit=str(result.get("unit", "")),
-                            quote_or_value=str(citation.get("quote_or_value", "")),
-                            image_width=cropped_width,
-                            image_height=cropped_height,
-                        )
-                        if local_single:
-                            mapped = _offset_bbox_map_to_page(
-                                {"_single": local_single},
-                                offset_x=float(table_bbox["x0"]),
-                                offset_y=float(table_bbox["y0"]),
-                                page_width=image_width,
-                                page_height=image_height,
+                        single_bbox: dict | None = None
+                        # Prefer single-target detection inside cropped results table ROI when available.
+                        if table_bbox is not None and table_crop is not None:
+                            cropped_bytes, cropped_width, cropped_height = table_crop
+                            local_single = self._extract_single_lab_bbox_from_image_with_vision(
+                                file_bytes=cropped_bytes,
+                                media_type=media_type,
+                                test_name=str(result.get("test_name", "")),
+                                value=str(result.get("value", "")),
+                                unit=str(result.get("unit", "")),
+                                quote_or_value=str(citation.get("quote_or_value", "")),
+                                image_width=cropped_width,
+                                image_height=cropped_height,
                             )
-                            single_bbox = mapped.get("_single")
+                            if local_single:
+                                mapped = _offset_bbox_map_to_page(
+                                    {"_single": local_single},
+                                    offset_x=float(table_bbox["x0"]),
+                                    offset_y=float(table_bbox["y0"]),
+                                    page_width=image_width,
+                                    page_height=image_height,
+                                )
+                                single_bbox = mapped.get("_single")
 
-                    if single_bbox is None:
-                        single_bbox = self._extract_single_lab_bbox_from_image_with_vision(
-                            file_bytes=file_bytes,
-                            media_type=media_type,
-                            test_name=str(result.get("test_name", "")),
-                            value=str(result.get("value", "")),
-                            unit=str(result.get("unit", "")),
-                            quote_or_value=str(citation.get("quote_or_value", "")),
-                            image_width=image_width,
-                            image_height=image_height,
-                        )
-                    if single_bbox:
-                        vision_bbox_map[field_id] = single_bbox
+                        if single_bbox is None:
+                            single_bbox = self._extract_single_lab_bbox_from_image_with_vision(
+                                file_bytes=file_bytes,
+                                media_type=media_type,
+                                test_name=str(result.get("test_name", "")),
+                                value=str(result.get("value", "")),
+                                unit=str(result.get("unit", "")),
+                                quote_or_value=str(citation.get("quote_or_value", "")),
+                                image_width=image_width,
+                                image_height=image_height,
+                            )
+                        if single_bbox:
+                            vision_bbox_map[field_id] = single_bbox
+                else:
+                    logger.info(
+                        "Skipping per-row vision bbox refinement for large image lab result set",
+                        extra={"result_count": len(results)},
+                    )
             for index, result in enumerate(results):
                 if "source_citation" not in result:
                     continue
