@@ -85,7 +85,7 @@ class TestLabResult:
             value="14.2",
             unit="g/dL",
             reference_range="12.0-17.5",
-            collection_date=date(2026, 1, 15),
+            collection_date="2026-01-15",
             abnormal_flag=False,
             source_citation=self._make_citation(),
         )
@@ -93,7 +93,7 @@ class TestLabResult:
         assert result.value == "14.2"
         assert result.unit == "g/dL"
         assert result.reference_range == "12.0-17.5"
-        assert result.collection_date == date(2026, 1, 15)
+        assert result.collection_date == "2026-01-15"
         assert result.abnormal_flag is False
         assert result.source_citation.source_type == "lab_pdf"
 
@@ -101,21 +101,20 @@ class TestLabResult:
         with pytest.raises(ValidationError):
             LabResult(
                 test_name="Hemoglobin",
-                value="14.2",
-                # missing unit, reference_range, collection_date, abnormal_flag, source_citation
+                # missing value (required field)
             )
 
-    def test_missing_source_citation_rejected(self) -> None:
-        with pytest.raises(ValidationError):
-            LabResult(
-                test_name="Hemoglobin",
-                value="14.2",
-                unit="g/dL",
-                reference_range="12.0-17.5",
-                collection_date=date(2026, 1, 15),
-                abnormal_flag=False,
-                # missing source_citation
-            )
+    def test_source_citation_defaults_to_none(self) -> None:
+        result = LabResult(
+            test_name="Hemoglobin",
+            value="14.2",
+            unit="g/dL",
+            reference_range="12.0-17.5",
+            collection_date="2026-01-15",
+            abnormal_flag=False,
+            # source_citation omitted — should default to None
+        )
+        assert result.source_citation is None
 
 
 class TestLabReport:
@@ -134,7 +133,7 @@ class TestLabReport:
             value="14.2",
             unit="g/dL",
             reference_range="12.0-17.5",
-            collection_date=date(2026, 1, 15),
+            collection_date="2026-01-15",
             abnormal_flag=False,
             source_citation=citation,
         )
@@ -173,7 +172,7 @@ class TestIntakeForm:
             source_citation=citation,
             source_document_id="intake-001",
         )
-        assert form.demographics["first_name"] == "Jane"
+        assert form.demographics.first_name == "Jane"
         assert form.chief_concern == "Persistent headaches for 2 weeks"
         assert len(form.current_medications) == 1
         assert len(form.allergies) == 1

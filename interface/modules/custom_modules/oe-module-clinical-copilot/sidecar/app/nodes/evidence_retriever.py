@@ -93,10 +93,16 @@ def evidence_retriever(state: CopilotState) -> CopilotState:
 
     latency_ms = int((time.time() - t0) * 1000)
 
+    # Observability: surface hit count and per-chunk Cohere relevance scores.
+    # relevance_score comes from Cohere Rerank and is already present on every
+    # chunk returned by HybridRetriever.retrieve().
+    retrieval_hit_count = len(chunks)
+    top_k_scores = [float(c.get("relevance_score", 0.0)) for c in chunks]
+
     trace_entry = {
         "node": "evidence_retriever",
         "decision": None,
-        "reason": f"Retrieved {len(chunks)} chunks",
+        "reason": f"Retrieved {retrieval_hit_count} chunks",
         "timestamp": datetime.now(timezone.utc).isoformat(),
         "latency_ms": latency_ms,
     }
@@ -109,4 +115,6 @@ def evidence_retriever(state: CopilotState) -> CopilotState:
         "evidence_chunks": chunks,
         "citations": citations,
         "tool_trace": tool_trace,
+        "retrieval_hit_count": retrieval_hit_count,
+        "top_k_scores": top_k_scores,
     }

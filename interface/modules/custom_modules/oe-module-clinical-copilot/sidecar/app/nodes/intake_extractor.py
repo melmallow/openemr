@@ -5,7 +5,7 @@ import time
 from datetime import datetime, timezone
 
 from app.config import settings
-from app.extraction.document_extractor import DocumentExtractor, _extract_page_words
+from app.extraction.document_extractor import DocumentExtractor, _extract_page_words, _extract_page_words_from_image
 from app.state import CopilotState
 
 logger = logging.getLogger(__name__)
@@ -28,13 +28,15 @@ def intake_extractor(state: CopilotState) -> CopilotState:
     extracted_data: dict | None = None
     citations: list[dict] = list(state.get("citations", []))
 
-    # Extract page words for bbox search (PDF only)
+    # Extract page words for bbox search
     page_words: list[dict] = []
-    if media_type == "application/pdf":
-        try:
+    try:
+        if media_type == "application/pdf":
             page_words = _extract_page_words(doc_file)
-        except Exception:
-            logger.debug("Could not extract page words for bbox search")
+        else:
+            page_words = _extract_page_words_from_image(doc_file)
+    except Exception:
+        logger.debug("Could not extract page words for bbox search")
 
     if doc_type == "lab_pdf":
         report = extractor.extract_lab(doc_file, document_id=document_id, media_type=media_type)
@@ -49,6 +51,21 @@ def intake_extractor(state: CopilotState) -> CopilotState:
             extracted_data = form.model_dump(mode="json")
             if "source_citation" in extracted_data:
                 citations.append(extracted_data["source_citation"])
+            # For image intake forms, OCR-based bbox lookup in the synthesizer
+            # is unreliable on photos of paper forms. Ask Claude Vision to
+            # locate each populated section directly so per-field citations
+            # render with the correct overlay.
+            try:
+                field_bboxes = extractor.extract_intake_field_bboxes(
+                    file_bytes=doc_file,
+                    media_type=media_type,
+                    extracted_data=extracted_data,
+                )
+            except Exception:
+                logger.exception("Vision-based intake field bbox extraction failed")
+                field_bboxes = {}
+            if field_bboxes:
+                extracted_data["_field_bboxes"] = field_bboxes
 
     latency_ms = int((time.time() - t0) * 1000)
 

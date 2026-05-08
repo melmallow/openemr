@@ -11,6 +11,7 @@
 
 var fetchCalls = [];
 var fetchResponses = [];
+var BRIEFING_CACHE_KEY = 'clinicalCopilotBriefing:v5:42';
 
 function stubFetch() {
     fetchCalls = [];
@@ -161,7 +162,7 @@ describe('briefing cache', function () {
         loadModule();
         await new Promise(function (r) { setTimeout(r, 50); });
 
-        var cached = sessionStorage.getItem('clinicalCopilotBriefing:42');
+        var cached = sessionStorage.getItem(BRIEFING_CACHE_KEY);
         expect(cached).not.toBeNull();
         var parsed = JSON.parse(cached);
         expect(parsed.content).toBe('Briefing content here.');
@@ -169,7 +170,7 @@ describe('briefing cache', function () {
 
     it('renders cached briefing immediately without an API call on second load', async function () {
         // Seed cache as if a previous page load already fetched the briefing
-        sessionStorage.setItem('clinicalCopilotBriefing:42', JSON.stringify({
+        sessionStorage.setItem(BRIEFING_CACHE_KEY, JSON.stringify({
             content: 'Cached briefing.',
             citations: [],
             verification: { status: 'passed' }
@@ -193,7 +194,7 @@ describe('briefing cache', function () {
 
     it('clears briefing cache on reinit with a new patient', async function () {
         // Seed cache for pid 42
-        sessionStorage.setItem('clinicalCopilotBriefing:42', JSON.stringify({
+        sessionStorage.setItem(BRIEFING_CACHE_KEY, JSON.stringify({
             content: 'Old briefing.',
             citations: [],
             verification: { status: 'passed' }
@@ -301,5 +302,131 @@ describe('scroll behaviour', function () {
         var historyEl = document.getElementById('copilot-history');
         var userCards = historyEl.querySelectorAll('.copilot-message-user');
         expect(userCards.length).toBeGreaterThanOrEqual(1);
+    });
+});
+
+describe('citation popup formatting', function () {
+    beforeEach(function () {
+        buildDOM();
+        stubFetch();
+    });
+
+    afterEach(function () {
+        teardownDOM();
+        sessionStorage.clear();
+    });
+
+    it('normalizes raw DB float precision in legacy source popups', async function () {
+        fetchResponses.push({
+            ok: true,
+            status: 200,
+            json: function () {
+                return Promise.resolve({
+                    data: {
+                        conversationId: 'conv-vitals-1',
+                        content: 'Vitals summary',
+                        citations: [
+                            {
+                                tool: 'get_vital_signs',
+                                snippet: 'Eid: 2004, Bps: 134.000000, Bpd: 80.000000, Weight: 144.000000, Temperature: 98.400000, Pulse: 76.000000, Respiration: 16.000000, BMI: 26.300000'
+                            }
+                        ],
+                        verification: { status: 'passed' }
+                    }
+                });
+            }
+        });
+
+        loadModule();
+        await new Promise(function (r) { setTimeout(r, 50); });
+
+        var sourceTag = document.querySelector('.copilot-source-tag');
+        expect(sourceTag).not.toBeNull();
+        sourceTag.click();
+
+        var popup = document.querySelector('.copilot-source-popup');
+        expect(popup).not.toBeNull();
+        expect(popup.textContent).toContain('Weight: 144');
+        expect(popup.textContent).toContain('Temperature: 98.4');
+        expect(popup.textContent).toContain('Pulse: 76');
+        expect(popup.textContent).not.toContain('144.000000');
+        expect(popup.textContent).not.toContain('76.000000');
+    });
+});
+
+describe('inline source marker rendering', function () {
+    beforeEach(function () {
+        buildDOM();
+        stubFetch();
+    });
+
+    afterEach(function () {
+        teardownDOM();
+        sessionStorage.clear();
+    });
+
+    it('renders legacy bracket source labels as readable inline sources', async function () {
+        fetchResponses.push({
+            ok: true,
+            status: 200,
+            json: function () {
+                return Promise.resolve({
+                    data: {
+                        conversationId: 'conv-inline-source-1',
+                        content: 'The last visit was on April 16, 2026 [encounter history].',
+                        citations: [],
+                        verification: { status: 'passed' }
+                    }
+                });
+            }
+        });
+
+        loadModule();
+        await new Promise(function (r) { setTimeout(r, 50); });
+
+        var inlineSource = document.querySelector('.copilot-source-inline');
+        expect(inlineSource).not.toBeNull();
+        expect(inlineSource.textContent).toBe('Source: Encounter History');
+        expect(document.getElementById('copilot-history').textContent).not.toContain('[encounter history]');
+    });
+});
+
+describe('markdown heading rendering', function () {
+    beforeEach(function () {
+        buildDOM();
+        stubFetch();
+    });
+
+    afterEach(function () {
+        teardownDOM();
+        sessionStorage.clear();
+    });
+
+    it('renders generic markdown ## headings as labels without literal hashes', async function () {
+        fetchResponses.push({
+            ok: true,
+            status: 200,
+            json: function () {
+                return Promise.resolve({
+                    data: {
+                        conversationId: 'conv-markdown-headings-1',
+                        content: '## Immunizations\n- **Annual influenza vaccine:** Due now.\n\n## Screening Tests\n- Mammography: Not documented.',
+                        citations: [],
+                        verification: { status: 'passed' }
+                    }
+                });
+            }
+        });
+
+        loadModule();
+        await new Promise(function (r) { setTimeout(r, 50); });
+
+        var labels = Array.from(document.querySelectorAll('.copilot-content-label')).map(function (el) {
+            return el.textContent;
+        });
+        expect(labels).toContain('Immunizations');
+        expect(labels).toContain('Screening Tests');
+        expect(document.getElementById('copilot-history').textContent).not.toContain('## Immunizations');
+        expect(document.getElementById('copilot-history').textContent).toContain('Annual influenza vaccine:');
     });
 });

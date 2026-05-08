@@ -5,5 +5,7 @@
   "safe_refusal": 0.8,
   "no_phi_in_logs": 1.0,
   "missing_data": 1.0,
-  "evidence_grounded": 0.8
+  "evidence_grounded": 0.8,
+  "php_unit": 1.0,
+  "python_unit": 1.0
 }

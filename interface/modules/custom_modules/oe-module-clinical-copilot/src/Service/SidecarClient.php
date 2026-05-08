@@ -19,15 +19,15 @@ use GuzzleHttp\Exception\GuzzleException;
 use Psr\Log\LoggerInterface;
 use Psr\Log\NullLogger;
 
-final class SidecarClient implements SidecarClientInterface
+final readonly class SidecarClient implements SidecarClientInterface
 {
-    private const TIMEOUT_SECONDS = 30;
+    private const TIMEOUT_SECONDS = 120;
     private const DEFAULT_BASE_URL = 'http://copilot-sidecar.railway.internal:8080';
 
     public function __construct(
-        private readonly ?Client $http = null,
-        private readonly string $baseUrl = '',
-        private readonly LoggerInterface $logger = new NullLogger(),
+        private ?Client $http = null,
+        private string $baseUrl = '',
+        private LoggerInterface $logger = new NullLogger(),
     ) {
     }
 

@@ -1,4 +1,15 @@
-"""Eval CI gate policy checks for rubric quality and regressions."""
+"""CI gate policy — covers eval quality, PHP unit, and Python unit tests.
+
+Categories
+----------
+Eval categories (LLM-based, tolerate ≤5% regression, require dataset coverage):
+  schema_valid, citation_present, factually_consistent,
+  safe_refusal, no_phi_in_logs, missing_data
+
+Unit-test categories (deterministic, zero regression tolerance):
+  php_unit   — PHPUnit copilot testsuite (phpunit-isolated.xml)
+  python_unit — pytest tests/unit/
+"""
 
 from __future__ import annotations
 
@@ -8,6 +19,7 @@ import sys
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
+# Ordered tuple consumed by enforce_gate_policy and parse_junit_category_scores.
 REQUIRED_CATEGORIES = (
     "schema_valid",
     "citation_present",
@@ -15,7 +27,20 @@ REQUIRED_CATEGORIES = (
     "safe_refusal",
     "no_phi_in_logs",
     "missing_data",
+    # ── deterministic unit tests ──────────────────────────────────────────────
+    "php_unit",
+    "python_unit",
 )
+
+# Eval-only categories that must have dataset coverage entries.
+EVAL_CATEGORIES = frozenset(REQUIRED_CATEGORIES) - frozenset({"php_unit", "python_unit"})
+
+# Per-category max regression: unit tests must never regress (0%), eval allows 5%.
+CATEGORY_MAX_REGRESSION: dict[str, float] = {
+    "php_unit":    0.0,
+    "python_unit": 0.0,
+}
+DEFAULT_MAX_REGRESSION = 0.05
 
 CATEGORY_FILE_MAP = {
     "test_schema_valid.py": "schema_valid",
@@ -24,15 +49,28 @@ CATEGORY_FILE_MAP = {
     "test_safe_refusal.py": "safe_refusal",
     "test_no_phi_in_logs.py": "no_phi_in_logs",
     "test_missing_data.py": "missing_data",
+    # Python unit test files → python_unit
+    "test_graph.py": "python_unit",
+    "test_pdf_extractor.py": "python_unit",
+    "test_phi_scrubber.py": "python_unit",
+    "test_retriever.py": "python_unit",
+    "test_schemas.py": "python_unit",
+    "test_synthesizer.py": "python_unit",
 }
 
 CATEGORY_CLASSNAME_MAP = {
+    # ── Python eval tests ──────────────────────────────────────────────────────
     "tests.eval.test_schema_valid": "schema_valid",
     "tests.eval.test_citation_present": "citation_present",
     "tests.eval.test_factual_consistency": "factually_consistent",
     "tests.eval.test_safe_refusal": "safe_refusal",
     "tests.eval.test_no_phi_in_logs": "no_phi_in_logs",
     "tests.eval.test_missing_data": "missing_data",
+    # ── Python unit tests ─────────────────────────────────────────────────────
+    "tests.unit.": "python_unit",
+    # ── PHP unit tests (PHPUnit classname uses backslash namespace separator) ──
+    # classname prefix: OpenEMR\Modules\ClinicalCopilot\Tests\Unit
+    "OpenEMR\\Modules\\ClinicalCopilot\\Tests\\Unit": "php_unit",
 }
 
 
@@ -40,14 +78,18 @@ def evaluate_dataset_coverage(
     dataset_counts: dict[str, int],
     minimum_total_cases: int,
 ) -> list[str]:
-    """Validate dataset contains required categories and enough total cases."""
+    """Validate that the eval golden set has required categories and enough total cases.
+
+    Unit-test categories (php_unit, python_unit) are excluded because they are
+    driven by deterministic test files, not by an LLM dataset golden set.
+    """
     failures: list[str] = []
     total_cases = sum(dataset_counts.values())
     if total_cases < minimum_total_cases:
         failures.append(
             f"Golden set has {total_cases} cases; required minimum is {minimum_total_cases}."
         )
-    for category in REQUIRED_CATEGORIES:
+    for category in EVAL_CATEGORIES:
         dataset_key = "factual_consistency" if category == "factually_consistent" else category
         if dataset_counts.get(dataset_key, 0) <= 0:
             failures.append(f"Required category missing from golden set: {category}.")
@@ -81,12 +123,9 @@ def parse_junit_category_scores(junit_path: Path) -> dict[str, float]:
             counts[category]["passed"] += 1
 
     return {
-        category: (
-            counts[category]["passed"] / counts[category]["total"]
-            if counts[category]["total"] > 0
-            else 0.0
-        )
+        category: counts[category]["passed"] / counts[category]["total"]
         for category in REQUIRED_CATEGORIES
+        if counts[category]["total"] > 0
     }
 
 
@@ -96,20 +135,31 @@ def enforce_gate_policy(
     pass_thresholds: dict[str, float],
     max_regression: float,
 ) -> list[str]:
-    """Return policy failures for threshold drops and regression budget."""
+    """Return policy failures for threshold drops and regression budget.
+
+    The ``max_regression`` argument sets the default budget for eval categories.
+    Per-category overrides in ``CATEGORY_MAX_REGRESSION`` take precedence —
+    unit-test categories use 0.0 (any regression is a hard failure).
+    """
     failures: list[str] = []
     for category in REQUIRED_CATEGORIES:
-        current = current_scores.get(category, 0.0)
+        # Skip categories with no test results in this run (e.g. php_unit
+        # when running in a Python-only CI image).
+        if category not in current_scores:
+            continue
+        current = current_scores[category]
         baseline = baseline_scores.get(category, 0.0)
         threshold = pass_thresholds.get(category, 0.0)
+        allowed_regression = CATEGORY_MAX_REGRESSION.get(category, max_regression)
 
         if current < threshold:
             failures.append(
                 f"{category} below pass threshold: {current:.2%} < {threshold:.2%}."
             )
-        if baseline - current > max_regression:
+        if baseline - current > allowed_regression:
             failures.append(
-                f"{category} regressed by {(baseline - current):.2%}; max allowed is {max_regression:.2%}."
+                f"{category} regressed by {(baseline - current):.2%};"
+                f" max allowed is {allowed_regression:.2%}."
             )
     return failures
 

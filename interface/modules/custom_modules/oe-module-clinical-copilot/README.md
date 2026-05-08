@@ -11,20 +11,119 @@ This module provides an AI-assisted, read-only clinical copilot for OpenEMR.
 4. Click any patient in the results list
 5. The Clinical Co-Pilot chat panel appears in the bottom-right of the patient record
 
+---
+
+## Week 1 vs Week 2 — What Changed
+
+| Capability | Week 1 (baseline) | Week 2 (multimodal) |
+|---|---|---|
+| **Runtime** | PHP module only | PHP module + Python sidecar (FastAPI) |
+| **Document upload** | ✗ Not supported | ✓ PDF lab reports and intake forms |
+| **Structured extraction** | ✗ None | ✓ Pydantic schemas (LabReport, IntakeForm) |
+| **Guideline retrieval** | ✗ None | ✓ Hybrid RAG (BM25 + Cohere + rerank) |
+| **Multi-agent graph** | ✗ Single LLM call | ✓ LangGraph: supervisor → intake_extractor / evidence_retriever → synthesizer |
+| **Citations** | Text labels only | ✓ Structured citation contract with PDF bounding-box overlay |
+| **Click-to-source UI** | ✗ None | ✓ In-panel PDF viewer with highlight at cited region |
+| **Document persistence** | ✗ None | ✓ Extracted facts written back to OpenEMR tables |
+| **PHI scrubbing** | PHP logs only | ✓ Python sidecar logs also scrubbed via PhiScrubberFilter |
+| **Per-encounter observability** | Token count, latency | ✓ + retrieval hits, extraction confidence, eval outcome scores in LangFuse |
+| **Eval CI gate** | ✗ None | ✓ 55-case golden set, pre-push hook, ≤5% regression budget |
+| **EHR tool loop** | ✓ 10 tools (demographics, meds, labs, vitals, …) | ✓ Same tools, now also feeds sidecar synthesizer as patient context |
+| **Deterministic briefing** | ✓ `/api/copilot/briefing` | ✓ Unchanged |
+| **Conversation persistence** | ✓ DB-backed | ✓ Unchanged; sidecar metadata added to assistant row |
+
+### Week 1 baseline behavior
+
+The Week 1 module is entirely PHP. A clinician opens a patient chart and asks a question in the chat panel. The PHP orchestrator calls the Anthropic API with a system prompt that includes pre-fetched patient data (demographics, medications, labs, vitals, encounters, immunizations, problem list, allergies, preventive care gaps). The LLM can request additional tool calls in a bounded loop (max iterations configurable). The response goes through a verification pass and is stored in `copilot_messages`. No documents can be uploaded and no external guidelines are consulted.
+
+### Week 2 additions
+
+Week 2 adds a Python sidecar that the PHP layer calls for two new capabilities:
+
+**Document extraction** — when a clinician attaches a PDF, PHP base64-encodes it and calls `POST /orchestrate` on the sidecar. The sidecar's LangGraph supervisor routes to `intake_extractor`, which uses pdfplumber (text-native PDFs) or Claude Vision (scanned PDFs) to extract a structured `LabReport` or `IntakeForm` Pydantic model. Each extracted field carries a source citation with PDF bounding-box coordinates. PHP then writes the structured facts back into OpenEMR's tables via `DocumentStorageService`.
+
+**Guideline retrieval** — when a question contains clinical guidance patterns (`should`, `recommend`, `first-line`, etc.), the supervisor also routes to `evidence_retriever`, which runs a hybrid BM25 + Cohere embedding search over a four-guideline corpus, fuses results with Reciprocal Rank Fusion, and reranks with Cohere Rerank. The top-5 chunks are passed to the `synthesizer` node alongside patient context, and every claim in the response is anchored with a `[[cite:N]]` reference.
+
+**Click-to-source UI** — citation clicks in the chat panel open an in-panel PDF.js viewer scrolled to the cited page with a yellow highlight over the exact text region identified by the bounding box.
+
+---
+
+## Week 2 Quick Start
+
+### Prerequisites
+
+- Docker (for the PHP/OpenEMR layer) or an existing OpenEMR dev instance
+- Python 3.11+
+- `ANTHROPIC_API_KEY` — required for extraction and synthesis
+- `COHERE_API_KEY` — required for guideline retrieval and reranking
+
+### 1. Start the sidecar
+
+```bash
+cd interface/modules/custom_modules/oe-module-clinical-copilot/sidecar
+pip install -e .
+uvicorn app.main:app --host 0.0.0.0 --port 8000
+```
+
+On first start the sidecar indexes the guideline corpus into ChromaDB automatically. You should see `Indexed N chunks on startup.` in the logs.
+
+### 2. Configure the PHP layer
+
+Set the sidecar URL in your OpenEMR `.env` or `globals`:
+
+```
+COPILOT_SIDECAR_URL=http://localhost:8000
+```
+
+### 3. Try the full W2 flow
+
+**Document extraction:**
+- Open a patient chart → attach a PDF lab report in the chat input → send
+- The response should include `## Patient Data` / `## Clinical Guidelines` / `## Recommendations` sections with `[[cite:N]]` anchors
+- Click any `[Source: Doc #…]` link → in-panel PDF viewer opens with the cited value highlighted
+
+**Guideline retrieval (no upload needed):**
+- Ask: `"What is the recommended A1c target for a patient with type 2 diabetes?"`
+- The response should reference ADA guidelines and include a guideline citation
+
+**Verify observability:**
+- Open LangFuse → Tracing → filter by `GENERATION` type → a `synthesizer_llm` entry should appear with model name, token counts, and cost
+- Each trace should have scores for `citation_present`, `no_phi_in_response`, `schema_valid`, and `missing_data_acknowledged`
+
+### 4. Run the eval suite
+
+```bash
+cd interface/modules/custom_modules/oe-module-clinical-copilot/sidecar
+python -m pytest tests/eval/ -v
+```
+
+The pre-push CI gate runs this automatically:
+
+```bash
+pre-commit install --hook-type pre-push   # install once
+git push                                   # gate runs before push
+```
+
+---
+
 ## Implemented Surfaces
 
-- API endpoints:
-  - `GET /api/copilot/status`
-  - `POST /api/copilot/chat`
-  - `GET /api/copilot/briefing` — fast deterministic pre-visit briefing (bypasses LLM)
-  - `GET /api/copilot/history/:conversationUuid`
-  - `POST /api/copilot/feedback` — records physician feedback (thumbs up/down) with optional comment
+**Week 1 (PHP layer — no sidecar required):**
+- API endpoints: `GET /api/copilot/status`, `POST /api/copilot/chat`, `GET /api/copilot/briefing`, `GET /api/copilot/history/:conversationUuid`, `POST /api/copilot/feedback`
 - Patient demographics page widget injection for chat UI.
-- Clinical data tools over existing OpenEMR service layer.
+- Clinical data tools (10 tools) over existing OpenEMR service layer.
 - Response verification pass with source attribution and deterministic rule hooks.
-- Optional Anthropic tool loop (bounded by global `copilot_max_tool_iterations`), observability ingest (LangFuse or LangSmith), Redis-backed cache for tool payloads.
-- Python sidecar (FastAPI + LangGraph) for document extraction (PDF lab reports, intake forms) and RAG-backed clinical guideline retrieval.
+- Anthropic tool loop (bounded by `copilot_max_tool_iterations`), LangFuse/LangSmith observability, Redis-backed cache for tool payloads.
+
+**Week 2 (requires Python sidecar):**
+- PDF document upload in chat — lab reports and intake forms extracted to structured JSON.
 - Document storage service that writes extracted facts (labs, allergies, medications, problems, family/social history) back into OpenEMR database tables.
+- Hybrid RAG over clinical guidelines (BM25 + Cohere embeddings + Cohere Rerank).
+- LangGraph supervisor graph with `intake_extractor` and `evidence_retriever` workers.
+- Structured citation contract with PDF bounding-box coordinates.
+- Click-to-source PDF viewer with in-panel highlight overlay.
+- Per-encounter eval outcome scores (citation_present, no_phi_in_response, schema_valid, missing_data_acknowledged) logged to LangFuse.
+- 55-case eval golden set with pre-push CI gate.
 
 ## Architecture Overview
 
@@ -104,7 +203,7 @@ Each section header uses the format `[PATIENT_DATA:{label}]` which `CitationPars
 
 `RefusalClassifier::isOutOfScope()` runs before any patient data is fetched. It blocks clearly non-clinical queries (weather, recipes, stock market, general knowledge questions, etc.) and garbage inputs shorter than three characters. The check is intentionally conservative — ambiguous or contextual queries pass through and are handled by the LLM.
 
-## Python sidecar (LangGraph)
+## Python sidecar (LangGraph) — Week 2
 
 The sidecar is a FastAPI service that runs the LangGraph supervisor graph. It handles the two capabilities the PHP layer cannot efficiently provide: PDF extraction and RAG over a clinical guideline corpus.
 
@@ -440,7 +539,9 @@ To run a specific test class:
 composer phpunit-isolated -- --testsuite=copilot --filter RxNavInteractionServiceTest
 ```
 
-New test classes added in Week 2:
+**Week 1 test classes** (present from initial submission): `CitationParserTest`, `CopilotOrchestratorTest`, `DrugInteractionToolTest`, `PhiScrubberTest`, `RecommendationIntentClassifierTest`, `RxNavInteractionServiceTest`, `ToolExecutorTest`, `ToolSchemaTest`, `ToolUseLoopTest`, `UseCaseClassifierTest`, `VerificationServiceTest`.
+
+**Week 2 test classes added:**
 
 - `BriefingEnricherTest`
 - `ClinicalConflictCheckerTest`

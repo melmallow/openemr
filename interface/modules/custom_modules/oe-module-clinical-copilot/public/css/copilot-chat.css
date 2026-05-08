@@ -2,8 +2,8 @@
     position: fixed;
     right: 1rem;
     bottom: 0;
-    width: 460px;
-    height: 70vh;
+    width: 560px;
+    height: 78vh;
     min-width: 460px;
     min-height: 320px;
     max-width: 90vw;
@@ -248,6 +248,7 @@
 }
 .copilot-source-tag {
     display: inline-block;
+    position: relative;
     background: #e9f2f0;
     color: #2a7d6a;
     padding: 0.1rem 0.4rem;
@@ -824,6 +825,173 @@
     white-space: nowrap;
 }
 
+/* ── Per-document friendly "Imported Fields" collapsible ───────────── */
+
+.copilot-doc-fields {
+    margin-top: 0.4rem;
+}
+
+.copilot-doc-fields-toggle {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    width: 100%;
+    background: #f0faf7;
+    border: 1px solid #a7f3d0;
+    border-radius: 4px;
+    padding: 0.25rem 0.5rem;
+    cursor: pointer;
+    font-size: 0.7rem;
+    color: #065f46;
+    text-align: left;
+    box-sizing: border-box;
+}
+
+.copilot-doc-fields-toggle:hover {
+    background: #d1fae5;
+    border-color: #6ee7b7;
+}
+
+.copilot-doc-fields-label {
+    font-weight: 500;
+}
+
+.copilot-doc-fields-chevron {
+    font-size: 0.6rem;
+    color: #059669;
+    flex-shrink: 0;
+    margin-left: 0.25rem;
+}
+
+.copilot-doc-fields-content {
+    margin-top: 0.3rem;
+    padding: 0.4rem 0.5rem;
+    background: #fff;
+    border: 1px solid #e5e7eb;
+    border-radius: 4px;
+}
+
+/* Lab results table */
+
+.copilot-doc-fields-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 0.68rem;
+}
+
+.copilot-doc-fields-table th {
+    text-align: left;
+    font-weight: 600;
+    color: #6b7280;
+    font-size: 0.6rem;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    padding: 0.2rem 0.35rem;
+    border-bottom: 1px solid #e5e7eb;
+}
+
+.copilot-doc-fields-table td {
+    padding: 0.25rem 0.35rem;
+    border-bottom: 1px solid #f3f4f6;
+    color: #1f2937;
+    vertical-align: middle;
+}
+
+.copilot-doc-fields-table tr:last-child td {
+    border-bottom: none;
+}
+
+.copilot-doc-fields-flag {
+    display: inline-block;
+    font-size: 0.6rem;
+    font-weight: 700;
+    padding: 0.05rem 0.25rem;
+    border-radius: 3px;
+    vertical-align: middle;
+    line-height: 1.4;
+    margin-left: 0.2rem;
+}
+
+.copilot-doc-fields-flag-high {
+    background: #fee2e2;
+    color: #991b1b;
+}
+
+.copilot-doc-fields-flag-low {
+    background: #dbeafe;
+    color: #1e40af;
+}
+
+.copilot-doc-fields-flag-other {
+    background: #fef3c7;
+    color: #92400e;
+}
+
+.copilot-doc-fields-units {
+    color: #6b7280;
+    font-size: 0.62rem;
+}
+
+.copilot-doc-fields-range {
+    color: #9ca3af;
+    font-size: 0.65rem;
+}
+
+/* Intake items list */
+
+.copilot-doc-fields-intake {
+    font-size: 0.68rem;
+}
+
+.copilot-doc-fields-table + .copilot-doc-fields-intake {
+    margin-top: 0.5rem;
+    padding-top: 0.4rem;
+    border-top: 1px solid #f3f4f6;
+}
+
+.copilot-doc-fields-type-label {
+    font-weight: 600;
+    font-size: 0.6rem;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: #6b7280;
+    margin-top: 0.3rem;
+    margin-bottom: 0.15rem;
+}
+
+.copilot-doc-fields-intake .copilot-doc-fields-type-label:first-child {
+    margin-top: 0;
+}
+
+.copilot-doc-fields-list {
+    margin: 0;
+    padding-left: 1rem;
+    color: #1f2937;
+}
+
+.copilot-doc-fields-list li {
+    margin-bottom: 0.1rem;
+    line-height: 1.4;
+}
+
+/* Chief concern text block */
+.copilot-doc-fields-cc {
+    font-size: 0.68rem;
+    color: #374151;
+    font-style: italic;
+    line-height: 1.4;
+    margin: 0 0 0.2rem;
+}
+
+/* Add breathing room between sections inside the intake view */
+.copilot-doc-fields-intake table + .copilot-doc-fields-type-label,
+.copilot-doc-fields-intake ul + .copilot-doc-fields-type-label,
+.copilot-doc-fields-intake p + .copilot-doc-fields-type-label {
+    margin-top: 0.65rem;
+    padding-top: 0.5rem;
+    border-top: 1px solid #f3f4f6;
+}
+
 /* -- Per-document inline debug -- */
 
 .copilot-doc-debug-inline {
@@ -900,11 +1068,127 @@
 
 /* -- PDF viewer with bounding-box overlay -- */
 
-.copilot-pdf-viewer {
-    overflow-y: auto;
-    padding: 0.5rem;
-    flex: 1 1 0;
+.copilot-doc-modal {
+    position: absolute;
+    inset: 0;
+    z-index: 50;
+    background: rgba(17, 24, 39, 0.45);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 1.25rem;
+}
+
+.copilot-doc-modal-content {
+    width: 88%;
+    height: 88%;
+    max-width: none;
+    max-height: none;
     background: #fff;
+    border-radius: 8px;
+    box-shadow: 0 12px 28px rgba(0, 0, 0, 0.32);
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+    position: relative;
+}
+
+.copilot-doc-modal-close {
+    position: absolute;
+    top: 0.4rem;
+    right: 0.5rem;
+    z-index: 4;
+    border: 1px solid #d1d5db;
+    background: #f9fafb;
+    color: #374151;
+    width: 1.7rem;
+    height: 1.7rem;
+    border-radius: 50%;
+    cursor: pointer;
+    font-size: 1.05rem;
+    line-height: 1;
+    padding: 0;
+}
+
+.copilot-doc-modal-close:hover {
+    background: #f3f4f6;
+}
+
+/* -- Inline confirmation dialog -- */
+
+.copilot-confirm-overlay {
+    position: absolute;
+    inset: 0;
+    z-index: 60;
+    background: rgba(17, 24, 39, 0.45);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 1.25rem;
+}
+
+.copilot-confirm-dialog {
+    background: #fff;
+    border-radius: 8px;
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.22);
+    padding: 1.25rem 1.5rem 1rem;
+    max-width: 22rem;
+    width: 100%;
+}
+
+.copilot-confirm-msg {
+    font-size: 0.875rem;
+    color: #111827;
+    margin: 0 0 1rem;
+    line-height: 1.45;
+}
+
+.copilot-confirm-actions {
+    display: flex;
+    justify-content: flex-end;
+    gap: 0.5rem;
+}
+
+.copilot-confirm-cancel {
+    padding: 0.35rem 0.85rem;
+    border: 1px solid #d1d5db;
+    background: #f9fafb;
+    color: #374151;
+    border-radius: 5px;
+    font-size: 0.8rem;
+    cursor: pointer;
+}
+
+.copilot-confirm-cancel:hover {
+    background: #f3f4f6;
+}
+
+.copilot-confirm-ok {
+    padding: 0.35rem 0.85rem;
+    border: none;
+    background: #dc2626;
+    color: #fff;
+    border-radius: 5px;
+    font-size: 0.8rem;
+    cursor: pointer;
+}
+
+.copilot-confirm-ok:hover {
+    background: #b91c1c;
+}
+
+.copilot-pdf-viewer {
+    overflow: hidden;
+    padding: 0.5rem;
+    flex: 1 1 auto;
+    background: #fff;
+    min-height: 10rem;
+    /* Lay out title / toolbar / scroll-area as a vertical stack so the
+       scroll-area can take the remaining space and scroll in both axes
+       without the title or toolbar going along for the ride. */
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
 }
 
 .copilot-pdf-title {
@@ -916,6 +1200,7 @@
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
+    flex-shrink: 0;
 }
 
 .copilot-pdf-loading {
@@ -933,10 +1218,8 @@
     padding: 0.35rem 0;
     border-bottom: 1px solid #e5e7eb;
     margin-bottom: 0.35rem;
-    position: sticky;
-    top: 0;
     background: #fff;
-    z-index: 2;
+    flex-shrink: 0;
 }
 
 .copilot-pdf-zoom-btn {
@@ -961,13 +1244,24 @@
 }
 
 .copilot-pdf-scroll-area {
-    overflow: visible;
+    /* Becomes the actual scroll container so high-zoom PDFs can be
+       panned in both axes while the title and zoom toolbar stay
+       pinned at the top of the viewer. */
+    overflow: auto;
+    flex: 1 1 auto;
+    min-height: 0;
+    min-width: 0;
 }
 
 .copilot-pdf-page-wrapper {
     position: relative;
-    display: block;
-    overflow: hidden;
+    /* inline-block (rather than block) so the wrapper shrink-wraps to
+       the canvas/img inside it. With display:block the wrapper would
+       fill the scroll-area's content width regardless of how wide the
+       zoomed PDF is, which prevented horizontal overflow from ever
+       reaching the scroll-area and suppressed the horizontal
+       scrollbar. */
+    display: inline-block;
     background: #fff;
 }
 
@@ -989,8 +1283,10 @@
     margin-bottom: 0.5rem;
 }
 .copilot-section-recommendations {
-    border-left: 3px solid #e67e22;
-    padding-left: 0.75rem;
+    border-left: 4px solid #e67e22;
+    background: #fffbf5;
+    border-radius: 0 4px 4px 0;
+    padding: 0.5rem 0.75rem;
     margin-bottom: 0.5rem;
 }
 .copilot-section-chip {
@@ -1012,8 +1308,44 @@
     color: #1e8e3e;
 }
 .copilot-section-recommendations .copilot-section-chip {
-    background: #fef3e0;
-    color: #c77800;
+    background: #fde9c3;
+    color: #a05e00;
+    font-size: 0.7rem;
+    letter-spacing: 0.06em;
+}
+
+/* ── Collapsible sections (Patient Data, Clinical Guidelines) ──────── */
+.copilot-section-chip-collapsible {
+    cursor: pointer;
+    user-select: none;
+    display: inline-flex;
+    align-items: center;
+    gap: 0.25rem;
+}
+.copilot-section-chip-collapsible::after {
+    content: '▸';
+    font-size: 0.6rem;
+    opacity: 0.7;
+    transition: transform 0.15s ease;
+}
+.copilot-section-chip-collapsible.copilot-section-chip-open::after {
+    transform: rotate(90deg);
+}
+
+/* Default-collapsed state for any body following a collapsible chip.
+ * Using an adjacent-sibling selector means the section is hidden by
+ * default even if the JS hasn't added an explicit "collapsed" class
+ * yet (e.g. on first paint, before render mutations run). The body
+ * is revealed only when the chip carries copilot-section-chip-open. */
+.copilot-section-chip-collapsible + .copilot-content-value {
+    display: none;
+}
+.copilot-section-chip-collapsible.copilot-section-chip-open + .copilot-content-value {
+    display: block;
+}
+/* Backwards-compat: explicit class set by older JS paths still wins. */
+.copilot-section-body-collapsed {
+    display: none !important;
 }
 
 /* ── Inline citation anchors ───────────────────────────────────────── */
@@ -1044,6 +1376,12 @@
     line-height: 1.45;
     color: #333;
     z-index: 9999;
+}
+.copilot-source-tag > .copilot-cite-popup {
+    position: absolute;
+    bottom: 100%;
+    left: 0;
+    margin-bottom: 4px;
 }
 
 /* ── Grouped source footer ─────────────────────────────────────────── */

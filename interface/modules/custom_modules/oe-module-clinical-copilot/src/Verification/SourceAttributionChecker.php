@@ -192,10 +192,15 @@ final class SourceAttributionChecker
         // Blood pressure readings: NNN/NNN
         // Stored as separate bp_systolic / bp_diastolic fields in tool results;
         // findClaimInToolOutputs splits these for matching.
-        if (preg_match_all('/\b(\d{1,3})\s*\/\s*(\d{1,3})\b/', $content, $bps, PREG_SET_ORDER)) {
+        if (preg_match_all('/\b(\d{1,3})\s*\/\s*(\d{1,3})\b/', $content, $bps, PREG_SET_ORDER | PREG_OFFSET_CAPTURE)) {
             foreach ($bps as $m) {
+                $bp = $m[1][0] . '/' . $m[2][0];
+                $offset = is_int($m[0][1] ?? null) ? $m[0][1] : 0;
+                if ($this->isLikelyGuidelineBpClaim($content, $offset, $bp)) {
+                    continue;
+                }
                 // Store as "SYS/DIA" (no whitespace) for normalised lookup
-                $claims[] = $m[1] . '/' . $m[2];
+                $claims[] = $bp;
             }
         }
 
@@ -214,6 +219,27 @@ final class SourceAttributionChecker
         $claims = array_values(array_unique($claims));
 
         return array_slice($claims, 0, 60);
+    }
+
+    /**
+     * Heuristic filter for guideline/target BP values (for example "<130/80 target").
+     *
+     * These are not patient-specific chart facts and should not be treated as
+     * attribution claims. Keep this intentionally narrow so true BP readings
+     * (for example "138/88 on 2026-04-15") continue to be verified.
+     */
+    private function isLikelyGuidelineBpClaim(string $content, int $offset, string $bp): bool
+    {
+        $bpLength = mb_strlen($bp);
+        $start = max(0, $offset - 28);
+        $end = min(mb_strlen($content), $offset + $bpLength + 28);
+        $window = mb_strtolower(mb_substr($content, $start, $end - $start));
+
+        if (str_contains($window, '<' . $bp)) {
+            return true;
+        }
+
+        return preg_match('/\b(target|goal|guideline|recommended|ada|jnc)\b/', $window) === 1;
     }
 
     /**
@@ -358,7 +384,7 @@ final class SourceAttributionChecker
         $skipKeys = [
             // Universal internal fields
             'id', 'uuid', 'pid', 'pubpid', 'puuid', 'user', 'groupname', 'authorized',
-            'activity', 'modifydate', 'table', 'facility_id', 'external_id',
+            'activity', 'modifydate', 'table', 'facility_id', 'external_id', 'status',
             // Lab/procedure fields
             'procedure_result_id', 'document_id', 'result_status', 'range_low', 'range_high',
             'date_report', 'result_code', 'coding', 'subtype', 'date_ordered', 'order_status',
@@ -387,10 +413,18 @@ final class SourceAttributionChecker
                 if (!is_string($key) || in_array($key, $skipKeys, true)) {
                     continue;
                 }
-                if ($value === null || $value === '' || $value === '0000-00-00' || $value === '0000-00-00 00:00:00') {
+                if (in_array($value, [null, '', '0000-00-00', '0000-00-00 00:00:00'], true)) {
                     continue;
                 }
-                if (is_array($value) || is_object($value)) {
+                if (is_array($value)) {
+                    $count = count($value);
+                    if ($count > 0) {
+                        $label = ucwords(str_replace('_', ' ', $key));
+                        $parts[] = $label . ': ' . $count . ($count === 1 ? ' entry' : ' entries');
+                    }
+                    continue;
+                }
+                if (is_object($value)) {
                     continue;
                 }
                 $label = ucwords(str_replace('_', ' ', $key));

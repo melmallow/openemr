@@ -9,10 +9,19 @@ from datetime import datetime, timezone
 from anthropic import Anthropic
 
 from app.config import settings
+from app.eval_outcome import evaluate_live
 from app.extraction.document_extractor import _find_bbox_for_quote
+from app.extraction.schemas import BoundingBox
+from app.observability import log_eval_scores, trace_generation
 from app.state import CopilotState
 
 logger = logging.getLogger(__name__)
+
+# Strips a single trailing parenthetical group from a quote, e.g.
+# "Myocardial infarction (heart attack)" → "Myocardial infarction".
+# Used as a fallback when literal substring search fails because the
+# parenthetical wrapped onto a different visual line in the PDF.
+_STRIP_TRAILING_PAREN_RE = re.compile(r"\s*\([^)]*\)\s*$")
 
 _SYSTEM_PROMPT = """\
 You are a Clinical Co-Pilot assistant. Generate a grounded clinical summary based on the
@@ -71,6 +80,15 @@ field_or_chunk_id should identify the specific data point (e.g., test name, chun
 quote_or_value is a SHORT exact quote or value from the source (max ~30 words). For lab
 results use just the test name and value, e.g. "Hemoglobin A1c 8.2%". Do NOT include
 reference ranges, flags, or full paragraphs in quote_or_value.
+
+IMPORTANT — per-field citations:
+- Use a DIFFERENT cite_id for each distinct data field, even when multiple fields come
+  from the same source document. For example, if an intake form provides chief concern,
+  medications, and allergies, each should get its own cite_id with its own
+  field_or_chunk_id (e.g. "chief_concern", "current_medications", "allergies").
+- Do NOT reuse the same cite_id for claims about different data fields.
+- The field identifiers in the Extracted Document Data section (shown as [field: ...])
+  tell you which field_or_chunk_id to use in the citation map.
 """
 
 
@@ -134,8 +152,24 @@ def synthesizer(state: CopilotState) -> CopilotState:
 
     raw_answer = response.content[0].text if response.content else "Unable to generate response."
 
+    # Log the Anthropic call to LangFuse as a GENERATION so token counts and
+    # cost are surfaced in the Tracing UI and cost dashboards.
+    input_tokens = response.usage.input_tokens if response.usage else 0
+    output_tokens = response.usage.output_tokens if response.usage else 0
+    with trace_generation(
+        name="synthesizer_llm",
+        model=response.model,
+        parent_id=state.get("request_id", ""),
+        input_tokens=input_tokens,
+        output_tokens=output_tokens,
+        metadata={"request_id": state.get("request_id", "")},
+    ):
+        pass  # work is already done; context manager logs the generation on exit
+
     # Parse structured citations from the LLM response
     narrative, llm_citations = _parse_citation_block(raw_answer)
+    if llm_citations:
+        narrative = _strip_legacy_source_labels(narrative)
 
     # Enrich LLM-emitted citations with bbox data from stored extractions
     extracted_data = state.get("extracted_data")
@@ -168,26 +202,46 @@ def synthesizer(state: CopilotState) -> CopilotState:
 
     latency_ms = int((time.time() - t0) * 1000)
 
+    # Merge guideline citations from evidence_retriever with document citations
+    all_citations = list(state.get("citations", []))
+    all_citations.extend(enriched_citations)
+
+    # ── Per-encounter eval outcome ────────────────────────────────────────────
+    # Run deterministic quality checks against the live response and push each
+    # as a named LangFuse score so they appear alongside cost and latency in
+    # the Tracing UI.  Also carried in tool_trace back to the PHP orchestrator.
+    outcome = evaluate_live(
+        final_answer=narrative,
+        citations=all_citations,
+        extracted_data=state.get("extracted_data"),
+        evidence_chunks=state.get("evidence_chunks", []),
+        doc_type=state.get("doc_type"),
+    )
+    log_eval_scores(state.get("request_id", ""), outcome)
+    if outcome.get("failures"):
+        logger.info("eval_outcome failures: %s", outcome["failures"])
+
     trace_entry = {
         "node": "synthesizer",
         "decision": None,
         "reason": f"Generated {len(narrative)} char response",
         "timestamp": datetime.now(timezone.utc).isoformat(),
         "latency_ms": latency_ms,
+        "input_tokens": input_tokens,
+        "output_tokens": output_tokens,
+        "model": response.model,
+        "eval_outcome": outcome,
     }
 
     tool_trace = list(state.get("tool_trace", []))
     tool_trace.append(trace_entry)
-
-    # Merge guideline citations from evidence_retriever with document citations
-    all_citations = list(state.get("citations", []))
-    all_citations.extend(enriched_citations)
 
     return {
         **state,
         "final_answer": narrative,
         "citations": all_citations,
         "tool_trace": tool_trace,
+        "eval_outcome": outcome,
     }
 
 
@@ -209,10 +263,10 @@ def _format_extracted_data(data: dict) -> str:
             parts.append(line)
 
     if "chief_concern" in data:
-        parts.append(f"Chief Concern: {data['chief_concern']}")
+        parts.append(f"Chief Concern [field: chief_concern]: {data['chief_concern']}")
 
     if "current_medications" in data:
-        parts.append("Medications:")
+        parts.append("Medications [field: current_medications]:")
         for med in data["current_medications"]:
             detail = f"{med.get('name', '?')} {med.get('dose', '')} {med.get('frequency', '')}".strip()
             extras = []
@@ -227,7 +281,7 @@ def _format_extracted_data(data: dict) -> str:
             parts.append(f"  - {detail}")
 
     if "allergies" in data:
-        parts.append("Allergies:")
+        parts.append("Allergies [field: allergies]:")
         for a in data["allergies"]:
             detail = f"{a.get('substance', '?')}: {a.get('reaction', '?')}"
             if a.get("severity"):
@@ -235,7 +289,7 @@ def _format_extracted_data(data: dict) -> str:
             parts.append(f"  - {detail}")
 
     if data.get("active_problems"):
-        parts.append("Active Problems:")
+        parts.append("Active Problems [field: active_problems]:")
         for p in data["active_problems"]:
             detail = p.get("condition", "?")
             codes = []
@@ -248,7 +302,7 @@ def _format_extracted_data(data: dict) -> str:
             parts.append(f"  - {detail}")
 
     if data.get("surgical_history"):
-        parts.append("Surgical History:")
+        parts.append("Surgical History [field: surgical_history]:")
         for s in data["surgical_history"]:
             parts.append(f"  - {s}")
 
@@ -264,10 +318,10 @@ def _format_extracted_data(data: dict) -> str:
         if sh.get("occupation"):
             sh_parts.append(f"Occupation: {sh['occupation']}")
         if sh_parts:
-            parts.append("Social History: " + "; ".join(sh_parts))
+            parts.append("Social History [field: social_history]: " + "; ".join(sh_parts))
 
     if data.get("family_history"):
-        parts.append("Family History:")
+        parts.append("Family History [field: family_history]:")
         for f in data["family_history"]:
             parts.append(f"  - {f.get('relation', '?')}: {f.get('condition', '?')}")
 
@@ -301,7 +355,31 @@ def _parse_citation_block(raw_response: str) -> tuple[str, list[dict]]:
     return narrative, citations
 
 
-def _fuzzy_find_bbox(quote: str, page_words: list[dict]) -> BoundingBox | None:
+def _strip_legacy_source_labels(text: str) -> str:
+    """Remove legacy 'Source: ...' labels from structured-citation narratives."""
+    cleaned = text
+    # Remove bracketed markers: [Source: ...]
+    cleaned = re.sub(r"\[\s*Source:\s*[^\]]+\]", "", cleaned, flags=re.IGNORECASE)
+    # Remove inline labels, e.g. "Source: Problem List" in sentence text.
+    cleaned = re.sub(
+        r"(^|[\s(])Source:\s*(?:Doc\s*#\d+\s*-\s*)?[^\[\]\n,.;:)]*(?=(?:\s*\[\[cite:[\d,\s]+\]\])|[,\.;:)\]]|$)",
+        r"\1",
+        cleaned,
+        flags=re.IGNORECASE,
+    )
+    # Normalize spacing after source-label removal.
+    cleaned = re.sub(r"\s+([,\.;:)])", r"\1", cleaned)
+    cleaned = re.sub(r"([(\[])\s+", r"\1", cleaned)
+    cleaned = re.sub(r"[ \t]{2,}", " ", cleaned)
+    cleaned = re.sub(r"\n{3,}", "\n\n", cleaned)
+    return cleaned.strip()
+
+
+def _fuzzy_find_bbox(
+    quote: str,
+    page_words: list[dict],
+    exclude: list[dict] | None = None,
+) -> BoundingBox | None:
     """Try to locate a quote in PDF page words with progressive fallbacks.
 
     Attempts in order:
@@ -309,19 +387,24 @@ def _fuzzy_find_bbox(quote: str, page_words: list[dict]) -> BoundingBox | None:
     2. Quote stripped of trailing parentheticals, e.g. "(INR-adjusted)"
     3. Comma-separated fragments in reverse order (most recent value last)
        with date and flag markers stripped
+
+    ``exclude`` lets callers reject matches that overlap with regions
+    already claimed by another field (e.g. the medications-table row band)
+    so a fuzzy fallback for an active_problems citation can't end up
+    pointing at a medication's REASON column.
     """
     if not quote or not page_words:
         return None
 
     # 1. Full quote
-    found = _find_bbox_for_quote(quote, page_words)
+    found = _find_bbox_for_quote(quote, page_words, exclude=exclude)
     if found:
         return found
 
     # 2. Strip trailing parenthetical
     stripped = re.sub(r"\s*\([^)]*\)\s*$", "", quote).strip()
     if stripped and stripped != quote:
-        found = _find_bbox_for_quote(stripped, page_words)
+        found = _find_bbox_for_quote(stripped, page_words, exclude=exclude)
         if found:
             return found
 
@@ -332,7 +415,7 @@ def _fuzzy_find_bbox(quote: str, page_words: list[dict]) -> BoundingBox | None:
             clean = re.sub(r"\([^)]*\)", "", frag).strip()
             clean = re.sub(r"\[(?:HIGH|LOW|ABNORMAL|NORMAL)\]:?", "", clean, flags=re.IGNORECASE).strip()
             if len(clean) >= 5:
-                found = _find_bbox_for_quote(clean, page_words)
+                found = _find_bbox_for_quote(clean, page_words, exclude=exclude)
                 if found:
                     return found
 
@@ -343,7 +426,7 @@ def _fuzzy_find_bbox(quote: str, page_words: list[dict]) -> BoundingBox | None:
     cleaned = re.sub(r"[:\-;,]+", " ", cleaned)   # strip colons, dashes, semicolons
     cleaned = re.sub(r"\s+", " ", cleaned).strip()
     if cleaned and cleaned != quote and len(cleaned) >= 5:
-        found = _find_bbox_for_quote(cleaned, page_words)
+        found = _find_bbox_for_quote(cleaned, page_words, exclude=exclude)
         if found:
             return found
 
@@ -353,23 +436,168 @@ def _fuzzy_find_bbox(quote: str, page_words: list[dict]) -> BoundingBox | None:
         for size in range(min(len(words), 4), 1, -1):
             substr = " ".join(words[:size])
             if len(substr) >= 8:
-                found = _find_bbox_for_quote(substr, page_words)
+                found = _find_bbox_for_quote(substr, page_words, exclude=exclude)
                 if found:
                     return found
 
     # 6. Numeric values — lab results like "8.2", "152" are typically unique on the page
     #    Skip 4-digit years (1900–2099) — they appear everywhere and cause false matches
+    #    Require whole-token matches (whole_word=True) so a needle like
+    #    "38" doesn't match the "38" hidden inside a longer code such as
+    #    SNOMED "763875007" or RxNorm "861007".
     numbers = re.findall(r"\d+\.?\d*", quote)
     for num in numbers:
         if len(num) < 2:
             continue
         if re.fullmatch(r"(?:19|20)\d{2}", num):
             continue  # skip years
-        found = _find_bbox_for_quote(num, page_words)
+        found = _find_bbox_for_quote(num, page_words, exclude=exclude, whole_word=True)
         if found:
             return found
 
     return None
+
+
+def _slugify_field_id(value: str) -> str:
+    """Normalize field IDs/test names to a stable snake_case-like key."""
+    lowered = str(value or "").strip().lower()
+    lowered = re.sub(r"[^a-z0-9]+", "_", lowered)
+    lowered = re.sub(r"_+", "_", lowered).strip("_")
+    return lowered
+
+
+def _field_aliases(field_id: str, fallback_field: str = "") -> set[str]:
+    """Generate equivalent field IDs used across extraction and LLM outputs."""
+    aliases: set[str] = set()
+    for raw in (field_id, fallback_field):
+        slug = _slugify_field_id(raw)
+        if not slug:
+            continue
+        aliases.add(slug)
+        aliases.add(slug.replace("_mdrd", ""))
+        if slug.endswith("_result"):
+            aliases.add(slug[:-7])
+        if slug.endswith("_value"):
+            aliases.add(slug[:-6])
+    aliases.discard("")
+    return aliases
+
+
+def _extract_numeric_tokens(text: str) -> list[str]:
+    """Extract stable numeric tokens for lab-value fallback matching."""
+    tokens: list[str] = []
+    for token in re.findall(r"\d+\.?\d*", text or ""):
+        if len(token) < 2:
+            continue
+        if re.fullmatch(r"(?:19|20)\d{2}", token):
+            continue
+        if token not in tokens:
+            tokens.append(token)
+    return tokens
+
+
+def _union_bbox_dicts(a: dict, b: dict) -> dict:
+    """Merge two bbox dicts on the same page into the smallest enclosing rect.
+
+    Used when a single intake-form field (e.g. ``current_medications``) maps
+    to many values whose word boxes are scattered across multiple rows; the
+    LLM citation that references the section gets a single bbox covering the
+    whole block instead of just the first row.
+
+    If the bboxes live on different pages or one is missing, the more
+    complete one wins — we cannot meaningfully union across pages.
+    """
+    if not isinstance(a, dict):
+        return b
+    if not isinstance(b, dict):
+        return a
+    if a.get("page") != b.get("page"):
+        return a
+    return {
+        "page": a.get("page", 0),
+        "x0": min(float(a.get("x0", 0.0)), float(b.get("x0", 0.0))),
+        "y0": min(float(a.get("y0", 0.0)), float(b.get("y0", 0.0))),
+        "x1": max(float(a.get("x1", 0.0)), float(b.get("x1", 0.0))),
+        "y1": max(float(a.get("y1", 0.0)), float(b.get("y1", 0.0))),
+        "page_width": a.get("page_width") or b.get("page_width"),
+        "page_height": a.get("page_height") or b.get("page_height"),
+    }
+
+
+def _collect_intake_field_values(extracted_data: dict) -> list[tuple[str, list[str]]]:
+    """Return (field_id, [searchable_text, ...]) tuples for unambiguous intake fields.
+
+    Multi-value fields (medications, allergies, family history, surgical
+    history) keep ALL their values so the caller can union the resulting
+    bboxes into a single enclosing rectangle.
+    """
+    items: list[tuple[str, list[str]]] = []
+
+    chief_concern = extracted_data.get("chief_concern", "")
+    if chief_concern:
+        items.append(("chief_concern", [str(chief_concern)]))
+
+    substances = [
+        a.get("substance", "")
+        for a in extracted_data.get("allergies", []) or []
+        if isinstance(a, dict) and a.get("substance")
+    ]
+    if substances:
+        items.append(("allergies", substances))
+
+    med_names = [
+        m.get("name", "")
+        for m in extracted_data.get("current_medications", []) or []
+        if isinstance(m, dict) and m.get("name")
+    ]
+    if med_names:
+        items.append(("current_medications", med_names))
+
+    family_entries = [
+        f"{f.get('relation', '')} {f.get('condition', '')}".strip()
+        for f in extracted_data.get("family_history", []) or []
+        if isinstance(f, dict)
+    ]
+    family_entries = [e for e in family_entries if e]
+    if family_entries:
+        items.append(("family_history", family_entries))
+
+    surgical = [
+        s for s in extracted_data.get("surgical_history", []) or []
+        if isinstance(s, str) and s
+    ]
+    if surgical:
+        items.append(("surgical_history", surgical))
+
+    return items
+
+
+def _row_band_for_exclusion(bbox: dict) -> dict:
+    """Expand a bbox into the full-width horizontal band it occupies.
+
+    Pass-2 exclusion uses 2D overlap, but pass-1 fields like
+    ``current_medications`` only claim the medication-name column. That
+    leaves columns to the right (e.g. the REASON column of a meds table)
+    open for pass-2 active_problems matches to latch onto, even though
+    they're on the same row as a medication and almost certainly the
+    wrong location for a problem-list highlight.
+
+    By widening the exclusion to a full-width band at the union's
+    y-range, pass 2 will skip every column on the same rows as the
+    pass-1 union — preventing cross-column collisions like
+    "Atrial fibrillation" inside the Warfarin row's REASON cell being
+    chosen for the active_problems citation.
+    """
+    if not isinstance(bbox, dict):
+        return bbox
+    page_width = bbox.get("page_width") or 1_000_000.0
+    return {
+        "page": bbox.get("page", 0),
+        "x0": 0.0,
+        "y0": float(bbox.get("y0", 0.0)),
+        "x1": float(page_width),
+        "y1": float(bbox.get("y1", 0.0)),
+    }
 
 
 def _index_intake_field_bboxes(
@@ -378,57 +606,97 @@ def _index_intake_field_bboxes(
     page_words: list[dict],
     bbox_lookup: dict[tuple[str, str], dict],
     doc_bboxes: dict[str, list[dict]],
-) -> None:
+) -> list[dict]:
     """Pre-compute per-field bboxes for intake form fields.
 
     Searches the actual extracted text values in the PDF page words so that
     LLM citations with field_or_chunk_id like "chief_concern", "allergies",
     etc. can get exact bboxes without fuzzy matching.
+
+    For multi-value fields (medications, allergies, family history,
+    surgical history, active problems), all matching word boxes are unioned
+    into a single enclosing rectangle so a citation that references the
+    whole section highlights the whole block — not just the first row.
+
+    Fields that may share text with other sections (e.g. active_problems vs
+    family_history) are processed in two passes: unambiguous fields first,
+    then ambiguous fields with exclusion of already-claimed regions. The
+    exclusion zone is the full-width row band of pass-1 unions, not the
+    union itself, so pass 2 can't latch onto same-row text in a different
+    column (e.g. the REASON cell next to a medication name).
+
+    Returns the row-band exclusion zones derived from this source. The
+    caller threads them into ``_fuzzy_find_bbox`` later so quote-based
+    fallbacks can't sneak around the row-band exclusion either.
     """
-    field_texts: list[tuple[str, str]] = []  # (field_id, searchable_text)
+    # The bbox we actually store in bbox_lookup stays the tight union of
+    # matched words. exclusion_zones is the wider row-band derivation used
+    # only for "don't pick this region again" checks during pass 2.
+    exclusion_zones: list[dict] = []
 
-    # Chief concern
-    cc = extracted_data.get("chief_concern", "")
-    if cc:
-        field_texts.append(("chief_concern", cc))
-
-    # Allergies — search for each substance name
-    for allergy in extracted_data.get("allergies", []):
-        if isinstance(allergy, dict):
-            substance = allergy.get("substance", "")
-            if substance:
-                field_texts.append(("allergies", substance))
-
-    # Medications — search for each medication name
-    for med in extracted_data.get("current_medications", []):
-        if isinstance(med, dict):
-            name = med.get("name", "")
-            if name:
-                field_texts.append(("current_medications", name))
-
-    # Active problems — search for each condition
-    for problem in extracted_data.get("active_problems", []):
-        if isinstance(problem, dict):
-            condition = problem.get("condition", "")
-            if condition:
-                field_texts.append(("active_problems", condition))
-
-    # Family history — search for each relation + condition
-    for entry in extracted_data.get("family_history", []):
-        if isinstance(entry, dict):
-            text = f"{entry.get('relation', '')} {entry.get('condition', '')}".strip()
-            if text:
-                field_texts.append(("family_history", text))
-
-    for field_id, text in field_texts:
+    for field_id, texts in _collect_intake_field_values(extracted_data):
         key = (source_id, field_id)
         if key in bbox_lookup:
-            continue  # already indexed
-        found = _find_bbox_for_quote(text, page_words)
-        if found:
+            continue
+
+        union: dict | None = None
+        for text in texts:
+            found = _find_bbox_for_quote(text, page_words)
+            if found is None:
+                # Tabular forms (e.g. FAMILY HEALTH HISTORY) often wrap
+                # parenthetical clarifications onto a second indented line:
+                #
+                #     Father  Myocardial infarction (heart   61  No  ...
+                #                                    attack)
+                #
+                # pdfplumber emits words in geometric reading order, so the
+                # running text becomes "...Myocardial infarction (heart 61
+                # ... attack) Mother...", and the literal substring
+                # "Father Myocardial infarction (heart attack)" never
+                # matches. Stripping the trailing parenthetical lets the
+                # head of the entry anchor to the row.
+                stripped = _STRIP_TRAILING_PAREN_RE.sub("", text).strip()
+                if stripped and stripped != text:
+                    found = _find_bbox_for_quote(stripped, page_words)
+            if found is None:
+                continue
             bbox_dict = found.model_dump()
-            bbox_lookup[key] = bbox_dict
-            doc_bboxes.setdefault(source_id, []).append(bbox_dict)
+            union = bbox_dict if union is None else _union_bbox_dicts(union, bbox_dict)
+
+        if union is not None:
+            bbox_lookup[key] = union
+            doc_bboxes.setdefault(source_id, []).append(union)
+            exclusion_zones.append(_row_band_for_exclusion(union))
+
+    # Pass 2: active_problems — condition names often overlap with
+    # family_history entries (e.g. "Type 2 diabetes mellitus" may appear
+    # in both) and frequently re-appear inside the medications-table
+    # REASON column. Exclude full-width row bands claimed by pass 1, and
+    # union all surviving condition matches into one enclosing bbox.
+    problems_key = (source_id, "active_problems")
+    if problems_key not in bbox_lookup:
+        union: dict | None = None
+        for problem in extracted_data.get("active_problems", []) or []:
+            if not isinstance(problem, dict):
+                continue
+            condition = problem.get("condition", "")
+            if not condition:
+                continue
+            found = _find_bbox_for_quote(condition, page_words, exclude=exclusion_zones)
+            if found is None:
+                continue
+            bbox_dict = found.model_dump()
+            union = bbox_dict if union is None else _union_bbox_dicts(union, bbox_dict)
+            # Treat each match as claimed (also as a row band) so
+            # subsequent active_problems lookups don't re-grab the same
+            # region.
+            exclusion_zones.append(_row_band_for_exclusion(bbox_dict))
+
+        if union is not None:
+            bbox_lookup[problems_key] = union
+            doc_bboxes.setdefault(source_id, []).append(union)
+
+    return exclusion_zones
 
 
 def _enrich_citations_with_bboxes(
@@ -449,6 +717,13 @@ def _enrich_citations_with_bboxes(
     """
     bbox_lookup: dict[tuple[str, str], dict] = {}
     doc_bboxes: dict[str, list[dict]] = {}  # source_id → [bbox, ...]
+    value_bbox_by_source: dict[str, dict[str, dict | None]] = {}
+    # Row-band exclusion zones produced while indexing intake fields. Used
+    # to keep fuzzy quote fallbacks from highlighting same-row text in a
+    # different column (e.g. an active_problems quote landing in a
+    # medications-table REASON cell because that's the only place the
+    # condition string appears verbatim in the PDF).
+    exclusion_zones_by_source: dict[str, list[dict]] = {}
 
     # Build document name lookup from doc_refs
     doc_names: dict[str, str] = {}
@@ -465,15 +740,46 @@ def _enrich_citations_with_bboxes(
         def _index_citation(cite: dict, fallback_field: str = "") -> None:
             if not cite or not isinstance(cite, dict):
                 return
-            source_id = str(cite.get("source_id", ""))
-            field_id = cite.get("field_or_chunk_id", fallback_field)
-            if source_id and cite.get("bbox"):
-                bbox_lookup[(source_id, field_id)] = cite["bbox"]
-                doc_bboxes.setdefault(source_id, []).append(cite["bbox"])
+            source_id = str(cite.get("source_id", "")).strip()
+            if not source_id or not cite.get("bbox"):
+                return
+
+            bbox = cite["bbox"]
+            field_id = str(cite.get("field_or_chunk_id", fallback_field))
+            aliases = _field_aliases(field_id, fallback_field)
+            if not aliases and field_id:
+                aliases = {field_id}
+
+            source_ids_for_index = [source_id]
+            # Some extractor payloads store placeholders ("<will be provided>") rather than
+            # the numeric OpenEMR doc ID. If there is exactly one uploaded document, map
+            # that bbox to its numeric ID as well so downstream citations can resolve.
+            if not source_id.isdigit() and len(known_doc_ids) == 1:
+                source_ids_for_index.append(known_doc_ids[0])
+
+            for sid in source_ids_for_index:
+                for alias in aliases:
+                    bbox_lookup[(sid, alias)] = bbox
+                doc_bboxes.setdefault(sid, []).append(bbox)
 
         # Index per-result citations (lab reports)
         for result in extracted_data.get("results", []):
             _index_citation(result.get("source_citation"), result.get("test_name", ""))
+            cite = result.get("source_citation") or {}
+            bbox = cite.get("bbox")
+            if not bbox:
+                continue
+            source_id = str(cite.get("source_id", "")).strip()
+            source_ids_for_index = [source_id] if source_id else []
+            if source_id and (not source_id.isdigit()) and len(known_doc_ids) == 1:
+                source_ids_for_index.append(known_doc_ids[0])
+            for sid in source_ids_for_index:
+                source_map = value_bbox_by_source.setdefault(sid, {})
+                for token in _extract_numeric_tokens(str(result.get("value", ""))):
+                    if token not in source_map:
+                        source_map[token] = bbox
+                    elif source_map[token] != bbox:
+                        source_map[token] = None
 
         # Index top-level citation (intake forms)
         _index_citation(extracted_data.get("source_citation"), "intake_form")
@@ -483,17 +789,85 @@ def _enrich_citations_with_bboxes(
             top_cite = extracted_data.get("source_citation")
             intake_source_id = str(top_cite.get("source_id", "")) if top_cite else ""
             if intake_source_id:
-                _index_intake_field_bboxes(extracted_data, intake_source_id, page_words, bbox_lookup, doc_bboxes)
+                zones = _index_intake_field_bboxes(
+                    extracted_data, intake_source_id, page_words, bbox_lookup, doc_bboxes
+                )
+                if zones:
+                    exclusion_zones_by_source.setdefault(intake_source_id, []).extend(zones)
+                    # Single-doc patients often see citations target the
+                    # numeric OpenEMR doc id instead of the placeholder used
+                    # at extraction time — mirror the zones onto that id too.
+                    if (
+                        not intake_source_id.isdigit()
+                        and len(known_doc_ids) == 1
+                    ):
+                        exclusion_zones_by_source.setdefault(known_doc_ids[0], []).extend(zones)
+
+        # Index Vision-derived per-field bboxes (image intake forms). This is
+        # the path that fires for photo/scan uploads where OCR substring
+        # matching can't reliably anchor each section, so we let Claude
+        # Vision report each section's coordinates directly.
+        #
+        # Two shapes are accepted:
+        #   1. _field_bboxes_by_doc: {doc_id: {field_id: bbox}} — produced by
+        #      the PHP merge step so multi-document patients keep each
+        #      document's coordinates intact.
+        #   2. _field_bboxes: {field_id: bbox} — flat shape produced by a
+        #      single fresh extraction (used by upload paths and tests). We
+        #      attribute it to the intake citation's source_id, falling back
+        #      to the sole uploaded doc when the LLM emitted a placeholder.
+        if isinstance(extracted_data, dict):
+            by_doc = extracted_data.get("_field_bboxes_by_doc")
+            if isinstance(by_doc, dict):
+                for doc_id_key, field_map in by_doc.items():
+                    if not isinstance(field_map, dict):
+                        continue
+                    sid = str(doc_id_key).strip()
+                    if not sid:
+                        continue
+                    for field_id, bbox_dict in field_map.items():
+                        if not isinstance(bbox_dict, dict):
+                            continue
+                        aliases = _field_aliases(str(field_id)) or {str(field_id)}
+                        for alias in aliases:
+                            # Vision-derived bboxes are higher signal for
+                            # image uploads than OCR fallback — let them win
+                            # on collisions with previously indexed bboxes.
+                            bbox_lookup[(sid, alias)] = bbox_dict
+                        doc_bboxes.setdefault(sid, []).append(bbox_dict)
+
+            flat = extracted_data.get("_field_bboxes")
+            if isinstance(flat, dict) and flat:
+                top_cite = extracted_data.get("source_citation") or {}
+                intake_source_id = str(top_cite.get("source_id", "")).strip()
+                source_ids_for_index = [intake_source_id] if intake_source_id else []
+                if (
+                    intake_source_id
+                    and not intake_source_id.isdigit()
+                    and len(known_doc_ids) == 1
+                ):
+                    source_ids_for_index.append(known_doc_ids[0])
+                elif not intake_source_id and len(known_doc_ids) == 1:
+                    source_ids_for_index.append(known_doc_ids[0])
+                for field_id, bbox_dict in flat.items():
+                    if not isinstance(bbox_dict, dict):
+                        continue
+                    aliases = _field_aliases(str(field_id)) or {str(field_id)}
+                    for sid in source_ids_for_index:
+                        for alias in aliases:
+                            bbox_lookup[(sid, alias)] = bbox_dict
+                        doc_bboxes.setdefault(sid, []).append(bbox_dict)
 
     # Reclassify misclassified ehr_record citations when quote is found in PDF.
     if page_words and known_doc_ids:
+        reclass_exclude = exclusion_zones_by_source.get(known_doc_ids[0])
         for citation in citations:
             if citation.get("source_type") != "ehr_record":
                 continue
             quote = citation.get("quote_or_value", "")
             if not quote:
                 continue
-            found = _fuzzy_find_bbox(quote, page_words)
+            found = _fuzzy_find_bbox(quote, page_words, exclude=reclass_exclude)
             if found:
                 citation["source_type"] = "patient_document"
                 citation["source_id"] = known_doc_ids[0]
@@ -516,12 +890,20 @@ def _enrich_citations_with_bboxes(
         key = (sid, citation.get("field_or_chunk_id", ""))
         bbox = bbox_lookup.get(key)
 
+        # Fallback: normalized field aliases for the same source.
+        if bbox is None:
+            for alias in _field_aliases(citation.get("field_or_chunk_id", "")):
+                bbox = bbox_lookup.get((sid, alias))
+                if bbox is not None:
+                    break
+
         # Fallback: match by field_or_chunk_id alone (handles source_id mismatches)
         if bbox is None:
             fid = citation.get("field_or_chunk_id", "")
             if fid:
+                aliases = _field_aliases(fid)
                 for (_, lookup_fid), lookup_bbox in bbox_lookup.items():
-                    if lookup_fid == fid:
+                    if lookup_fid == fid or lookup_fid in aliases:
                         bbox = lookup_bbox
                         break
 
@@ -529,9 +911,21 @@ def _enrich_citations_with_bboxes(
         if bbox is None and page_words:
             quote = citation.get("quote_or_value", "")
             if quote:
-                found = _fuzzy_find_bbox(quote, page_words)
+                found = _fuzzy_find_bbox(
+                    quote, page_words, exclude=exclusion_zones_by_source.get(sid)
+                )
                 if found:
                     bbox = found.model_dump()
+
+        # Fallback for stored document citations when page_words are unavailable:
+        # map lab numeric values (e.g. 8.2, 152, 88) to pre-indexed extraction bboxes.
+        if bbox is None:
+            source_map = value_bbox_by_source.get(sid, {})
+            for token in _extract_numeric_tokens(citation.get("quote_or_value", "")):
+                candidate = source_map.get(token)
+                if candidate:
+                    bbox = candidate
+                    break
 
         # No generic fallback — a wrong highlight is worse than no highlight.
         # Only set bbox when we have a precise match for this citation's text.

@@ -326,7 +326,13 @@ class TwigExtension extends AbstractExtension implements GlobalsInterface
             new TwigFilter(
                 'addCacheParam',
                 CacheUtils::addAssetCacheParamToPath(...)
-            )
+            ),
+            // Uppercase only the first character, leaving the rest of the string unchanged.
+            // Prefer this over Twig's built-in |capitalize which also lowercases all other characters.
+            new TwigFilter(
+                'ucfirst',
+                fn(string $str): string => $str !== '' ? mb_strtoupper(mb_substr($str, 0, 1)) . mb_substr($str, 1) : $str
+            ),
         ];
     }
 }

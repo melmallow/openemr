@@ -12,8 +12,10 @@ use OpenEMR\Modules\ClinicalCopilot\Service\CitationParser;
 use OpenEMR\Modules\ClinicalCopilot\Service\CopilotOrchestrator;
 use OpenEMR\Modules\ClinicalCopilot\Service\PatientDataFormatter;
 use OpenEMR\Modules\ClinicalCopilot\Service\PatientDataPrefetcher;
+use OpenEMR\Modules\ClinicalCopilot\Service\RecommendationIntentClassifierInterface;
 use OpenEMR\Modules\ClinicalCopilot\Service\RefusalClassifier;
 use OpenEMR\Modules\ClinicalCopilot\Service\ResponseFormatter;
+use OpenEMR\Modules\ClinicalCopilot\Service\SidecarClientInterface;
 use OpenEMR\Modules\ClinicalCopilot\Service\ToolExecutorInterface;
 use OpenEMR\Modules\ClinicalCopilot\Service\ToolUseLoopInterface;
 use OpenEMR\Modules\ClinicalCopilot\Service\ToolUseResult;
@@ -30,6 +32,8 @@ final class CopilotOrchestratorTest extends TestCase
     private CacheServiceInterface&MockObject $cacheService;
     private TracerInterface&MockObject $tracer;
     private ToolUseLoopInterface&MockObject $toolUseLoop;
+    private SidecarClientInterface&MockObject $sidecarClient;
+    private RecommendationIntentClassifierInterface&MockObject $recommendationIntentClassifier;
     private PatientDataPrefetcher $prefetcher;
 
     protected function setUp(): void
@@ -39,12 +43,20 @@ final class CopilotOrchestratorTest extends TestCase
         $this->cacheService = $this->createMock(CacheServiceInterface::class);
         $this->tracer = $this->createMock(TracerInterface::class);
         $this->toolUseLoop = $this->createMock(ToolUseLoopInterface::class);
+        $this->sidecarClient = $this->createMock(SidecarClientInterface::class);
+        $this->recommendationIntentClassifier = $this->createMock(RecommendationIntentClassifierInterface::class);
 
         $this->tracer->method('startRun')->willReturn('run-id-123');
         $this->cacheService->method('get')->willReturn(null);
         // Return empty schemas to avoid CopilotToolAcl hitting the real ACL system.
         // The ToolUseLoop mock returns preset results regardless of schemas.
         $this->toolExecutor->method('getSchemas')->willReturn([]);
+        $this->recommendationIntentClassifier->method('classify')->willReturn([
+            'intent' => 'general_chart_qa',
+            'confidence' => 0.75,
+            'fallback_used' => false,
+            'reason' => 'default-test',
+        ]);
 
         $this->prefetcher = new PatientDataPrefetcher($this->toolExecutor, $this->cacheService);
 
@@ -77,11 +89,13 @@ final class CopilotOrchestratorTest extends TestCase
             citationParser: new CitationParser(),
             verificationService: new VerificationService(),
             refusalClassifier: new RefusalClassifier(),
+            sidecarClient: $this->sidecarClient,
             responseFormatter: new ResponseFormatter($this->tracer),
             logger: new NullLogger(),
             tracer: $this->tracer,
             toolUseLoop: $this->toolUseLoop,
             toolExecutorForSchemas: $this->toolExecutor,
+            recommendationIntentClassifier: $this->recommendationIntentClassifier,
         );
     }
 
@@ -223,16 +237,78 @@ final class CopilotOrchestratorTest extends TestCase
             citationParser: new CitationParser(),
             verificationService: $mockVerification,
             refusalClassifier: new RefusalClassifier(),
+            sidecarClient: $this->sidecarClient,
             responseFormatter: new ResponseFormatter($this->tracer),
             logger: new NullLogger(),
             tracer: $this->tracer,
             toolUseLoop: $this->toolUseLoop,
             toolExecutorForSchemas: $this->toolExecutor,
+            recommendationIntentClassifier: $this->recommendationIntentClassifier,
         );
 
         $result = $orchestrator->processMessage('patient-uuid-123', 'Tell me about this patient.');
 
         self::assertSame('failed', $result['verification']['status']);
         self::assertStringContainsString('Verification failed', $result['content']);
+    }
+
+    public function testRoutesToSidecarWhenClassifierReturnsClinicalRecommendationIntent(): void
+    {
+        $this->recommendationIntentClassifier->method('classify')->willReturn([
+            'intent' => 'clinical_recommendation',
+            'confidence' => 0.91,
+            'fallback_used' => false,
+            'reason' => 'recommendation language present',
+        ]);
+
+        $this->sidecarClient->method('orchestrate')->willReturn([
+            'final_answer' => 'Consider ACE inhibitor per guideline context.',
+            'extracted_data' => null,
+            'evidence_chunks' => [],
+            'citations' => [],
+            'tool_trace' => [],
+            'error' => null,
+        ]);
+
+        $orchestrator = $this->createOrchestrator(llmEnabled: true);
+        $result = $orchestrator->processMessage('patient-uuid-123', 'What should we start for blood pressure management?');
+
+        self::assertSame('sidecar', $result['metadata']['model']);
+        self::assertSame('clinical_recommendation', $result['metadata']['routing_intent']);
+        self::assertSame(0.91, $result['metadata']['routing_confidence']);
+    }
+
+    public function testDoesNotRouteToSidecarWhenClassifierConfidenceIsBelowThreshold(): void
+    {
+        $this->recommendationIntentClassifier->method('classify')->willReturn([
+            'intent' => 'clinical_recommendation',
+            'confidence' => 0.55,
+            'fallback_used' => false,
+            'reason' => 'uncertain recommendation intent',
+        ]);
+
+        $this->toolUseLoop->method('run')
+            ->willReturn(new ToolUseResult(
+                contentBlocks: [['type' => 'text', 'text' => 'HbA1c 7.2% [labs]']],
+                toolResults: [
+                    'get_recent_labs' => [
+                        'entries' => [
+                            ['name' => 'HbA1c', 'value' => '7.2', 'unit' => '%', 'date' => '2026-04-01'],
+                        ],
+                    ],
+                ],
+                toolsCalled: ['get_recent_labs'],
+                iterations: 1,
+                totalInputTokens: 300,
+                totalOutputTokens: 40,
+                stopReason: 'end_turn',
+            ));
+
+        $orchestrator = $this->createOrchestrator(llmEnabled: true);
+        $result = $orchestrator->processMessage('patient-uuid-123', 'Should we intensify treatment?');
+
+        self::assertSame('claude-sonnet-4-20250514', $result['metadata']['model']);
+        self::assertSame('clinical_recommendation', $result['metadata']['routing_intent']);
+        self::assertSame(0.55, $result['metadata']['routing_confidence']);
     }
 }

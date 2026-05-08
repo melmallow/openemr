@@ -16,9 +16,9 @@ use OpenEMR\Services\Search\TokenSearchValue;
 use OpenEMR\Services\VitalsService;
 use OpenEMR\Validators\ProcessingResult;
 
-final class ClinicalDataService implements ClinicalDataServiceInterface
+final readonly class ClinicalDataService implements ClinicalDataServiceInterface
 {
-    public function __construct(private readonly CacheService $cacheService = new CacheService())
+    public function __construct(private CacheService $cacheService = new CacheService())
     {
     }
 
@@ -55,7 +55,7 @@ final class ClinicalDataService implements ClinicalDataServiceInterface
             }
             $deduped = self::dedupeMedicationRows($list);
 
-            return ['entries' => array_map(static fn (array $r): array => self::normalizeMedicationForTool($r), $deduped)];
+            return ['entries' => array_map(self::normalizeMedicationForTool(...), $deduped)];
         });
     }
 
@@ -153,8 +153,8 @@ final class ClinicalDataService implements ClinicalDataServiceInterface
             $encounters    = $this->getEncounterHistory($patientUuid);
 
             // Compute age from DOB (field name is 'DOB' — all caps — in patient_data table)
-            $dob      = is_string($demographics['DOB'] ?? null) ? (string) $demographics['DOB'] : null;
-            $sex      = is_string($demographics['sex'] ?? null) ? (string) $demographics['sex'] : null;
+            $dob      = is_string($demographics['DOB'] ?? null) ? $demographics['DOB'] : null;
+            $sex      = is_string($demographics['sex'] ?? null) ? $demographics['sex'] : null;
             $ageYears = null;
 
             if ($dob !== null && $dob !== '') {
@@ -170,25 +170,25 @@ final class ClinicalDataService implements ClinicalDataServiceInterface
             /** @var list<array<string, mixed>> $immunizationRows */
             $immunizationRows = array_values(array_filter(
                 is_array($immunizations['entries'] ?? null) ? $immunizations['entries'] : [],
-                'is_array'
+                is_array(...)
             ));
 
             /** @var list<array<string, mixed>> $conditionRows */
             $conditionRows = array_values(array_filter(
                 is_array($conditions['entries'] ?? null) ? $conditions['entries'] : [],
-                'is_array'
+                is_array(...)
             ));
 
             /** @var list<array<string, mixed>> $labRows */
             $labRows = array_values(array_filter(
                 is_array($labs['entries'] ?? null) ? $labs['entries'] : [],
-                'is_array'
+                is_array(...)
             ));
 
             /** @var list<array<string, mixed>> $encounterRows */
             $encounterRows = array_values(array_filter(
                 is_array($encounters['entries'] ?? null) ? $encounters['entries'] : [],
-                'is_array'
+                is_array(...)
             ));
 
             return [
@@ -230,8 +230,6 @@ final class ClinicalDataService implements ClinicalDataServiceInterface
                     array_slice($encounterRows, 0, 50)
                 ),
                 'guideline_sources' => ['USPSTF', 'CDC/ACIP', 'ADA Standards of Care'],
-                'data_scope_note'   => 'Reflects records in this OpenEMR instance only. '
-                    . 'Screenings, immunizations, or labs performed at outside facilities may not appear.',
             ];
         });
     }
@@ -331,49 +329,97 @@ final class ClinicalDataService implements ClinicalDataServiceInterface
     }
 
     /**
-     * Dedupe across prescriptions vs lists rows (same RxNorm or same drug label).
+     * Deduplicate medication rows across sources (prescriptions table vs. lists table).
+     *
+     * The previous implementation keyed each row by either its RxNorm code OR its
+     * normalised drug name — never both. That meant a prescription row with rxnorm
+     * "855314" (key "rx:855314") and a lists row for the same drug without an rxnorm
+     * code (key "drug:warfarin 5mg") were considered distinct and both surfaced.
+     *
+     * This implementation indexes every kept entry under both keys simultaneously, so
+     * cross-source duplicates are detected regardless of which key a later row matches.
+     * When a duplicate is encountered we keep the richer entry (more non-empty fields).
      *
      * @param list<array<string, mixed>> $rows
      * @return list<array<string, mixed>>
      */
     private static function dedupeMedicationRows(array $rows): array
     {
-        $seen = [];
+        /** @var array<string, int> $indexByRx   rxnorm → index in $out */
+        $indexByRx   = [];
+        /** @var array<string, int> $indexByName name  → index in $out */
+        $indexByName = [];
+        /** @var list<array<string, mixed>> $out */
         $out = [];
+
         foreach ($rows as $row) {
-            $key = self::medicationDedupeKey($row);
-            if (isset($seen[$key])) {
+            $rx = strtolower(trim((string) ($row['rxnorm_drugcode'] ?? '')));
+
+            // Use the first non-empty string across candidate fields.
+            // Intentionally avoids ?? alone because $row['drug'] may be '' (not null),
+            // which ?? treats as a valid value and never falls through to 'title'.
+            $rawName = '';
+            foreach (['drug', 'title', 'drug_d'] as $field) {
+                $candidate = trim((string) ($row[$field] ?? ''));
+                if ($candidate !== '') {
+                    $rawName = $candidate;
+                    break;
+                }
+            }
+            $name = self::normalizeDrugName($rawName);
+
+            // Check whether this row is already represented under either key.
+            $existingIdx = null;
+            if ($rx !== '' && isset($indexByRx[$rx])) {
+                $existingIdx = $indexByRx[$rx];
+            } elseif ($name !== '' && isset($indexByName[$name])) {
+                $existingIdx = $indexByName[$name];
+            }
+
+            if ($existingIdx !== null) {
+                // Duplicate found — replace the existing entry only if this one is richer.
+                if (self::countFilledFields($row) > self::countFilledFields($out[$existingIdx])) {
+                    $out[$existingIdx] = $row;
+                    if ($rx !== '') {
+                        $indexByRx[$rx] = $existingIdx;
+                    }
+                    if ($name !== '') {
+                        $indexByName[$name] = $existingIdx;
+                    }
+                }
                 continue;
             }
-            $seen[$key] = true;
+
+            // New entry — register under both keys.
+            $idx = count($out);
             $out[] = $row;
+            if ($rx !== '') {
+                $indexByRx[$rx] = $idx;
+            }
+            if ($name !== '') {
+                $indexByName[$name] = $idx;
+            }
+            // Rows with no meaningful key at all are always included as-is.
         }
+
         return $out;
     }
 
     /**
+     * Count non-null, non-empty-string fields; used to prefer the richer of two
+     * duplicate medication rows when deduplicating across sources.
+     *
      * @param array<string, mixed> $row
      */
-    private static function medicationDedupeKey(array $row): string
+    private static function countFilledFields(array $row): int
     {
-        $rx = trim((string) ($row['rxnorm_drugcode'] ?? ''));
-        if ($rx !== '') {
-            return 'rx:' . strtolower($rx);
-        }
-        $drug = self::normalizeDrugName((string) ($row['drug'] ?? $row['title'] ?? $row['drug_d'] ?? ''));
-        if ($drug !== '') {
-            return 'drug:' . $drug;
-        }
-        $src = strtolower((string) ($row['source_table'] ?? ''));
-        $uuid = $row['uuid'] ?? null;
-        if ($uuid !== null && $uuid !== '') {
-            if (is_string($uuid)) {
-                return $src . ':uuid:' . strtolower(preg_replace('/[^a-f0-9]/i', '', $uuid) ?? '');
+        $count = 0;
+        foreach ($row as $value) {
+            if ($value !== null && $value !== '') {
+                $count++;
             }
-            return $src . ':uuid:binary';
         }
-
-        return 'row:' . md5(json_encode($row, JSON_UNESCAPED_SLASHES) ?: '');
+        return $count;
     }
 
     /**
