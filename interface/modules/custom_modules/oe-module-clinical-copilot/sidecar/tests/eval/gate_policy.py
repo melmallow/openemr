@@ -123,12 +123,9 @@ def parse_junit_category_scores(junit_path: Path) -> dict[str, float]:
             counts[category]["passed"] += 1
 
     return {
-        category: (
-            counts[category]["passed"] / counts[category]["total"]
-            if counts[category]["total"] > 0
-            else 0.0
-        )
+        category: counts[category]["passed"] / counts[category]["total"]
         for category in REQUIRED_CATEGORIES
+        if counts[category]["total"] > 0
     }
 
 
