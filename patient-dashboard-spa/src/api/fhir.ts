@@ -37,16 +37,19 @@ export interface FhirBundle<T> {
 export interface FhirAllergyIntolerance {
   resourceType: 'AllergyIntolerance';
   id: string;
-  code?: { coding?: Array<{ display?: string }> };
+  code?: { text?: string; coding?: Array<{ display?: string }> };
   clinicalStatus?: { coding?: Array<{ code?: string }> };
   category?: string[];
   criticality?: string;
+  reaction?: Array<{
+    manifestation?: Array<{ coding?: Array<{ display?: string }> }>;
+  }>;
 }
 
 export interface FhirCondition {
   resourceType: 'Condition';
   id: string;
-  code?: { coding?: Array<{ display?: string }> };
+  code?: { text?: string; coding?: Array<{ display?: string }> };
   clinicalStatus?: { coding?: Array<{ code?: string }> };
 }
 

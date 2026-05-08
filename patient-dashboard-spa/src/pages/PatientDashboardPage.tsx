@@ -1,6 +1,8 @@
 import { useParams } from 'react-router-dom';
 import { PatientProvider } from '../context/PatientContext';
 import { PatientHeader } from '../components/PatientHeader';
+import { AllergiesCard } from '../components/AllergiesCard';
+import { ProblemListCard } from '../components/ProblemListCard';
 
 export function PatientDashboardPage() {
   const { patientId } = useParams<{ patientId: string }>();
@@ -19,24 +21,10 @@ export function PatientDashboardPage() {
       <div className="container mt-4">
         <div className="row">
           <div className="col-md-6 mb-3">
-            <section className="card">
-              <div className="card-body p-1">
-                <h6 className="card-title p-2 mb-0">Allergies</h6>
-                <div className="card-text p-2 text-muted">
-                  Coming soon...
-                </div>
-              </div>
-            </section>
+            <AllergiesCard patientId={patientId} />
           </div>
           <div className="col-md-6 mb-3">
-            <section className="card">
-              <div className="card-body p-1">
-                <h6 className="card-title p-2 mb-0">Problem List</h6>
-                <div className="card-text p-2 text-muted">
-                  Coming soon...
-                </div>
-              </div>
-            </section>
+            <ProblemListCard patientId={patientId} />
           </div>
           <div className="col-md-6 mb-3">
             <section className="card">
