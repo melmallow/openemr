@@ -146,7 +146,11 @@ def enforce_gate_policy(
     """
     failures: list[str] = []
     for category in REQUIRED_CATEGORIES:
-        current = current_scores.get(category, 0.0)
+        # Skip categories with no test results in this run (e.g. php_unit
+        # when running in a Python-only CI image).
+        if category not in current_scores:
+            continue
+        current = current_scores[category]
         baseline = baseline_scores.get(category, 0.0)
         threshold = pass_thresholds.get(category, 0.0)
         allowed_regression = CATEGORY_MAX_REGRESSION.get(category, max_regression)

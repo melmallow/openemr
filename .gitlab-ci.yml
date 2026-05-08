@@ -25,8 +25,8 @@ clinical_copilot_eval_gate:
     - pip install -e "$SIDECAR_DIR[dev]" --quiet
   script:
     - cd $SIDECAR_DIR
-    # Run eval suite and write JUnit report to a stable path for artifact capture.
-    - python -m pytest tests/eval/ -v --tb=short --junitxml "$JUNIT_PATH"
+    # Run eval suite + Python unit tests; write combined JUnit report.
+    - python -m pytest tests/eval/ tests/unit/ -v --tb=short --junitxml "$JUNIT_PATH"
     # Enforce regression and pass-threshold policy against the JUnit output.
     - python -m tests.eval.gate_policy --eval-dir tests/eval --junit-path "$JUNIT_PATH"
   artifacts:
