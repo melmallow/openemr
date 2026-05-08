@@ -665,6 +665,16 @@ final readonly class CopilotOrchestrator
                     $merged[$key] = array_merge($merged[$key] ?? [], $data[$key]);
                 }
             }
+
+            // Vision-derived per-section bboxes for image intake forms.
+            // Each document's _field_bboxes lives under its own document ID so
+            // multiple intake uploads can each carry their own coordinates
+            // without one overwriting another (a flat _field_bboxes map can't
+            // express "chief_concern bbox in doc 76 vs doc 73").
+            if (isset($data['_field_bboxes']) && is_array($data['_field_bboxes'])) {
+                $merged['_field_bboxes_by_doc'] = $merged['_field_bboxes_by_doc'] ?? [];
+                $merged['_field_bboxes_by_doc'][$docId] = $data['_field_bboxes'];
+            }
         }
 
         return $merged;

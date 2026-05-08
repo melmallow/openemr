@@ -9,7 +9,7 @@ import unicodedata
 
 import anthropic
 import pdfplumber
-from PIL import Image
+from PIL import Image, ImageChops
 
 try:
     import pytesseract
@@ -333,6 +333,299 @@ def _extract_image_dimensions(image_bytes: bytes) -> tuple[float, float]:
     return float(width), float(height)
 
 
+# Minimum trim amount (in pixels) before we bother re-encoding the image.
+# Below this threshold the savings are negligible and the cost of re-encoding
+# (PNG compression) outweighs the benefit.
+_AUTO_TRIM_MIN_PIXELS = 8
+
+# Difference threshold (0–255) when comparing each pixel to the sampled
+# background color. A higher threshold tolerates noisy photo backgrounds
+# (mottled desk surfaces, JPEG artifacts) without trimming into real content.
+_AUTO_TRIM_DIFFERENCE_THRESHOLD = 25
+
+# Padding (in pixels) to keep around the detected content bbox so we never
+# clip text on the edges due to slightly aggressive thresholding.
+_AUTO_TRIM_CONTENT_PADDING = 4
+
+
+def _sample_background_color(img: Image.Image) -> tuple[int, ...]:
+    """Sample the four corners and return the median per-channel value.
+
+    Median is more robust than picking a single corner because one corner may
+    contain a stray dark pixel (paper edge, watermark) that would otherwise
+    poison background detection.
+    """
+    w, h = img.size
+    if w == 0 or h == 0:
+        return tuple(0 for _ in img.getbands())
+
+    corner_pixels = [
+        img.getpixel((0, 0)),
+        img.getpixel((w - 1, 0)),
+        img.getpixel((0, h - 1)),
+        img.getpixel((w - 1, h - 1)),
+    ]
+    bands = len(img.getbands())
+    if bands == 1:
+        # Convert non-tuple integer pixels to a 1-tuple for uniform handling.
+        normalized = [(int(p),) if not isinstance(p, tuple) else p for p in corner_pixels]
+    else:
+        normalized = [p if isinstance(p, tuple) else (int(p),) * bands for p in corner_pixels]
+
+    median: list[int] = []
+    for ch in range(bands):
+        ch_values = sorted(int(p[ch]) for p in normalized)
+        median.append(ch_values[len(ch_values) // 2])
+    return tuple(median)
+
+
+def _auto_trim_image_borders(image_bytes: bytes) -> tuple[bytes, dict]:
+    """Crop uniform-color borders (e.g., dark photo background) from an image.
+
+    Pre-cropping deterministically before any Vision call eliminates the
+    coordinate drift that Anthropic's internal image preprocessing introduces
+    when most of the input pixels are wasted on uniform background. After the
+    trim, the document content fills more of Claude's downscaled working
+    canvas, so returned bbox coordinates round-trip more accurately.
+
+    Returns a tuple of (possibly_trimmed_bytes, metadata) where metadata
+    contains the offsets and dimensions needed to translate bboxes from
+    trimmed-image space back to the caller's original image space:
+
+        {
+            "offset_x": float,        # pixels trimmed from the left
+            "offset_y": float,        # pixels trimmed from the top
+            "original_width": float,  # untrimmed image width
+            "original_height": float, # untrimmed image height
+            "trimmed_width": float,   # width of the returned bytes
+            "trimmed_height": float,  # height of the returned bytes
+            "trimmed": bool,          # True if bytes differ from input
+        }
+
+    The function never raises; on any failure the original bytes are returned
+    with an identity-offset metadata payload so callers can stay agnostic.
+    """
+    try:
+        img = Image.open(io.BytesIO(image_bytes))
+        original_width, original_height = img.size
+
+        identity = {
+            "offset_x": 0.0,
+            "offset_y": 0.0,
+            "original_width": float(original_width),
+            "original_height": float(original_height),
+            "trimmed_width": float(original_width),
+            "trimmed_height": float(original_height),
+            "trimmed": False,
+        }
+        if original_width == 0 or original_height == 0:
+            return image_bytes, identity
+
+        # Work in a uniform color space so ImageChops.difference behaves
+        # consistently across input modes (RGBA photos, grayscale scans).
+        comparison_mode = "RGB" if img.mode in {"L", "1"} else (
+            "RGB" if img.mode != "RGBA" else "RGBA"
+        )
+        comparison_img = img.convert(comparison_mode)
+
+        bg_color = _sample_background_color(comparison_img)
+        bg = Image.new(comparison_mode, comparison_img.size, bg_color)
+        diff = ImageChops.difference(comparison_img, bg)
+
+        # ImageChops.add(diff, diff, scale=2.0, offset=-threshold) maps any
+        # per-channel difference <= threshold to 0, anything above that becomes
+        # positive (and is amplified). getbbox() then ignores the suppressed
+        # pixels entirely, isolating the true foreground bounding box.
+        suppressed = ImageChops.add(diff, diff, 2.0, -_AUTO_TRIM_DIFFERENCE_THRESHOLD)
+        bbox = suppressed.getbbox()
+        if bbox is None:
+            return image_bytes, identity
+
+        left, top, right, bottom = bbox
+        left = max(0, left - _AUTO_TRIM_CONTENT_PADDING)
+        top = max(0, top - _AUTO_TRIM_CONTENT_PADDING)
+        right = min(original_width, right + _AUTO_TRIM_CONTENT_PADDING)
+        bottom = min(original_height, bottom + _AUTO_TRIM_CONTENT_PADDING)
+
+        trim_left = left
+        trim_top = top
+        trim_right = original_width - right
+        trim_bottom = original_height - bottom
+
+        # If barely anything would be cropped, skip re-encoding entirely.
+        if max(trim_left, trim_top, trim_right, trim_bottom) < _AUTO_TRIM_MIN_PIXELS:
+            return image_bytes, identity
+
+        cropped = img.crop((left, top, right, bottom))
+        out = io.BytesIO()
+        # PNG keeps the document text crisp and is universally accepted by
+        # Claude Vision. We always normalize to PNG so the rest of the
+        # pipeline can stop tracking the source media type internally.
+        cropped.save(out, format="PNG")
+        return out.getvalue(), {
+            "offset_x": float(left),
+            "offset_y": float(top),
+            "original_width": float(original_width),
+            "original_height": float(original_height),
+            "trimmed_width": float(cropped.width),
+            "trimmed_height": float(cropped.height),
+            "trimmed": True,
+        }
+    except Exception:
+        logger.exception("Failed to auto-trim image borders; using original bytes")
+        try:
+            img = Image.open(io.BytesIO(image_bytes))
+            ow, oh = img.size
+        except Exception:
+            ow, oh = 0, 0
+        return image_bytes, {
+            "offset_x": 0.0,
+            "offset_y": 0.0,
+            "original_width": float(ow),
+            "original_height": float(oh),
+            "trimmed_width": float(ow),
+            "trimmed_height": float(oh),
+            "trimmed": False,
+        }
+
+
+def _build_intake_field_targets(extracted_data: dict) -> list[dict]:
+    """Build per-section localization targets from intake-form extracted data.
+
+    Each target provides the field identifier the synthesizer cites by, a
+    short human-readable section label (so Claude knows what kind of block
+    to look for), and a sample of the text Claude itself extracted (so the
+    grounding in the image is unambiguous). Sections with no populated
+    values are skipped — there is nothing to highlight for them.
+    """
+    if not isinstance(extracted_data, dict):
+        return []
+
+    targets: list[dict] = []
+
+    demographics = extracted_data.get("demographics")
+    if isinstance(demographics, dict):
+        demo_summary_parts = [
+            demographics.get("first_name"),
+            demographics.get("last_name"),
+            demographics.get("dob"),
+            demographics.get("mrn"),
+        ]
+        demo_text = " ".join(p for p in demo_summary_parts if p)
+        if demo_text:
+            targets.append({
+                "field_or_chunk_id": "demographics",
+                "label": "Patient demographics block (name, DOB, MRN, address, phone)",
+                "text": demo_text,
+            })
+
+    chief_concern = extracted_data.get("chief_concern")
+    if chief_concern:
+        targets.append({
+            "field_or_chunk_id": "chief_concern",
+            "label": "Chief concern / reason for visit",
+            "text": str(chief_concern),
+        })
+
+    medications = extracted_data.get("current_medications") or []
+    med_names = [
+        m.get("name", "")
+        for m in medications
+        if isinstance(m, dict) and m.get("name")
+    ]
+    if med_names:
+        targets.append({
+            "field_or_chunk_id": "current_medications",
+            "label": "Current medications list / table",
+            "text": ", ".join(med_names),
+        })
+
+    allergies = extracted_data.get("allergies") or []
+    substances = [
+        a.get("substance", "")
+        for a in allergies
+        if isinstance(a, dict) and a.get("substance")
+    ]
+    if substances:
+        targets.append({
+            "field_or_chunk_id": "allergies",
+            "label": "Allergies list / table",
+            "text": ", ".join(substances),
+        })
+
+    problems = extracted_data.get("active_problems") or []
+    conditions = [
+        p.get("condition", "")
+        for p in problems
+        if isinstance(p, dict) and p.get("condition")
+    ]
+    if conditions:
+        targets.append({
+            "field_or_chunk_id": "active_problems",
+            "label": "Active problems / problem list / past medical history",
+            "text": ", ".join(conditions),
+        })
+
+    surgical = extracted_data.get("surgical_history") or []
+    surgical_clean = [s for s in surgical if isinstance(s, str) and s]
+    if surgical_clean:
+        targets.append({
+            "field_or_chunk_id": "surgical_history",
+            "label": "Surgical history section",
+            "text": "; ".join(surgical_clean),
+        })
+
+    family = extracted_data.get("family_history") or []
+    family_entries = [
+        f"{f.get('relation', '')} {f.get('condition', '')}".strip()
+        for f in family
+        if isinstance(f, dict)
+    ]
+    family_entries = [e for e in family_entries if e]
+    if family_entries:
+        targets.append({
+            "field_or_chunk_id": "family_history",
+            "label": "Family history section",
+            "text": "; ".join(family_entries),
+        })
+
+    social = extracted_data.get("social_history")
+    if isinstance(social, dict):
+        social_parts = [f"{k}: {v}" for k, v in social.items() if v]
+        if social_parts:
+            targets.append({
+                "field_or_chunk_id": "social_history",
+                "label": "Social history section (tobacco, alcohol, exercise, occupation)",
+                "text": "; ".join(social_parts),
+            })
+
+    return targets
+
+
+def _bbox_dict_to_original_space(bbox: dict, trim_meta: dict) -> dict:
+    """Translate a bbox produced against the trimmed image into original-image space.
+
+    The frontend renders the original (untrimmed) document image, so every
+    bbox we surface must use the original image's dimensions as its
+    page_width/page_height and have x/y offsets shifted by the trim amount.
+    """
+    if not isinstance(bbox, dict) or not trim_meta.get("trimmed"):
+        return bbox
+    offset_x = float(trim_meta.get("offset_x", 0.0))
+    offset_y = float(trim_meta.get("offset_y", 0.0))
+    original_width = float(trim_meta.get("original_width", bbox.get("page_width", 0.0)))
+    original_height = float(trim_meta.get("original_height", bbox.get("page_height", 0.0)))
+    return {
+        "page": int(bbox.get("page", 0) or 0),
+        "x0": max(0.0, min(float(bbox.get("x0", 0.0)) + offset_x, original_width)),
+        "y0": max(0.0, min(float(bbox.get("y0", 0.0)) + offset_y, original_height)),
+        "x1": max(0.0, min(float(bbox.get("x1", 0.0)) + offset_x, original_width)),
+        "y1": max(0.0, min(float(bbox.get("y1", 0.0)) + offset_y, original_height)),
+        "page_width": original_width,
+        "page_height": original_height,
+    }
+
+
 def _estimate_lab_bbox_from_image_text(
     result: dict,
     citation: dict,
@@ -635,11 +928,36 @@ class DocumentExtractor:
         try:
             is_image = _is_image_media_type(media_type)
             image_dimensions: tuple[float, float] | None = None
+            # Bytes + media type used for every Vision call. For images we
+            # auto-trim uniform borders first so Claude's internal downscale
+            # has more useful pixels to work with; the trim metadata lets us
+            # translate any bbox returned by Vision back into the original
+            # image's coordinate space (which is what the UI renders against).
+            vision_bytes = file_bytes
+            vision_media_type = media_type
+            trim_meta: dict = {
+                "offset_x": 0.0,
+                "offset_y": 0.0,
+                "trimmed": False,
+            }
 
             if is_image:
                 text = self._extract_text_from_image(file_bytes, media_type)
                 page_words = _extract_page_words_from_image(file_bytes)
                 image_dimensions = _extract_image_dimensions(file_bytes)
+                vision_bytes, trim_meta = _auto_trim_image_borders(file_bytes)
+                if trim_meta.get("trimmed"):
+                    vision_media_type = "image/png"
+                    logger.info(
+                        "Auto-trimmed image borders before vision",
+                        extra={
+                            "document_id": document_id,
+                            "offset_x": trim_meta.get("offset_x"),
+                            "offset_y": trim_meta.get("offset_y"),
+                            "trimmed_width": trim_meta.get("trimmed_width"),
+                            "trimmed_height": trim_meta.get("trimmed_height"),
+                        },
+                    )
             else:
                 page_words = _extract_page_words(file_bytes)
                 text = self._extract_text_from_pdf(file_bytes)
@@ -654,41 +972,62 @@ class DocumentExtractor:
             table_crop: tuple[bytes, float, float] | None = None
             if is_image and image_dimensions is not None and results:
                 image_width, image_height = image_dimensions
-                table_bbox = self._extract_lab_table_bbox_from_image_with_vision(
-                    file_bytes=file_bytes,
-                    media_type=media_type,
-                    image_width=image_width,
-                    image_height=image_height,
+                # All vision calls use trimmed bytes/dimensions. The bbox
+                # returned by Vision lives in trimmed-image space; we shift
+                # back to original-image space below via trim_meta.
+                trimmed_width = float(trim_meta.get("trimmed_width", image_width))
+                trimmed_height = float(trim_meta.get("trimmed_height", image_height))
+                table_bbox_trimmed = self._extract_lab_table_bbox_from_image_with_vision(
+                    file_bytes=vision_bytes,
+                    media_type=vision_media_type,
+                    image_width=trimmed_width,
+                    image_height=trimmed_height,
                 )
-                if table_bbox:
-                    table_crop = self._crop_image_to_bbox(file_bytes, table_bbox)
+                if table_bbox_trimmed:
+                    table_crop = self._crop_image_to_bbox(vision_bytes, table_bbox_trimmed)
                     if table_crop is not None:
                         cropped_bytes, cropped_width, cropped_height = table_crop
                         local_boxes = self._extract_lab_bboxes_from_image_with_vision(
                             file_bytes=cropped_bytes,
-                            media_type=media_type,
+                            media_type=vision_media_type,
                             results=results,
                             image_width=cropped_width,
                             image_height=cropped_height,
                         )
                         vision_bbox_map = _offset_bbox_map_to_page(
                             local_boxes,
-                            offset_x=float(table_bbox["x0"]),
-                            offset_y=float(table_bbox["y0"]),
+                            offset_x=float(table_bbox_trimmed["x0"]) + float(trim_meta.get("offset_x", 0.0)),
+                            offset_y=float(table_bbox_trimmed["y0"]) + float(trim_meta.get("offset_y", 0.0)),
                             page_width=image_width,
                             page_height=image_height,
                         )
+                # table_bbox is what later fallbacks consume; keep it in
+                # ORIGINAL-image space so _estimate_table_row_bbox produces
+                # rows that line up with the rendered (untrimmed) image.
+                if table_bbox_trimmed:
+                    table_bbox = {
+                        "x0": float(table_bbox_trimmed["x0"]) + float(trim_meta.get("offset_x", 0.0)),
+                        "y0": float(table_bbox_trimmed["y0"]) + float(trim_meta.get("offset_y", 0.0)),
+                        "x1": float(table_bbox_trimmed["x1"]) + float(trim_meta.get("offset_x", 0.0)),
+                        "y1": float(table_bbox_trimmed["y1"]) + float(trim_meta.get("offset_y", 0.0)),
+                    }
                 if not vision_bbox_map:
-                    vision_bbox_map = self._extract_lab_bboxes_from_image_with_vision(
-                        file_bytes=file_bytes,
-                        media_type=media_type,
+                    local_boxes = self._extract_lab_bboxes_from_image_with_vision(
+                        file_bytes=vision_bytes,
+                        media_type=vision_media_type,
                         results=results,
-                        image_width=image_width,
-                        image_height=image_height,
+                        image_width=trimmed_width,
+                        image_height=trimmed_height,
                     )
+                    vision_bbox_map = {
+                        field_id: _bbox_dict_to_original_space(bbox, trim_meta)
+                        for field_id, bbox in (local_boxes or {}).items()
+                    }
             vision_bbox_map = _sanitize_vision_bbox_map_for_results(vision_bbox_map, results)
             if is_image and image_dimensions is not None and results:
                 image_width, image_height = image_dimensions
+                trimmed_width = float(trim_meta.get("trimmed_width", image_width))
+                trimmed_height = float(trim_meta.get("trimmed_height", image_height))
                 if len(results) <= _MAX_RESULTS_FOR_SINGLE_ROW_VISION:
                     for result in results:
                         citation = result.get("source_citation") or {}
@@ -702,7 +1041,7 @@ class DocumentExtractor:
                             cropped_bytes, cropped_width, cropped_height = table_crop
                             local_single = self._extract_single_lab_bbox_from_image_with_vision(
                                 file_bytes=cropped_bytes,
-                                media_type=media_type,
+                                media_type=vision_media_type,
                                 test_name=str(result.get("test_name", "")),
                                 value=str(result.get("value", "")),
                                 unit=str(result.get("unit", "")),
@@ -711,6 +1050,10 @@ class DocumentExtractor:
                                 image_height=cropped_height,
                             )
                             if local_single:
+                                # table_bbox is already in original-image
+                                # space (we shifted it after the trim above),
+                                # so cropped-space → original is a single
+                                # offset by table_bbox's top-left.
                                 mapped = _offset_bbox_map_to_page(
                                     {"_single": local_single},
                                     offset_x=float(table_bbox["x0"]),
@@ -721,16 +1064,18 @@ class DocumentExtractor:
                                 single_bbox = mapped.get("_single")
 
                         if single_bbox is None:
-                            single_bbox = self._extract_single_lab_bbox_from_image_with_vision(
-                                file_bytes=file_bytes,
-                                media_type=media_type,
+                            local_single = self._extract_single_lab_bbox_from_image_with_vision(
+                                file_bytes=vision_bytes,
+                                media_type=vision_media_type,
                                 test_name=str(result.get("test_name", "")),
                                 value=str(result.get("value", "")),
                                 unit=str(result.get("unit", "")),
                                 quote_or_value=str(citation.get("quote_or_value", "")),
-                                image_width=image_width,
-                                image_height=image_height,
+                                image_width=trimmed_width,
+                                image_height=trimmed_height,
                             )
+                            if local_single:
+                                single_bbox = _bbox_dict_to_original_space(local_single, trim_meta)
                         if single_bbox:
                             vision_bbox_map[field_id] = single_bbox
                 else:
@@ -1069,6 +1414,147 @@ class DocumentExtractor:
         except Exception:
             logger.exception("Failed to extract intake form", extra={"document_id": document_id})
             return None
+
+    def extract_intake_field_bboxes(
+        self,
+        file_bytes: bytes,
+        media_type: str,
+        extracted_data: dict,
+    ) -> dict[str, dict]:
+        """Locate per-field bounding boxes for an image intake form via Claude Vision.
+
+        Mirrors the lab path: auto-trim uniform borders before the Vision call
+        so Claude's internal preprocessing keeps coordinate stability, then
+        translate every returned bbox back into the original image's
+        coordinate space (which is what the UI renders against).
+
+        Returns a mapping of `field_or_chunk_id` → bbox dict in original-image
+        space. Empty dict on PDFs, on extraction failure, or when Vision
+        cannot confidently locate any field. Never raises.
+        """
+        if not _is_image_media_type(media_type):
+            return {}
+
+        targets = _build_intake_field_targets(extracted_data)
+        if not targets:
+            return {}
+
+        try:
+            image_width, image_height = _extract_image_dimensions(file_bytes)
+        except Exception:
+            logger.exception("Failed to read intake image dimensions for bbox detection")
+            return {}
+        if image_width <= 0 or image_height <= 0:
+            return {}
+
+        vision_bytes, trim_meta = _auto_trim_image_borders(file_bytes)
+        vision_media_type = "image/png" if trim_meta.get("trimmed") else media_type
+        trimmed_width = float(trim_meta.get("trimmed_width", image_width))
+        trimmed_height = float(trim_meta.get("trimmed_height", image_height))
+
+        local_boxes = self._extract_intake_field_bboxes_with_vision(
+            file_bytes=vision_bytes,
+            media_type=vision_media_type,
+            targets=targets,
+            image_width=trimmed_width,
+            image_height=trimmed_height,
+        )
+        if not local_boxes:
+            return {}
+
+        return {
+            field_id: _bbox_dict_to_original_space(bbox, trim_meta)
+            for field_id, bbox in local_boxes.items()
+        }
+
+    def _extract_intake_field_bboxes_with_vision(
+        self,
+        file_bytes: bytes,
+        media_type: str,
+        targets: list[dict],
+        image_width: float,
+        image_height: float,
+    ) -> dict[str, dict]:
+        """Ask Claude Vision to locate each intake-form section bbox."""
+        if not targets or image_width <= 0 or image_height <= 0:
+            return {}
+
+        claude_media_type = _normalize_media_type_for_claude(media_type)
+        b64_data = base64.standard_b64encode(file_bytes).decode("ascii")
+
+        prompt = (
+            "Find the bounding box for each requested intake-form section in the attached "
+            "patient intake document image.\n"
+            "Return JSON only in this shape:\n"
+            '{"boxes":[{"field_or_chunk_id":"string","bbox":{"x0":number,"y0":number,"x1":number,"y1":number} | null}]}\n'
+            f"Image size (pixels): width={int(image_width)}, height={int(image_height)}.\n"
+            "Coordinates must be in original image pixel space with origin at top-left.\n"
+            "Each target gives a section label and a sample of the text it contains. "
+            "Return a tight bbox around the entire section (heading + values), not just one row, "
+            "so the highlight visually points the clinician at the right block of the form.\n"
+            "Set bbox to null if you cannot confidently locate the section.\n"
+            f"Targets:\n{json.dumps(targets, ensure_ascii=True)}"
+        )
+
+        try:
+            message = self._client.messages.create(
+                model="claude-sonnet-4-20250514",
+                max_tokens=1500,
+                system=(
+                    "You locate section coordinates in clinical intake forms. "
+                    "Return strictly valid JSON, no prose."
+                ),
+                messages=[
+                    {
+                        "role": "user",
+                        "content": [
+                            {
+                                "type": "image",
+                                "source": {
+                                    "type": "base64",
+                                    "media_type": claude_media_type,
+                                    "data": b64_data,
+                                },
+                            },
+                            {"type": "text", "text": prompt},
+                        ],
+                    }
+                ],
+            )
+            raw = message.content[0].text if message.content else ""
+            parsed = _extract_first_json_object(raw) or {}
+        except Exception:
+            logger.exception("Vision intake-field bbox extraction failed")
+            return {}
+
+        boxes = parsed.get("boxes", []) if isinstance(parsed, dict) else []
+        out: dict[str, dict] = {}
+        for entry in boxes:
+            if not isinstance(entry, dict):
+                continue
+            field_id = str(entry.get("field_or_chunk_id", "")).strip()
+            bbox = entry.get("bbox")
+            if not field_id or not isinstance(bbox, dict):
+                continue
+            try:
+                x0 = max(0.0, min(float(bbox.get("x0", 0.0)), image_width))
+                y0 = max(0.0, min(float(bbox.get("y0", 0.0)), image_height))
+                x1 = max(0.0, min(float(bbox.get("x1", 0.0)), image_width))
+                y1 = max(0.0, min(float(bbox.get("y1", 0.0)), image_height))
+            except (TypeError, ValueError):
+                continue
+            if x1 <= x0 or y1 <= y0:
+                continue
+            out[field_id] = {
+                "page": 0,
+                "x0": x0,
+                "y0": y0,
+                "x1": x1,
+                "y1": y1,
+                "page_width": image_width,
+                "page_height": image_height,
+            }
+        return out
 
     def _extract_text_from_pdf(self, pdf_bytes: bytes) -> str:
         """Extract text from PDF using pdfplumber, falling back to Claude Vision if sparse."""

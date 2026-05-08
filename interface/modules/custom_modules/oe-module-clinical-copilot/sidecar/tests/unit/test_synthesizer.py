@@ -562,3 +562,394 @@ class TestFuzzyFindBbox:
 
         assert result is not None
         assert result.x0 == 10
+
+
+class TestPdfIntakeFieldBboxUnion:
+    """Tests for OCR/pdfplumber bbox indexing on multi-value intake fields.
+
+    A single citation that references "current medications" or
+    "allergies" should highlight the WHOLE section in the PDF, not just
+    the first matched row. We verify that by feeding extractions with
+    multiple values per field and checking the resulting bbox encloses
+    all of them.
+    """
+
+    def _page_words(self) -> list[dict]:
+        # Five medication rows stacked vertically at known coordinates.
+        # The wide x-span (50→500) and y-span (200→440) is what a single
+        # citation should highlight when it references the whole table.
+        return [
+            {
+                "page_index": 0,
+                "width": 612.0,
+                "height": 792.0,
+                "words": [
+                    {"text": "Metformin",   "x0": 100.0, "top": 200.0, "x1": 200.0, "bottom": 215.0},
+                    {"text": "Warfarin",    "x0":  80.0, "top": 260.0, "x1": 180.0, "bottom": 275.0},
+                    {"text": "Lisinopril",  "x0":  90.0, "top": 320.0, "x1": 210.0, "bottom": 335.0},
+                    {"text": "Furosemide",  "x0":  50.0, "top": 380.0, "x1": 180.0, "bottom": 395.0},
+                    {"text": "Omeprazole",  "x0":  60.0, "top": 440.0, "x1": 220.0, "bottom": 455.0},
+                ],
+            }
+        ]
+
+    def test_current_medications_bbox_unions_every_med_row(self) -> None:
+        """All 5 medication name boxes should union into one enclosing rect."""
+        extracted = {
+            "source_citation": {
+                "source_type": "intake_form",
+                "source_id": "42",
+                "page_or_section": 1,
+                "field_or_chunk_id": "intake_form",
+                "quote_or_value": "Margaret Chen",
+            },
+            "current_medications": [
+                {"name": "Metformin"},
+                {"name": "Warfarin"},
+                {"name": "Lisinopril"},
+                {"name": "Furosemide"},
+                {"name": "Omeprazole"},
+            ],
+        }
+        citations = [
+            {
+                "cite_id": 1, "source_type": "patient_document", "source_id": "42",
+                "page_or_section": 1, "field_or_chunk_id": "current_medications",
+                "quote_or_value": "metformin, warfarin, lisinopril, furosemide, omeprazole",
+            },
+        ]
+        doc_refs = [{"id": "42", "name": "intake.pdf"}]
+
+        out = _enrich_citations_with_bboxes(citations, extracted, page_words=self._page_words(), doc_refs=doc_refs)
+
+        bbox = out[0]["bbox"]
+        assert bbox is not None
+        # Encloses leftmost word's x0 (50.0, "Furosemide") and rightmost
+        # x1 (220.0, "Omeprazole"), top of first row (200.0) to bottom of
+        # last row (455.0).
+        assert bbox["x0"] == 50.0
+        assert bbox["x1"] == 220.0
+        assert bbox["y0"] == 200.0
+        assert bbox["y1"] == 455.0
+
+    def test_single_medication_still_produces_a_bbox(self) -> None:
+        """Single-value field works the same way as before — one bbox."""
+        extracted = {
+            "source_citation": {
+                "source_type": "intake_form",
+                "source_id": "42",
+                "page_or_section": 1,
+                "field_or_chunk_id": "intake_form",
+                "quote_or_value": "x",
+            },
+            "current_medications": [{"name": "Warfarin"}],
+        }
+        citations = [
+            {
+                "cite_id": 1, "source_type": "patient_document", "source_id": "42",
+                "page_or_section": 1, "field_or_chunk_id": "current_medications",
+                "quote_or_value": "Warfarin 5 mg",
+            },
+        ]
+        doc_refs = [{"id": "42", "name": "intake.pdf"}]
+
+        out = _enrich_citations_with_bboxes(citations, extracted, page_words=self._page_words(), doc_refs=doc_refs)
+
+        assert out[0]["bbox"]["x0"] == 80.0
+        assert out[0]["bbox"]["x1"] == 180.0
+        assert out[0]["bbox"]["y0"] == 260.0
+        assert out[0]["bbox"]["y1"] == 275.0
+
+    def test_active_problems_bbox_unions_all_conditions(self) -> None:
+        """Pass-2 active_problems also unions multiple matches into one bbox.
+
+        Conditions live below the medications section in their own area so
+        the row-band exclusion from pass 1 does not interfere.
+        """
+        page_words = [
+            {
+                "page_index": 0,
+                "width": 612.0,
+                "height": 792.0,
+                "words": [
+                    # Medications (claimed by pass 1) are at y=200-260.
+                    {"text": "Metformin",  "x0": 100.0, "top": 200.0, "x1": 200.0, "bottom": 215.0},
+                    {"text": "Warfarin",   "x0": 100.0, "top": 240.0, "x1": 200.0, "bottom": 255.0},
+                    # Problem list section is at y=500-595, well below.
+                    {"text": "Hypertension",     "x0": 100.0, "top": 500.0, "x1": 220.0, "bottom": 515.0},
+                    {"text": "Hyperlipidemia",   "x0":  90.0, "top": 540.0, "x1": 230.0, "bottom": 555.0},
+                    {"text": "Diabetes",         "x0": 110.0, "top": 580.0, "x1": 200.0, "bottom": 595.0},
+                ],
+            }
+        ]
+        extracted = {
+            "source_citation": {
+                "source_type": "intake_form",
+                "source_id": "42",
+                "page_or_section": 1,
+                "field_or_chunk_id": "intake_form",
+                "quote_or_value": "x",
+            },
+            "current_medications": [{"name": "Metformin"}, {"name": "Warfarin"}],
+            "active_problems": [
+                {"condition": "Hypertension"},
+                {"condition": "Hyperlipidemia"},
+                {"condition": "Diabetes"},
+            ],
+        }
+        citations = [
+            {
+                "cite_id": 1, "source_type": "patient_document", "source_id": "42",
+                "page_or_section": 1, "field_or_chunk_id": "active_problems",
+                "quote_or_value": "hypertension, hyperlipidemia, diabetes",
+            },
+        ]
+        doc_refs = [{"id": "42", "name": "intake.pdf"}]
+
+        out = _enrich_citations_with_bboxes(citations, extracted, page_words=page_words, doc_refs=doc_refs)
+
+        bbox = out[0]["bbox"]
+        assert bbox is not None
+        assert bbox["y0"] == 500.0  # top of first condition
+        assert bbox["y1"] == 595.0  # bottom of last condition
+        assert bbox["x0"] == 90.0
+        assert bbox["x1"] == 230.0
+
+    def test_active_problems_skips_matches_inside_medications_rows(self) -> None:
+        """Regression: condition strings that only appear inside the meds table
+        REASON column must NOT win the active_problems bbox.
+
+        This intake PDF has no separate problem-list section — the
+        active_problems values were inferred by Claude from the
+        medications table. The OCR finds "Atrial fibrillation" inside
+        the Warfarin row's REASON cell. Without the row-band exclusion,
+        the active_problems citation would highlight that REASON cell —
+        a wrong, misleading overlay.
+        """
+        page_words = [
+            {
+                "page_index": 0,
+                "width": 612.0,
+                "height": 792.0,
+                "words": [
+                    # Medications table — names in the leftmost column.
+                    {"text": "Metformin", "x0": 100.0, "top": 300.0, "x1": 200.0, "bottom": 315.0},
+                    {"text": "Warfarin",  "x0": 100.0, "top": 340.0, "x1": 200.0, "bottom": 355.0},
+                    # REASON column on the same rows — text content
+                    # happens to match the active_problems values.
+                    {"text": "Type",         "x0": 500.0, "top": 300.0, "x1": 530.0, "bottom": 315.0},
+                    {"text": "2",            "x0": 535.0, "top": 300.0, "x1": 545.0, "bottom": 315.0},
+                    {"text": "diabetes",     "x0": 550.0, "top": 300.0, "x1": 610.0, "bottom": 315.0},
+                    {"text": "Atrial",       "x0": 500.0, "top": 340.0, "x1": 540.0, "bottom": 355.0},
+                    {"text": "fibrillation", "x0": 545.0, "top": 340.0, "x1": 615.0, "bottom": 355.0},
+                ],
+            }
+        ]
+        extracted = {
+            "source_citation": {
+                "source_type": "intake_form",
+                "source_id": "42",
+                "page_or_section": 1,
+                "field_or_chunk_id": "intake_form",
+                "quote_or_value": "x",
+            },
+            "current_medications": [{"name": "Metformin"}, {"name": "Warfarin"}],
+            "active_problems": [
+                {"condition": "Type 2 diabetes"},
+                {"condition": "Atrial fibrillation"},
+            ],
+        }
+        citations = [
+            {
+                "cite_id": 1, "source_type": "patient_document", "source_id": "42",
+                "page_or_section": 1, "field_or_chunk_id": "active_problems",
+                "quote_or_value": "Type 2 diabetes, atrial fibrillation",
+            },
+        ]
+        doc_refs = [{"id": "42", "name": "intake.pdf"}]
+
+        out = _enrich_citations_with_bboxes(citations, extracted, page_words=page_words, doc_refs=doc_refs)
+
+        # The only places these condition strings appear in the PDF are
+        # on the same rows as the medication names (claimed by pass 1).
+        # Better to leave bbox null than to point at the wrong cell.
+        assert out[0]["bbox"] is None
+
+
+class TestVisionFieldBboxIndexing:
+    """Tests for the new _field_bboxes path used by image intake forms."""
+
+    def _bbox(self, x0: float, y0: float, x1: float, y1: float) -> dict:
+        return {
+            "page": 0,
+            "x0": x0, "y0": y0, "x1": x1, "y1": y1,
+            "page_width": 1024.0, "page_height": 1456.0,
+        }
+
+    def test_vision_field_bboxes_attach_to_per_field_citations(self) -> None:
+        """Vision-derived bboxes flow through to citations cited by field_or_chunk_id."""
+        extracted_data = {
+            # Top-level intake citation has a placeholder source_id; we expect
+            # the synthesizer to fall back to the single uploaded doc's id.
+            "source_citation": {
+                "source_type": "intake_form",
+                "source_id": "<will be provided>",
+                "page_or_section": 1,
+                "field_or_chunk_id": "intake_form",
+                "quote_or_value": "Reyes, Sofia",
+            },
+            "_field_bboxes": {
+                "chief_concern": self._bbox(50.0, 280.0, 800.0, 360.0),
+                "current_medications": self._bbox(50.0, 500.0, 800.0, 700.0),
+                "allergies": self._bbox(50.0, 750.0, 800.0, 830.0),
+            },
+        }
+        citations = [
+            {
+                "cite_id": 1, "source_type": "patient_document", "source_id": "73",
+                "page_or_section": 1, "field_or_chunk_id": "chief_concern",
+                "quote_or_value": "blurry vision in right eye",
+            },
+            {
+                "cite_id": 2, "source_type": "patient_document", "source_id": "73",
+                "page_or_section": 1, "field_or_chunk_id": "current_medications",
+                "quote_or_value": "Metformin 1000mg BID",
+            },
+            {
+                "cite_id": 3, "source_type": "patient_document", "source_id": "73",
+                "page_or_section": 1, "field_or_chunk_id": "allergies",
+                "quote_or_value": "Ibuprofen — GI bleed",
+            },
+        ]
+        doc_refs = [{"id": "73", "name": "intake-sofia.png", "category": "Intake Form"}]
+
+        out = _enrich_citations_with_bboxes(citations, extracted_data, page_words=[], doc_refs=doc_refs)
+
+        assert out[0]["bbox"]["y0"] == 280.0
+        assert out[0]["bbox"]["y1"] == 360.0
+        assert out[0]["document_name"] == "intake-sofia.png"
+
+        assert out[1]["bbox"]["y0"] == 500.0
+        assert out[1]["bbox"]["y1"] == 700.0
+
+        assert out[2]["bbox"]["y0"] == 750.0
+        assert out[2]["bbox"]["y1"] == 830.0
+
+    def test_vision_field_bboxes_use_explicit_intake_source_id(self) -> None:
+        """When the intake citation already carries a numeric source_id, we honor it."""
+        extracted_data = {
+            "source_citation": {
+                "source_type": "intake_form",
+                "source_id": "73",
+                "page_or_section": 1,
+                "field_or_chunk_id": "intake_form",
+                "quote_or_value": "Reyes, Sofia",
+            },
+            "_field_bboxes": {
+                "family_history": self._bbox(60.0, 1000.0, 800.0, 1100.0),
+            },
+        }
+        citations = [
+            {
+                "cite_id": 1, "source_type": "patient_document", "source_id": "73",
+                "page_or_section": 1, "field_or_chunk_id": "family_history",
+                "quote_or_value": "Mother — Type 2 diabetes",
+            },
+        ]
+        doc_refs = [{"id": "73", "name": "intake.png"}]
+
+        out = _enrich_citations_with_bboxes(citations, extracted_data, page_words=[], doc_refs=doc_refs)
+
+        assert out[0]["bbox"]["y0"] == 1000.0
+        assert out[0]["bbox"]["y1"] == 1100.0
+
+    def test_vision_field_bboxes_handle_field_id_aliases(self) -> None:
+        """Citations using slightly different field naming still resolve via _field_aliases."""
+        extracted_data = {
+            "source_citation": {
+                "source_type": "intake_form",
+                "source_id": "73",
+                "page_or_section": 1,
+                "field_or_chunk_id": "intake_form",
+                "quote_or_value": "x",
+            },
+            "_field_bboxes": {
+                # Indexer stores under "active_problems"…
+                "active_problems": self._bbox(60.0, 400.0, 800.0, 480.0),
+            },
+        }
+        citations = [
+            {
+                # …but the LLM cited it as "active-problems" with a hyphen.
+                "cite_id": 1, "source_type": "patient_document", "source_id": "73",
+                "page_or_section": 1, "field_or_chunk_id": "active-problems",
+                "quote_or_value": "Type 2 diabetes",
+            },
+        ]
+        doc_refs = [{"id": "73", "name": "intake.png"}]
+
+        out = _enrich_citations_with_bboxes(citations, extracted_data, page_words=[], doc_refs=doc_refs)
+
+        assert out[0]["bbox"]["y0"] == 400.0
+        assert out[0]["bbox"]["y1"] == 480.0
+
+    def test_field_bboxes_by_doc_keeps_per_document_attribution(self) -> None:
+        """The merged _field_bboxes_by_doc shape preserves which doc each bbox came from."""
+        extracted_data = {
+            # Merged extraction from two intake forms — top-level
+            # source_citation only points at one of them, so we cannot rely
+            # on a flat _field_bboxes lookup.
+            "source_citation": {
+                "source_type": "intake_form",
+                "source_id": "73",
+                "field_or_chunk_id": "intake_form",
+                "quote_or_value": "Reyes, Sofia",
+                "page_or_section": 1,
+            },
+            "_field_bboxes_by_doc": {
+                "73": {
+                    "chief_concern": self._bbox(50.0, 280.0, 800.0, 360.0),
+                    "current_medications": self._bbox(50.0, 500.0, 800.0, 700.0),
+                },
+                "76": {
+                    "chief_concern": self._bbox(60.0, 320.0, 820.0, 400.0),
+                    "allergies": self._bbox(60.0, 720.0, 820.0, 800.0),
+                },
+            },
+        }
+        citations = [
+            # Doc 73's chief_concern.
+            {
+                "cite_id": 1, "source_type": "patient_document", "source_id": "73",
+                "page_or_section": 1, "field_or_chunk_id": "chief_concern",
+                "quote_or_value": "blurry vision",
+            },
+            # Doc 76's allergies — must NOT inherit doc 73's bboxes.
+            {
+                "cite_id": 2, "source_type": "patient_document", "source_id": "76",
+                "page_or_section": 1, "field_or_chunk_id": "allergies",
+                "quote_or_value": "Ibuprofen — GI bleed",
+            },
+            # Doc 76's chief_concern — distinct from doc 73's same field.
+            {
+                "cite_id": 3, "source_type": "patient_document", "source_id": "76",
+                "page_or_section": 1, "field_or_chunk_id": "chief_concern",
+                "quote_or_value": "follow-up A1c",
+            },
+        ]
+        doc_refs = [
+            {"id": "73", "name": "intake-old.png"},
+            {"id": "76", "name": "intake-new.png"},
+        ]
+
+        out = _enrich_citations_with_bboxes(citations, extracted_data, page_words=[], doc_refs=doc_refs)
+
+        # Doc 73 chief_concern.
+        assert out[0]["bbox"]["y0"] == 280.0
+        assert out[0]["bbox"]["y1"] == 360.0
+        # Doc 76 allergies — coordinates from the doc 76 bucket, not doc 73.
+        assert out[1]["bbox"]["y0"] == 720.0
+        assert out[1]["bbox"]["y1"] == 800.0
+        # Doc 76 chief_concern — must use doc 76's coords, not doc 73's.
+        assert out[2]["bbox"]["y0"] == 320.0
+        assert out[2]["bbox"]["y1"] == 400.0

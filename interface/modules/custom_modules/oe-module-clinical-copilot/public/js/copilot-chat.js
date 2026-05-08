@@ -773,7 +773,7 @@
     function renderExtractionDebugSection(data) {
         if (!docsPanel) { return; }
 
-        // Group raw_extractions by document_id for per-document rendering
+        // Group raw_extractions by document_id for per-document dev debug rendering
         var byDocId = {};
         if (Array.isArray(data.raw_extractions)) {
             data.raw_extractions.forEach(function (ext) {
@@ -783,15 +783,148 @@
             });
         }
 
-        // Render inline debug for each document that has data
-        Object.keys(byDocId).forEach(function (docId) {
+        // Group lab_results by document_id
+        var labsByDocId = {};
+        if (Array.isArray(data.lab_results)) {
+            data.lab_results.forEach(function (lab) {
+                var docId = lab.document_id;
+                if (!docId) { return; }
+                if (!labsByDocId[docId]) { labsByDocId[docId] = []; }
+                labsByDocId[docId].push(lab);
+            });
+        }
+
+        // Group intake_data by document_id \u2014 extracted from the [copilot:extracted:doc_id:NNN] tag
+        // embedded in the comments field by the extraction pipeline.
+        var intakeByDocId = {};
+        if (Array.isArray(data.intake_data)) {
+            data.intake_data.forEach(function (item) {
+                var match = (item.comments || '').match(/\[copilot:extracted:doc_id:(\d+)\]/);
+                var docId = match ? match[1] : null;
+                if (!docId && item.source_citation && item.source_citation.doc_id) {
+                    docId = String(item.source_citation.doc_id);
+                }
+                if (!docId) { return; }
+                if (!intakeByDocId[docId]) { intakeByDocId[docId] = []; }
+                intakeByDocId[docId].push(item);
+            });
+        }
+
+        // Collect all document IDs that have any data across all three groups
+        var allDocIds = {};
+        Object.keys(byDocId).forEach(function (id) { allDocIds[id] = true; });
+        Object.keys(labsByDocId).forEach(function (id) { allDocIds[id] = true; });
+        Object.keys(intakeByDocId).forEach(function (id) { allDocIds[id] = true; });
+
+        Object.keys(allDocIds).forEach(function (docId) {
             var slot = document.getElementById('copilot-doc-debug-' + docId);
             if (!slot) { return; }
-            // Clear any previous content
             slot.innerHTML = '';
 
-            var docData = byDocId[docId];
-            if (docData.length === 0) { return; }
+            var labs = labsByDocId[docId] || [];
+            var intake = intakeByDocId[docId] || [];
+            var raw = byDocId[docId] || [];
+
+            // \u2500\u2500 Friendly "Imported Fields" collapsible \u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500
+            if (labs.length > 0 || intake.length > 0) {
+                var summaryParts = [];
+                if (labs.length > 0) {
+                    summaryParts.push(labs.length + ' lab result' + (labs.length !== 1 ? 's' : ''));
+                }
+                if (intake.length > 0) {
+                    summaryParts.push(intake.length + ' intake item' + (intake.length !== 1 ? 's' : ''));
+                }
+
+                var fieldsWrapper = document.createElement('div');
+                fieldsWrapper.className = 'copilot-doc-fields';
+
+                var fieldsToggle = document.createElement('button');
+                fieldsToggle.type = 'button';
+                fieldsToggle.className = 'copilot-doc-fields-toggle';
+                fieldsToggle.innerHTML =
+                    '<span class="copilot-doc-fields-label">Imported: ' + escapeHtml(summaryParts.join(' \u00B7 ')) + '</span>' +
+                    '<span class="copilot-doc-fields-chevron">\u25BE</span>';
+                fieldsWrapper.appendChild(fieldsToggle);
+
+                var fieldsContent = document.createElement('div');
+                fieldsContent.className = 'copilot-doc-fields-content';
+                fieldsContent.style.display = 'none';
+
+                // Lab results table
+                if (labs.length > 0) {
+                    var labTable = document.createElement('table');
+                    labTable.className = 'copilot-doc-fields-table';
+                    var thead = document.createElement('thead');
+                    thead.innerHTML = '<tr><th>Test</th><th>Result</th><th>Ref range</th></tr>';
+                    labTable.appendChild(thead);
+                    var tbody = document.createElement('tbody');
+                    labs.forEach(function (lab) {
+                        var tr = document.createElement('tr');
+                        var flagHtml = '';
+                        var abn = (lab.abnormal || '').trim();
+                        if (abn && abn !== 'N' && abn.toLowerCase() !== 'normal') {
+                            var flagClass = (abn === 'H' || abn === 'HH') ? 'copilot-doc-fields-flag-high'
+                                : (abn === 'L' || abn === 'LL') ? 'copilot-doc-fields-flag-low'
+                                : 'copilot-doc-fields-flag-other';
+                            flagHtml = ' <span class="copilot-doc-fields-flag ' + flagClass + '">' + escapeHtml(abn) + '</span>';
+                        }
+                        var valueStr = (lab.value !== null && lab.value !== undefined) ? escapeHtml(String(lab.value)) : '\u2014';
+                        if (lab.units) {
+                            valueStr += ' <span class="copilot-doc-fields-units">' + escapeHtml(lab.units) + '</span>';
+                        }
+                        tr.innerHTML =
+                            '<td>' + escapeHtml(lab.test_name || '\u2014') + '</td>' +
+                            '<td>' + valueStr + flagHtml + '</td>' +
+                            '<td class="copilot-doc-fields-range">' + escapeHtml(lab.reference_range || '\u2014') + '</td>';
+                        tbody.appendChild(tr);
+                    });
+                    labTable.appendChild(tbody);
+                    fieldsContent.appendChild(labTable);
+                }
+
+                // Intake items grouped by type
+                if (intake.length > 0) {
+                    var intakeByType = {};
+                    intake.forEach(function (item) {
+                        var t = item.type || 'Other';
+                        if (!intakeByType[t]) { intakeByType[t] = []; }
+                        intakeByType[t].push(item);
+                    });
+                    var intakeContainer = document.createElement('div');
+                    intakeContainer.className = 'copilot-doc-fields-intake';
+                    Object.keys(intakeByType).forEach(function (type) {
+                        var typeLabel = document.createElement('div');
+                        typeLabel.className = 'copilot-doc-fields-type-label';
+                        typeLabel.textContent = type;
+                        intakeContainer.appendChild(typeLabel);
+                        var ul = document.createElement('ul');
+                        ul.className = 'copilot-doc-fields-list';
+                        intakeByType[type].forEach(function (item) {
+                            var li = document.createElement('li');
+                            // Strip the embedded [copilot:extracted:doc_id:NNN] tag from display
+                            var displayText = (item.title || item.comments || '\u2014')
+                                .replace(/\s*\[copilot:extracted:doc_id:\d+\]/g, '').trim();
+                            li.textContent = displayText;
+                            ul.appendChild(li);
+                        });
+                        intakeContainer.appendChild(ul);
+                    });
+                    fieldsContent.appendChild(intakeContainer);
+                }
+
+                fieldsWrapper.appendChild(fieldsContent);
+
+                fieldsToggle.addEventListener('click', function () {
+                    var open = fieldsContent.style.display !== 'none';
+                    fieldsContent.style.display = open ? 'none' : 'block';
+                    fieldsToggle.querySelector('.copilot-doc-fields-chevron').textContent = open ? '\u25BE' : '\u25B4';
+                });
+
+                slot.appendChild(fieldsWrapper);
+            }
+
+            // \u2500\u2500 Dev JSON section (unchanged) \u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500
+            if (raw.length === 0) { return; }
 
             var wrapper = document.createElement('div');
             wrapper.className = 'copilot-debug-section copilot-debug-extraction copilot-doc-debug-inline';
@@ -805,7 +938,7 @@
             var pre = document.createElement('pre');
             pre.className = 'copilot-debug-pre';
             pre.style.display = 'none';
-            pre.textContent = JSON.stringify(docData, null, 2);
+            pre.textContent = JSON.stringify(raw, null, 2);
             wrapper.appendChild(pre);
 
             var copyBtn = document.createElement('button');
@@ -915,11 +1048,15 @@
     }
 
     function showConfirmDialog(message, onConfirm) {
-        var overlay = document.getElementById('copilot-confirm-overlay');
-        var msg     = document.getElementById('copilot-confirm-msg');
-        var okBtn   = document.getElementById('copilot-confirm-ok');
+        var overlay   = document.getElementById('copilot-confirm-overlay');
+        var msg       = document.getElementById('copilot-confirm-msg');
+        var okBtn     = document.getElementById('copilot-confirm-ok');
         var cancelBtn = document.getElementById('copilot-confirm-cancel');
         if (!overlay) { return; }
+        // Restore to confirm mode (Delete + Cancel)
+        okBtn.textContent = 'Delete';
+        okBtn.className = 'copilot-confirm-ok';
+        cancelBtn.style.display = '';
         msg.textContent = message;
         overlay.style.display = 'flex';
         function cleanup() {
@@ -931,6 +1068,25 @@
         function handleCancel() { cleanup(); }
         okBtn.addEventListener('click', handleOk);
         cancelBtn.addEventListener('click', handleCancel);
+    }
+
+    function showAlertDialog(message) {
+        var overlay   = document.getElementById('copilot-confirm-overlay');
+        var msg       = document.getElementById('copilot-confirm-msg');
+        var okBtn     = document.getElementById('copilot-confirm-ok');
+        var cancelBtn = document.getElementById('copilot-confirm-cancel');
+        if (!overlay) { return; }
+        // Alert mode: only an OK button, no Cancel, neutral styling
+        okBtn.textContent = 'OK';
+        okBtn.className = 'copilot-confirm-cancel';
+        cancelBtn.style.display = 'none';
+        msg.textContent = message;
+        overlay.style.display = 'flex';
+        function cleanup() {
+            overlay.style.display = 'none';
+            okBtn.removeEventListener('click', cleanup);
+        }
+        okBtn.addEventListener('click', cleanup);
     }
 
     async function deleteDocument(docId) {
@@ -954,10 +1110,10 @@
                     } else {
                         var payload = await response.json().catch(function () { return {}; });
                         var data = unwrapApiPayload(payload);
-                        alert('Failed to delete document: ' + ((data && data.error) || 'Unknown error'));
+                        showAlertDialog('Failed to delete document: ' + ((data && data.error) || 'Unknown error'));
                     }
                 } catch (e) {
-                    alert('Failed to delete document.');
+                    showAlertDialog('Failed to delete document.');
                 }
             }
         );

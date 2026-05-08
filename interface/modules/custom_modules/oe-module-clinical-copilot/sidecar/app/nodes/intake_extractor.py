@@ -51,6 +51,21 @@ def intake_extractor(state: CopilotState) -> CopilotState:
             extracted_data = form.model_dump(mode="json")
             if "source_citation" in extracted_data:
                 citations.append(extracted_data["source_citation"])
+            # For image intake forms, OCR-based bbox lookup in the synthesizer
+            # is unreliable on photos of paper forms. Ask Claude Vision to
+            # locate each populated section directly so per-field citations
+            # render with the correct overlay.
+            try:
+                field_bboxes = extractor.extract_intake_field_bboxes(
+                    file_bytes=doc_file,
+                    media_type=media_type,
+                    extracted_data=extracted_data,
+                )
+            except Exception:
+                logger.exception("Vision-based intake field bbox extraction failed")
+                field_bboxes = {}
+            if field_bboxes:
+                extracted_data["_field_bboxes"] = field_bboxes
 
     latency_ms = int((time.time() - t0) * 1000)
 

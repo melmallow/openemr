@@ -34,3 +34,7 @@ class CopilotState(TypedDict, total=False):
     retrieval_hit_count: int  # number of guideline chunks returned by the retriever
     top_k_scores: list[float]  # Cohere relevance_score for each returned chunk
     extraction_confidence: float | None  # field-fill rate for the extracted document (0–1)
+    # Per-encounter eval outcome from deterministic live checks (eval_outcome.py).
+    # Keys: citation_present, no_phi_in_response, schema_valid,
+    #       missing_data_acknowledged, passed, failures.
+    eval_outcome: dict | None

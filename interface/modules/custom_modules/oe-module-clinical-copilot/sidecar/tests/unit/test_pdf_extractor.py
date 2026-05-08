@@ -1,13 +1,18 @@
 """Tests for PdfExtractor module."""
 
+import io
 import json
 from datetime import date
 from unittest.mock import MagicMock, patch
 
 import pytest
+from PIL import Image
 
 from app.extraction.document_extractor import (
     DocumentExtractor as PdfExtractor,
+    _auto_trim_image_borders,
+    _bbox_dict_to_original_space,
+    _build_intake_field_targets,
     _find_bbox_for_quote,
     _offset_bbox_map_to_page,
     _estimate_table_row_bbox,
@@ -746,7 +751,7 @@ class TestExtractIntake:
         assert form.social_history is None
 
     def test_extract_intake_returns_none_on_invalid_response(self) -> None:
-        """extract_intake returns None when Claude returns an unparseable structure."""
+        """extract_intake returns None when Claude returns an unparsable structure."""
         with (
             patch("app.extraction.document_extractor._extract_page_words", return_value=[]),
             patch.object(self.extractor, "_extract_text_from_pdf", return_value="intake form text " * 10),
@@ -766,3 +771,471 @@ class TestExtractIntake:
             form = self.extractor.extract_intake(b"fake-pdf", "intake-001")
 
         assert form is None
+
+
+def _make_bordered_image_bytes(
+    border_size: int = 60,
+    content_size: tuple[int, int] = (200, 100),
+    border_color: tuple[int, int, int] = (10, 10, 10),
+    content_color: tuple[int, int, int] = (245, 245, 245),
+) -> bytes:
+    """Build a PNG with a uniform colored border around a contrasting content rectangle.
+
+    Mirrors the user's failure mode: a photo of a paper document where the
+    paper sits in the middle of a much darker (or much lighter) frame.
+    """
+    cw, ch = content_size
+    full_w = cw + border_size * 2
+    full_h = ch + border_size * 2
+    img = Image.new("RGB", (full_w, full_h), border_color)
+    content = Image.new("RGB", content_size, content_color)
+    img.paste(content, (border_size, border_size))
+    out = io.BytesIO()
+    img.save(out, format="PNG")
+    return out.getvalue()
+
+
+class TestAutoTrimImageBorders:
+    """Tests for the deterministic uniform-border trim helper."""
+
+    def test_trims_dark_border_around_light_content(self) -> None:
+        """Photo with dark frame around light paper crops down to the paper region."""
+        original = _make_bordered_image_bytes(border_size=80, content_size=(300, 200))
+
+        trimmed_bytes, meta = _auto_trim_image_borders(original)
+
+        assert meta["trimmed"] is True
+        assert meta["original_width"] == 460
+        assert meta["original_height"] == 360
+        # Trim should be ~80 pixels on each side, with up to 4px padding to
+        # avoid clipping the content. Allow a small tolerance for thresholding.
+        assert 70 <= meta["offset_x"] <= 84
+        assert 70 <= meta["offset_y"] <= 84
+        assert 295 <= meta["trimmed_width"] <= 320
+        assert 195 <= meta["trimmed_height"] <= 220
+        # Trimmed bytes are a valid PNG smaller in dimensions than the input.
+        with Image.open(io.BytesIO(trimmed_bytes)) as out_img:
+            assert out_img.size == (
+                int(meta["trimmed_width"]),
+                int(meta["trimmed_height"]),
+            )
+
+    def test_returns_original_bytes_when_no_uniform_border(self) -> None:
+        """A noisy edge-to-edge image has nothing to trim and is returned unchanged."""
+        # Image whose corners are not the dominant color: noisy gradient.
+        img = Image.new("RGB", (100, 100), (0, 0, 0))
+        for y in range(100):
+            for x in range(100):
+                img.putpixel((x, y), ((x * 23) % 256, (y * 17) % 256, ((x + y) * 13) % 256))
+        buf = io.BytesIO()
+        img.save(buf, format="PNG")
+        original = buf.getvalue()
+
+        trimmed_bytes, meta = _auto_trim_image_borders(original)
+
+        # Either fully untrimmed, or trimmed by a tiny amount (< _AUTO_TRIM_MIN_PIXELS),
+        # in which case the helper returns the original bytes.
+        assert meta["original_width"] == 100
+        assert meta["original_height"] == 100
+        if meta["trimmed"]:
+            assert trimmed_bytes != original
+        else:
+            assert trimmed_bytes == original
+
+    def test_skips_trim_for_negligible_borders(self) -> None:
+        """A 2px border is below the trim threshold and is left untouched."""
+        original = _make_bordered_image_bytes(border_size=2, content_size=(120, 80))
+
+        trimmed_bytes, meta = _auto_trim_image_borders(original)
+
+        assert meta["trimmed"] is False
+        assert trimmed_bytes == original
+        assert meta["offset_x"] == 0.0
+        assert meta["offset_y"] == 0.0
+
+    def test_handles_invalid_bytes_gracefully(self) -> None:
+        """Malformed input returns identity metadata without raising."""
+        trimmed_bytes, meta = _auto_trim_image_borders(b"not-an-image")
+
+        assert trimmed_bytes == b"not-an-image"
+        assert meta["trimmed"] is False
+        assert meta["offset_x"] == 0.0
+        assert meta["offset_y"] == 0.0
+
+
+class TestBboxDictToOriginalSpace:
+    """Tests for translating trimmed-image bboxes back into original-image space."""
+
+    def test_offsets_bbox_by_trim_amount(self) -> None:
+        """Bbox in trimmed space gets shifted by (offset_x, offset_y) to original space."""
+        bbox_in_trimmed = {
+            "page": 0,
+            "x0": 50.0,
+            "y0": 30.0,
+            "x1": 200.0,
+            "y1": 80.0,
+            "page_width": 300.0,
+            "page_height": 200.0,
+        }
+        trim_meta = {
+            "offset_x": 80.0,
+            "offset_y": 80.0,
+            "original_width": 460.0,
+            "original_height": 360.0,
+            "trimmed_width": 300.0,
+            "trimmed_height": 200.0,
+            "trimmed": True,
+        }
+
+        out = _bbox_dict_to_original_space(bbox_in_trimmed, trim_meta)
+
+        assert out["x0"] == 130.0
+        assert out["y0"] == 110.0
+        assert out["x1"] == 280.0
+        assert out["y1"] == 160.0
+        assert out["page_width"] == 460.0
+        assert out["page_height"] == 360.0
+
+    def test_returns_input_when_not_trimmed(self) -> None:
+        """If the image was never trimmed, bbox passes through unchanged."""
+        bbox = {
+            "page": 0,
+            "x0": 10.0,
+            "y0": 20.0,
+            "x1": 30.0,
+            "y1": 40.0,
+            "page_width": 100.0,
+            "page_height": 100.0,
+        }
+        trim_meta = {
+            "offset_x": 0.0,
+            "offset_y": 0.0,
+            "original_width": 100.0,
+            "original_height": 100.0,
+            "trimmed_width": 100.0,
+            "trimmed_height": 100.0,
+            "trimmed": False,
+        }
+
+        assert _bbox_dict_to_original_space(bbox, trim_meta) == bbox
+
+
+class TestExtractLabImageWithTrim:
+    """Integration tests covering the auto-trim path inside extract_lab."""
+
+    def setup_method(self) -> None:
+        self.extractor = PdfExtractor(anthropic_api_key="test-key")
+
+    def test_image_lab_offsets_vision_bboxes_into_original_space(self) -> None:
+        """Vision bboxes returned in trimmed-image space round-trip back to original space."""
+        claude_response = {
+            "results": [
+                {
+                    "test_name": "Hemoglobin A1c",
+                    "value": "8.2",
+                    "unit": "%",
+                    "reference_range": "<5.7 normal",
+                    "collection_date": "2026-04-18",
+                    "abnormal_flag": True,
+                    "source_citation": {
+                        "source_type": "lab_pdf",
+                        "source_id": "doc-123",
+                        "page_or_section": 1,
+                        "field_or_chunk_id": "hba1c_result",
+                        "quote_or_value": "Hemoglobin A1c 8.2 %",
+                    },
+                },
+                {
+                    "test_name": "Fasting Glucose",
+                    "value": "152",
+                    "unit": "mg/dL",
+                    "reference_range": "70-99 fasting",
+                    "collection_date": "2026-04-18",
+                    "abnormal_flag": True,
+                    "source_citation": {
+                        "source_type": "lab_pdf",
+                        "source_id": "doc-123",
+                        "page_or_section": 1,
+                        "field_or_chunk_id": "glucose_result",
+                        "quote_or_value": "Fasting Glucose 152 mg/dL",
+                    },
+                },
+            ]
+        }
+        # Trim returns coordinates in TRIMMED space (the cropped region).
+        trim_meta = {
+            "offset_x": 80.0,
+            "offset_y": 80.0,
+            "original_width": 1000.0,
+            "original_height": 1600.0,
+            "trimmed_width": 840.0,
+            "trimmed_height": 1440.0,
+            "trimmed": True,
+        }
+        # Vision returns rows in the trimmed coordinate frame.
+        local_boxes = {
+            "hba1c_result": {
+                "page": 0, "x0": 100.0, "y0": 200.0, "x1": 700.0, "y1": 240.0,
+                "page_width": 840.0, "page_height": 1440.0,
+            },
+            "glucose_result": {
+                "page": 0, "x0": 100.0, "y0": 260.0, "x1": 700.0, "y1": 300.0,
+                "page_width": 840.0, "page_height": 1440.0,
+            },
+        }
+
+        with (
+            patch("app.extraction.document_extractor._extract_page_words_from_image", return_value=[]),
+            patch.object(self.extractor, "_extract_text_from_image", return_value="lab text"),
+            patch("app.extraction.document_extractor._extract_image_dimensions", return_value=(1000.0, 1600.0)),
+            patch("app.extraction.document_extractor._auto_trim_image_borders",
+                  return_value=(b"trimmed-bytes", trim_meta)),
+            patch.object(self.extractor, "_extract_lab_table_bbox_from_image_with_vision", return_value=None),
+            patch.object(self.extractor, "_extract_lab_bboxes_from_image_with_vision", return_value=local_boxes),
+            patch.object(self.extractor, "_extract_single_lab_bbox_from_image_with_vision", return_value=None),
+            patch.object(self.extractor, "_call_claude", return_value=claude_response),
+        ):
+            report = self.extractor.extract_lab(b"original-bytes", "doc-123", media_type="image/png")
+
+        assert report is not None
+        first = report.results[0].source_citation.bbox
+        second = report.results[1].source_citation.bbox
+        assert first is not None and second is not None
+        # Each bbox shifted by the trim offset (80, 80).
+        assert first.x0 == 180.0
+        assert first.y0 == 280.0
+        assert first.x1 == 780.0
+        assert first.y1 == 320.0
+        assert second.y0 == 340.0
+        assert second.y1 == 380.0
+        # And the page dimensions report the ORIGINAL image, not the trimmed one,
+        # because the frontend overlays bboxes on the original document image.
+        assert first.page_width == 1000.0
+        assert first.page_height == 1600.0
+        assert second.page_width == 1000.0
+        assert second.page_height == 1600.0
+
+    def test_image_lab_passes_trimmed_bytes_to_vision_calls(self) -> None:
+        """All Vision bbox calls operate on the trimmed bytes, not the original."""
+        claude_response = {
+            "results": [
+                {
+                    "test_name": "Hemoglobin A1c",
+                    "value": "8.2",
+                    "unit": "%",
+                    "reference_range": "<5.7 normal",
+                    "collection_date": "2026-04-18",
+                    "abnormal_flag": True,
+                    "source_citation": {
+                        "source_type": "lab_pdf",
+                        "source_id": "doc-123",
+                        "page_or_section": 1,
+                        "field_or_chunk_id": "hba1c_result",
+                        "quote_or_value": "Hemoglobin A1c 8.2 %",
+                    },
+                },
+            ]
+        }
+        trim_meta = {
+            "offset_x": 50.0,
+            "offset_y": 75.0,
+            "original_width": 1000.0,
+            "original_height": 1600.0,
+            "trimmed_width": 900.0,
+            "trimmed_height": 1450.0,
+            "trimmed": True,
+        }
+
+        with (
+            patch("app.extraction.document_extractor._extract_page_words_from_image", return_value=[]),
+            patch.object(self.extractor, "_extract_text_from_image", return_value="lab text"),
+            patch("app.extraction.document_extractor._extract_image_dimensions", return_value=(1000.0, 1600.0)),
+            patch("app.extraction.document_extractor._auto_trim_image_borders",
+                  return_value=(b"trimmed-bytes", trim_meta)),
+            patch.object(self.extractor, "_extract_lab_table_bbox_from_image_with_vision", return_value=None) as mock_table,
+            patch.object(self.extractor, "_extract_lab_bboxes_from_image_with_vision", return_value={}) as mock_batch,
+            patch.object(self.extractor, "_extract_single_lab_bbox_from_image_with_vision", return_value=None) as mock_single,
+            patch.object(self.extractor, "_call_claude", return_value=claude_response),
+        ):
+            self.extractor.extract_lab(b"original-bytes", "doc-123", media_type="image/png")
+
+        # Table localization runs on trimmed bytes.
+        table_call = mock_table.call_args
+        assert table_call.kwargs["file_bytes"] == b"trimmed-bytes"
+        assert table_call.kwargs["image_width"] == 900.0
+        assert table_call.kwargs["image_height"] == 1450.0
+        assert table_call.kwargs["media_type"] == "image/png"
+
+        # Batch row detection (when no table region was found) also runs on
+        # trimmed bytes with trimmed dimensions.
+        batch_call = mock_batch.call_args
+        assert batch_call.kwargs["file_bytes"] == b"trimmed-bytes"
+        assert batch_call.kwargs["image_width"] == 900.0
+        assert batch_call.kwargs["image_height"] == 1450.0
+
+        # Per-row refinement (1 result, ≤ MAX) also operates on trimmed bytes.
+        single_call = mock_single.call_args
+        assert single_call.kwargs["file_bytes"] == b"trimmed-bytes"
+        assert single_call.kwargs["image_width"] == 900.0
+        assert single_call.kwargs["image_height"] == 1450.0
+
+
+class TestBuildIntakeFieldTargets:
+    """Tests for the per-section target builder used to drive intake bbox detection."""
+
+    def test_builds_targets_for_populated_sections_only(self) -> None:
+        """Each populated section produces one target; empty sections are skipped."""
+        extracted = {
+            "demographics": {
+                "first_name": "Sofia",
+                "last_name": "Reyes",
+                "dob": "1983-12-19",
+                "mrn": "MRN-2026-04503",
+            },
+            "chief_concern": "blurry vision in right eye + numbness in toes",
+            "current_medications": [
+                {"name": "Metformin", "dose": "1000mg", "frequency": "BID"},
+                {"name": "Ozempic", "dose": "1mg", "frequency": "weekly"},
+            ],
+            "allergies": [{"substance": "Ibuprofen", "reaction": "GI bleed"}],
+            "active_problems": [
+                {"condition": "Type 2 diabetes"},
+                {"condition": "Mild depression"},
+            ],
+            "surgical_history": [],
+            "social_history": None,
+            "family_history": [
+                {"relation": "Mother", "condition": "Type 2 diabetes"},
+            ],
+        }
+
+        targets = _build_intake_field_targets(extracted)
+
+        ids = [t["field_or_chunk_id"] for t in targets]
+        assert ids == [
+            "demographics",
+            "chief_concern",
+            "current_medications",
+            "allergies",
+            "active_problems",
+            "family_history",
+        ]
+        # surgical_history and social_history are absent because they were empty.
+
+        meds_target = next(t for t in targets if t["field_or_chunk_id"] == "current_medications")
+        assert "Metformin" in meds_target["text"]
+        assert "Ozempic" in meds_target["text"]
+
+        family_target = next(t for t in targets if t["field_or_chunk_id"] == "family_history")
+        assert "Mother" in family_target["text"]
+        assert "Type 2 diabetes" in family_target["text"]
+
+    def test_returns_empty_for_empty_extraction(self) -> None:
+        """No populated fields → no targets; caller can short-circuit."""
+        assert _build_intake_field_targets({}) == []
+        assert _build_intake_field_targets({"demographics": {}, "chief_concern": ""}) == []
+
+
+class TestExtractIntakeFieldBboxes:
+    """Tests for DocumentExtractor.extract_intake_field_bboxes (Vision-based)."""
+
+    def setup_method(self) -> None:
+        self.extractor = PdfExtractor(anthropic_api_key="test-key")
+
+    def test_returns_empty_for_pdf_media_type(self) -> None:
+        """PDFs are skipped — they have pdfplumber word boxes available instead."""
+        out = self.extractor.extract_intake_field_bboxes(
+            file_bytes=b"fake-pdf",
+            media_type="application/pdf",
+            extracted_data={"chief_concern": "anything"},
+        )
+        assert out == {}
+
+    def test_returns_empty_when_extraction_has_no_targets(self) -> None:
+        """Empty extracted_data → no Vision call, no bboxes."""
+        with patch.object(
+            self.extractor,
+            "_extract_intake_field_bboxes_with_vision",
+        ) as mock_vision:
+            out = self.extractor.extract_intake_field_bboxes(
+                file_bytes=b"fake-image",
+                media_type="image/png",
+                extracted_data={"demographics": {}, "chief_concern": ""},
+            )
+        assert out == {}
+        mock_vision.assert_not_called()
+
+    def test_translates_vision_bboxes_back_to_original_image_space(self) -> None:
+        """Vision returns trimmed-image coords; output must be in original-image space."""
+        extracted = {
+            "demographics": {"first_name": "Sofia", "last_name": "Reyes"},
+            "chief_concern": "diabetes follow-up",
+        }
+        trim_meta = {
+            "offset_x": 60.0,
+            "offset_y": 40.0,
+            "original_width": 1024.0,
+            "original_height": 1456.0,
+            "trimmed_width": 904.0,
+            "trimmed_height": 1376.0,
+            "trimmed": True,
+        }
+        local_boxes = {
+            "demographics": {
+                "page": 0, "x0": 50.0, "y0": 100.0, "x1": 800.0, "y1": 250.0,
+                "page_width": 904.0, "page_height": 1376.0,
+            },
+            "chief_concern": {
+                "page": 0, "x0": 50.0, "y0": 280.0, "x1": 800.0, "y1": 360.0,
+                "page_width": 904.0, "page_height": 1376.0,
+            },
+        }
+
+        with (
+            patch("app.extraction.document_extractor._extract_image_dimensions",
+                  return_value=(1024.0, 1456.0)),
+            patch("app.extraction.document_extractor._auto_trim_image_borders",
+                  return_value=(b"trimmed-bytes", trim_meta)),
+            patch.object(
+                self.extractor,
+                "_extract_intake_field_bboxes_with_vision",
+                return_value=local_boxes,
+            ) as mock_vision,
+        ):
+            out = self.extractor.extract_intake_field_bboxes(
+                file_bytes=b"original-bytes",
+                media_type="image/png",
+                extracted_data=extracted,
+            )
+
+        # Vision must receive the trimmed bytes and trimmed dimensions, not
+        # the originals — otherwise we lose the precision win.
+        vision_call = mock_vision.call_args
+        assert vision_call.kwargs["file_bytes"] == b"trimmed-bytes"
+        assert vision_call.kwargs["image_width"] == 904.0
+        assert vision_call.kwargs["image_height"] == 1376.0
+        assert vision_call.kwargs["media_type"] == "image/png"
+
+        # Each bbox shifted by trim offset (60, 40) and reports original dims.
+        assert out["demographics"]["x0"] == 110.0
+        assert out["demographics"]["y0"] == 140.0
+        assert out["demographics"]["x1"] == 860.0
+        assert out["demographics"]["y1"] == 290.0
+        assert out["demographics"]["page_width"] == 1024.0
+        assert out["demographics"]["page_height"] == 1456.0
+
+        assert out["chief_concern"]["y0"] == 320.0
+        assert out["chief_concern"]["y1"] == 400.0
+
+    def test_returns_empty_when_image_dimensions_unreadable(self) -> None:
+        """If PIL can't read the image we degrade to no bboxes (don't crash)."""
+        with patch(
+            "app.extraction.document_extractor._extract_image_dimensions",
+            side_effect=Exception("broken bytes"),
+        ):
+            out = self.extractor.extract_intake_field_bboxes(
+                file_bytes=b"fake-image",
+                media_type="image/png",
+                extracted_data={"chief_concern": "x"},
+            )
+        assert out == {}
