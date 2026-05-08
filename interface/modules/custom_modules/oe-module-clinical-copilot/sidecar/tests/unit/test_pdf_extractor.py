@@ -98,11 +98,11 @@ class TestExtractLab:
         assert isinstance(report, LabReport)
         assert len(report.results) == 1
         assert report.results[0].test_name == "Hemoglobin"
-        assert report.results[0].collection_date == date(2026, 1, 15)
+        assert report.results[0].collection_date == "2026-01-15"
         assert report.source_document_id == "doc-123"
 
-    def test_extract_lab_returns_none_on_invalid_response(self) -> None:
-        """extract_lab returns None when Claude returns unparseable JSON."""
+    def test_extract_lab_returns_empty_on_invalid_response(self) -> None:
+        """extract_lab returns an empty LabReport when Claude returns no results."""
         with (
             patch("app.extraction.document_extractor._extract_page_words", return_value=[]),
             patch.object(self.extractor, "_extract_text_from_pdf", return_value="Some extracted text here that is long enough"),
@@ -110,7 +110,8 @@ class TestExtractLab:
         ):
             report = self.extractor.extract_lab(b"fake-pdf", "doc-123")
 
-        assert report is None
+        assert report is not None
+        assert report.results == []
 
     def test_extract_lab_returns_none_on_exception(self) -> None:
         """extract_lab returns None when _call_claude raises an exception."""

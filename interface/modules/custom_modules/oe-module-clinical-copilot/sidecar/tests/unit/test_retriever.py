@@ -106,10 +106,16 @@ class TestHybridRetriever:
         import tempfile
         from pathlib import Path
 
-        # Create a temporary BM25 index
-        docs = ["metformin diabetes A1c management", "blood pressure hypertension ACE inhibitor"]
-        metadatas = [{"guideline": "ADA"}, {"guideline": "AHA"}]
-        ids = ["chunk_0", "chunk_1"]
+        # Create a temporary BM25 index (BM25 needs >2 docs for non-zero IDF scores)
+        docs = [
+            "metformin diabetes A1c management",
+            "blood pressure hypertension ACE inhibitor",
+            "aspirin cardiovascular prevention guidelines",
+            "insulin dosing adjustment protocols",
+            "statin therapy cholesterol management",
+        ]
+        metadatas = [{"guideline": "ADA"}, {"guideline": "AHA"}, {"guideline": "ACC"}, {"guideline": "ADA"}, {"guideline": "ACC"}]
+        ids = ["chunk_0", "chunk_1", "chunk_2", "chunk_3", "chunk_4"]
         tokenized = [d.lower().split() for d in docs]
 
         with tempfile.TemporaryDirectory() as tmpdir:
