@@ -672,7 +672,7 @@ final readonly class CopilotOrchestrator
             // without one overwriting another (a flat _field_bboxes map can't
             // express "chief_concern bbox in doc 76 vs doc 73").
             if (isset($data['_field_bboxes']) && is_array($data['_field_bboxes'])) {
-                $merged['_field_bboxes_by_doc'] = $merged['_field_bboxes_by_doc'] ?? [];
+                $merged['_field_bboxes_by_doc'] ??= [];
                 $merged['_field_bboxes_by_doc'][$docId] = $data['_field_bboxes'];
             }
         }

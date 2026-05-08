@@ -114,6 +114,25 @@
         });
     }
 
+    // Delegated toggle for collapsible section chips (Patient Data, Clinical Guidelines).
+    // Using delegation avoids var-closure bugs from the render loop and survives re-renders.
+    if (historyEl) {
+        historyEl.addEventListener('click', function (e) {
+            var chip = e.target.closest('.copilot-section-chip-collapsible');
+            if (!chip) { return; }
+            var body = chip.nextElementSibling;
+            if (!body) { return; }
+            var collapsed = body.classList.contains('copilot-section-body-collapsed');
+            if (collapsed) {
+                body.classList.remove('copilot-section-body-collapsed');
+                chip.classList.add('copilot-section-chip-open');
+            } else {
+                body.classList.add('copilot-section-body-collapsed');
+                chip.classList.remove('copilot-section-chip-open');
+            }
+        });
+    }
+
     var docsButton = document.getElementById('copilot-docs-btn');
     var docsPanel = document.getElementById('copilot-documents-panel');
     var docsPanelActive = false;
@@ -340,9 +359,69 @@
             scrollArea.className = 'copilot-pdf-scroll-area';
             scrollArea.appendChild(wrapper);
 
-            var containerWidth = container.clientWidth - 16;
+            // The first bbox on this page is the citation we're showing.
+            // We use it to (a) pick an initial zoom that keeps the whole
+            // highlight visible while still readable, and (b) auto-scroll
+            // the viewer so it lands centered rather than stranded
+            // off-screen.
+            var focusBbox = null;
+            for (var fi = 0; fi < bboxes.length; fi++) {
+                if (_normalizePageIndex(bboxes[fi].page) === pageIndex
+                    && bboxes[fi].page_width && bboxes[fi].page_height) {
+                    focusBbox = bboxes[fi];
+                    break;
+                }
+            }
+
+            // Append the toolbar and scroll-area BEFORE measuring so the
+            // flex layout has resolved real client dimensions on
+            // scrollArea (which is now the actual scrolling viewport,
+            // independent of the title/toolbar that sit above it).
+            container.appendChild(_buildZoomToolbar(function (z) { renderAtZoom(z); }));
+            container.appendChild(scrollArea);
+
             var baseViewport = page.getViewport({ scale: 1.0 });
-            var baseScale = containerWidth / baseViewport.width;
+            // Fit the PDF page to the scroll viewport's content width at
+            // zoom 1.0, with a small breathing margin (so the page never
+            // overflows horizontally at base zoom).
+            var fitWidth = Math.max(1, scrollArea.clientWidth - 8);
+            var baseScale = fitWidth / baseViewport.width;
+
+            // Pick a gentle initial zoom that makes a small highlight
+            // readable without blowing up an already-large highlight.
+            // Strategy:
+            //   * Start at 1.0 (page-fits-width).
+            //   * If the highlight at zoom 1 is small enough that we can
+            //     comfortably enlarge it without overflowing the
+            //     viewport, pick the LARGEST zoom that keeps the entire
+            //     highlight visible with breathing room.
+            //   * If the highlight is already big at zoom 1, leave zoom
+            //     alone — the user can still pan/scroll, and the manual
+            //     "+" button is right there.
+            //   * Cap at 2.0 (gentler than earlier 3.0) — magnifying past
+            //     2x routinely caused horizontal overflow that felt
+            //     awkward even with horizontal scroll working.
+            var initialZoom = 1.0;
+            if (focusBbox) {
+                var rawWidth = focusBbox.x1 - focusBbox.x0;
+                var rawHeight = focusBbox.y1 - focusBbox.y0;
+                var hScreenW = rawWidth
+                    * ((baseViewport.width * baseScale) / focusBbox.page_width);
+                var hScreenH = rawHeight
+                    * ((baseViewport.height * baseScale) / focusBbox.page_height);
+                var viewW = scrollArea.clientWidth || fitWidth;
+                var viewH = scrollArea.clientHeight || 400;
+
+                if (hScreenW > 0 && hScreenH > 0 && viewW > 0 && viewH > 0) {
+                    var MARGIN = 0.80;
+                    var MAX_AUTO_ZOOM = 2.0;
+                    var fitZoom = Math.min(
+                        (viewW * MARGIN) / hScreenW,
+                        (viewH * MARGIN) / hScreenH
+                    );
+                    initialZoom = Math.max(1.0, Math.min(MAX_AUTO_ZOOM, fitZoom));
+                }
+            }
 
             function renderAtZoom(zoomLevel) {
                 wrapper.innerHTML = '';
@@ -387,12 +466,32 @@
                         highlight.style.height = ((b.y1 - b.y0) * sy) + 'px';
                         wrapper.appendChild(highlight);
                     }
+
+                    // Center the focused highlight inside the scroll
+                    // viewport in both axes. scrollArea is the real
+                    // scroller (overflow: auto) so this just works for
+                    // both vertical and horizontal panning when the
+                    // zoomed page is wider/taller than the viewport.
+                    if (focusBbox) {
+                        var fsx = scaledViewport.width / focusBbox.page_width;
+                        var fsy = scaledViewport.height / focusBbox.page_height;
+                        var hLeft = focusBbox.x0 * fsx;
+                        var hTop = focusBbox.y0 * fsy;
+                        var hWidth = (focusBbox.x1 - focusBbox.x0) * fsx;
+                        var hHeight = (focusBbox.y1 - focusBbox.y0) * fsy;
+                        var areaW = scrollArea.clientWidth || 0;
+                        var areaH = scrollArea.clientHeight || 0;
+                        scrollArea.scrollLeft = Math.max(
+                            0, hLeft + hWidth / 2 - areaW / 2
+                        );
+                        scrollArea.scrollTop = Math.max(
+                            0, hTop + hHeight / 2 - areaH / 2
+                        );
+                    }
                 });
             }
 
-            container.appendChild(_buildZoomToolbar(renderAtZoom));
-            container.appendChild(scrollArea);
-            renderAtZoom(1.0);
+            renderAtZoom(initialZoom);
         }).catch(function () {
             container.innerHTML = '<div class="copilot-pdf-loading">Failed to render PDF page.</div>';
         });
@@ -770,10 +869,143 @@
         }
     }
 
+    /**
+     * Build the friendly "Imported Fields" view for an intake form document.
+     * Reads directly from extracted_data (the full structured extraction) rather
+     * than the subset persisted to lists/procedure_result tables.
+     *
+     * @param {Object} ed - The extracted_data object from a raw_extraction record.
+     * @returns {HTMLElement|null}
+     */
+    function _buildIntakeFieldsView(ed) {
+        var container = document.createElement('div');
+        container.className = 'copilot-doc-fields-intake';
+
+        function makeTypeLabel(text) {
+            var el = document.createElement('div');
+            el.className = 'copilot-doc-fields-type-label';
+            el.textContent = text;
+            return el;
+        }
+
+        function makeList(items) {
+            var ul = document.createElement('ul');
+            ul.className = 'copilot-doc-fields-list';
+            items.forEach(function (text) {
+                var li = document.createElement('li');
+                li.textContent = text;
+                ul.appendChild(li);
+            });
+            return ul;
+        }
+
+        function makeTable(headers, rows) {
+            var tbl = document.createElement('table');
+            tbl.className = 'copilot-doc-fields-table';
+            var thead = document.createElement('thead');
+            thead.innerHTML = '<tr>' + headers.map(function (h) { return '<th>' + escapeHtml(h) + '</th>'; }).join('') + '</tr>';
+            tbl.appendChild(thead);
+            var tbody = document.createElement('tbody');
+            rows.forEach(function (cells) {
+                var tr = document.createElement('tr');
+                cells.forEach(function (cell, i) {
+                    var td = document.createElement('td');
+                    if (i === cells.length - 1) { td.className = 'copilot-doc-fields-range'; }
+                    td.textContent = cell || '\u2014';
+                    tr.appendChild(td);
+                });
+                tbody.appendChild(tr);
+            });
+            tbl.appendChild(tbody);
+            return tbl;
+        }
+
+        // Chief concern
+        if (ed.chief_concern) {
+            container.appendChild(makeTypeLabel('Chief Concern'));
+            var cc = document.createElement('p');
+            cc.className = 'copilot-doc-fields-cc';
+            cc.textContent = ed.chief_concern;
+            container.appendChild(cc);
+        }
+
+        // Current medications
+        var meds = ed.current_medications;
+        if (Array.isArray(meds) && meds.length > 0) {
+            container.appendChild(makeTypeLabel('Medications'));
+            container.appendChild(makeTable(
+                ['Medication', 'Dose \u00B7 Freq', 'Reason'],
+                meds.map(function (m) {
+                    return [
+                        m.name,
+                        [m.dose, m.frequency].filter(Boolean).join(' \u00B7 '),
+                        m.reason
+                    ];
+                })
+            ));
+        }
+
+        // Allergies
+        var allergies = ed.allergies;
+        if (Array.isArray(allergies) && allergies.length > 0) {
+            container.appendChild(makeTypeLabel('Allergies'));
+            container.appendChild(makeTable(
+                ['Substance', 'Reaction', 'Severity'],
+                allergies.map(function (a) { return [a.substance, a.reaction, a.severity]; })
+            ));
+        }
+
+        // Active problems
+        var problems = ed.active_problems;
+        if (Array.isArray(problems) && problems.length > 0) {
+            container.appendChild(makeTypeLabel('Active Problems'));
+            container.appendChild(makeList(problems.map(function (p) {
+                return p.condition + (p.icd10 ? ' (' + p.icd10 + ')' : '');
+            })));
+        }
+
+        // Family history
+        var famHx = ed.family_history;
+        if (Array.isArray(famHx) && famHx.length > 0) {
+            container.appendChild(makeTypeLabel('Family History'));
+            container.appendChild(makeList(famHx.map(function (f) {
+                return (f.relation ? f.relation + ': ' : '') + (f.condition || '\u2014');
+            })));
+        }
+
+        // Surgical history
+        var surgHx = ed.surgical_history;
+        if (Array.isArray(surgHx) && surgHx.length > 0) {
+            container.appendChild(makeTypeLabel('Surgical History'));
+            container.appendChild(makeList(surgHx.map(function (s) {
+                return typeof s === 'string' ? s : (s.procedure || JSON.stringify(s));
+            })));
+        }
+
+        // Social history \u2014 show the clinically relevant fields, skip "None" entries
+        var sh = ed.social_history;
+        if (sh && typeof sh === 'object') {
+            var shItems = [];
+            if (sh.tobacco) { shItems.push('Tobacco: ' + sh.tobacco); }
+            if (sh.alcohol) { shItems.push('Alcohol: ' + sh.alcohol); }
+            if (sh.exercise) { shItems.push('Exercise: ' + sh.exercise); }
+            if (sh.occupation) { shItems.push('Occupation: ' + sh.occupation); }
+            if (sh.recreational_drugs && sh.recreational_drugs.toLowerCase() !== 'none') {
+                shItems.push('Recreational drugs: ' + sh.recreational_drugs);
+            }
+            if (shItems.length > 0) {
+                container.appendChild(makeTypeLabel('Social History'));
+                container.appendChild(makeList(shItems));
+            }
+        }
+
+        return container.childNodes.length > 0 ? container : null;
+    }
+
     function renderExtractionDebugSection(data) {
         if (!docsPanel) { return; }
 
-        // Group raw_extractions by document_id for per-document dev debug rendering
+        // Group raw_extractions by document_id for per-document rendering
         var byDocId = {};
         if (Array.isArray(data.raw_extractions)) {
             data.raw_extractions.forEach(function (ext) {
@@ -794,8 +1026,8 @@
             });
         }
 
-        // Group intake_data by document_id \u2014 extracted from the [copilot:extracted:doc_id:NNN] tag
-        // embedded in the comments field by the extraction pipeline.
+        // Group intake_data by document_id \u2014 used as a fallback when no raw_extractions
+        // exist for a document (e.g. older extractions).
         var intakeByDocId = {};
         if (Array.isArray(data.intake_data)) {
             data.intake_data.forEach(function (item) {
@@ -810,7 +1042,7 @@
             });
         }
 
-        // Collect all document IDs that have any data across all three groups
+        // Collect all document IDs that have any data
         var allDocIds = {};
         Object.keys(byDocId).forEach(function (id) { allDocIds[id] = true; });
         Object.keys(labsByDocId).forEach(function (id) { allDocIds[id] = true; });
@@ -822,18 +1054,46 @@
             slot.innerHTML = '';
 
             var labs = labsByDocId[docId] || [];
-            var intake = intakeByDocId[docId] || [];
+            var intakeFallback = intakeByDocId[docId] || [];
             var raw = byDocId[docId] || [];
 
+            // Prefer the full structured extraction from raw_extractions for intake forms.
+            var intakeRaw = raw.filter(function (r) { return r.doc_type === 'intake_form' && r.extracted_data; });
+            var extractedData = intakeRaw.length > 0 ? intakeRaw[0].extracted_data : null;
+
             // \u2500\u2500 Friendly "Imported Fields" collapsible \u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500
-            if (labs.length > 0 || intake.length > 0) {
+            var hasFriendly = labs.length > 0 || extractedData !== null || intakeFallback.length > 0;
+            if (hasFriendly) {
                 var summaryParts = [];
+
                 if (labs.length > 0) {
                     summaryParts.push(labs.length + ' lab result' + (labs.length !== 1 ? 's' : ''));
                 }
-                if (intake.length > 0) {
-                    summaryParts.push(intake.length + ' intake item' + (intake.length !== 1 ? 's' : ''));
+
+                if (extractedData) {
+                    var meds = extractedData.current_medications;
+                    if (Array.isArray(meds) && meds.length > 0) {
+                        summaryParts.push(meds.length + ' medication' + (meds.length !== 1 ? 's' : ''));
+                    }
+                    var allergies = extractedData.allergies;
+                    if (Array.isArray(allergies) && allergies.length > 0) {
+                        summaryParts.push(allergies.length + (allergies.length !== 1 ? ' allergies' : ' allergy'));
+                    }
+                    var problems = extractedData.active_problems;
+                    if (Array.isArray(problems) && problems.length > 0) {
+                        summaryParts.push(problems.length + ' problem' + (problems.length !== 1 ? 's' : ''));
+                    }
+                    if (Array.isArray(extractedData.family_history) && extractedData.family_history.length > 0) {
+                        summaryParts.push('family hx');
+                    }
+                    if (extractedData.social_history && typeof extractedData.social_history === 'object') {
+                        summaryParts.push('social hx');
+                    }
+                } else if (intakeFallback.length > 0) {
+                    summaryParts.push(intakeFallback.length + ' intake item' + (intakeFallback.length !== 1 ? 's' : ''));
                 }
+
+                if (summaryParts.length === 0) { summaryParts.push('fields imported'); }
 
                 var fieldsWrapper = document.createElement('div');
                 fieldsWrapper.className = 'copilot-doc-fields';
@@ -862,11 +1122,18 @@
                         var tr = document.createElement('tr');
                         var flagHtml = '';
                         var abn = (lab.abnormal || '').trim();
-                        if (abn && abn !== 'N' && abn.toLowerCase() !== 'normal') {
-                            var flagClass = (abn === 'H' || abn === 'HH') ? 'copilot-doc-fields-flag-high'
-                                : (abn === 'L' || abn === 'LL') ? 'copilot-doc-fields-flag-low'
-                                : 'copilot-doc-fields-flag-other';
-                            flagHtml = ' <span class="copilot-doc-fields-flag ' + flagClass + '">' + escapeHtml(abn) + '</span>';
+                        var abnL = abn.toLowerCase();
+                        // Values that mean "within normal limits" — show no chip at all
+                        var normalSet = { '': true, 'n': true, 'no': true, 'false': true, 'normal': true, 'wnl': true };
+                        if (abn && !normalSet[abnL]) {
+                            var isHigh = (abn === 'H' || abn === 'HH' || abnL === 'yes' || abnL === 'true' || abnL === 'high');
+                            var isLow  = (abn === 'L' || abn === 'LL' || abnL === 'low');
+                            var flagClass = isHigh ? 'copilot-doc-fields-flag-high'
+                                          : isLow  ? 'copilot-doc-fields-flag-low'
+                                          : 'copilot-doc-fields-flag-other';
+                            // Normalise display text: boolean-style values → "A" (abnormal)
+                            var flagText = (abnL === 'yes' || abnL === 'true') ? 'A' : abn.toUpperCase();
+                            flagHtml = ' <span class="copilot-doc-fields-flag ' + flagClass + '">' + escapeHtml(flagText) + '</span>';
                         }
                         var valueStr = (lab.value !== null && lab.value !== undefined) ? escapeHtml(String(lab.value)) : '\u2014';
                         if (lab.units) {
@@ -882,10 +1149,13 @@
                     fieldsContent.appendChild(labTable);
                 }
 
-                // Intake items grouped by type
-                if (intake.length > 0) {
+                // Intake: rich view from raw_extractions, or simple fallback list
+                if (extractedData) {
+                    var intakeView = _buildIntakeFieldsView(extractedData);
+                    if (intakeView) { fieldsContent.appendChild(intakeView); }
+                } else if (intakeFallback.length > 0) {
                     var intakeByType = {};
-                    intake.forEach(function (item) {
+                    intakeFallback.forEach(function (item) {
                         var t = item.type || 'Other';
                         if (!intakeByType[t]) { intakeByType[t] = []; }
                         intakeByType[t].push(item);
@@ -901,7 +1171,6 @@
                         ul.className = 'copilot-doc-fields-list';
                         intakeByType[type].forEach(function (item) {
                             var li = document.createElement('li');
-                            // Strip the embedded [copilot:extracted:doc_id:NNN] tag from display
                             var displayText = (item.title || item.comments || '\u2014')
                                 .replace(/\s*\[copilot:extracted:doc_id:\d+\]/g, '').trim();
                             li.textContent = displayText;
@@ -932,7 +1201,7 @@
             var toggle = document.createElement('button');
             toggle.type = 'button';
             toggle.className = 'copilot-debug-toggle';
-            toggle.textContent = '\uD83E\uDDEA Dev: Extracted Document Data';
+            toggle.textContent = '\uD83E\uDDEA Raw Extracted Document Data';
             wrapper.appendChild(toggle);
 
             var pre = document.createElement('pre');
@@ -953,8 +1222,8 @@
                 pre.style.display = open ? 'none' : 'block';
                 copyBtn.style.display = open ? 'none' : 'inline-block';
                 toggle.textContent = open
-                    ? '\uD83E\uDDEA Dev: Extracted Document Data'
-                    : '\uD83E\uDDEA Dev: Extracted Document Data \u25B2';
+                    ? '\uD83E\uDDEA Raw Extracted Document Data'
+                    : '\uD83E\uDDEA Raw Extracted Document Data \u25B2';
             });
 
             copyBtn.addEventListener('click', function () {
@@ -1843,7 +2112,26 @@
         var frag = document.createDocumentFragment();
         // Check if response has structured citations (cite_id present)
         var hasStructuredCitations = citations.some(function(c) { return c && c.cite_id != null; });
-        var sections = text.split(/\n\n+/);
+
+        // Split at ## section boundaries first so each header stays with ALL of its
+        // body content (even when blank lines separate the header from its paragraphs).
+        // Non-header blocks are then split by blank lines as before.
+        var rawParts = text.split(/(?=^## )/m);
+        var sections = [];
+        for (var i = 0; i < rawParts.length; i++) {
+            var part = rawParts[i].trim();
+            if (!part) { continue; }
+            if (/^## /.test(part)) {
+                // Keep the whole ## block (header + body) as one unit.
+                sections.push(part);
+            } else {
+                // Non-header content: split by blank lines as usual.
+                var sub = part.split(/\n\n+/);
+                for (var j = 0; j < sub.length; j++) {
+                    if (sub[j].trim()) { sections.push(sub[j].trim()); }
+                }
+            }
+        }
 
         for (var s = 0; s < sections.length; s++) {
             var section = sections[s].trim();
@@ -1860,28 +2148,30 @@
                 if (_sectionClasses[sectionName]) {
                     div.className = 'copilot-content-section ' + _sectionClasses[sectionName];
 
-                    // "Patient Data" is grounding context — render collapsed so it doesn't
-                    // dominate focused answers but remains available for inspection.
-                    var isCollapsible = (sectionName === 'Patient Data');
+                    // Supporting sections (Patient Data, Clinical Guidelines) are collapsed
+                    // by default so Recommendations is the first thing the clinician sees.
+                    var isCollapsible = (sectionName === 'Patient Data' || sectionName === 'Clinical Guidelines');
 
                     if (isCollapsible) {
-                        var details = document.createElement('details');
-                        details.className = 'copilot-section-collapsible';
-                        var summary = document.createElement('summary');
-                        summary.className = 'copilot-section-chip copilot-section-chip-collapsible';
-                        summary.textContent = sectionName;
-                        details.appendChild(summary);
+                        // Use a JS click-toggle instead of native <details>/<summary>
+                        // because <details> is unreliable inside OpenEMR's embedded context.
+                        var colChip = document.createElement('span');
+                        colChip.className = 'copilot-section-chip copilot-section-chip-collapsible';
+                        colChip.textContent = sectionName;
+                        div.appendChild(colChip);
+
+                        var colBodyDiv = document.createElement('div');
+                        colBodyDiv.className = 'copilot-content-value copilot-section-body-collapsed';
                         if (bodyLines) {
-                            var colBodyDiv = document.createElement('div');
-                            colBodyDiv.className = 'copilot-content-value';
                             if (hasStructuredCitations) {
                                 colBodyDiv.appendChild(renderCiteAnchors(bodyLines, citations));
                             } else {
                                 colBodyDiv.appendChild(renderInlineMarkdown(bodyLines));
                             }
-                            details.appendChild(colBodyDiv);
                         }
-                        div.appendChild(details);
+                        div.appendChild(colBodyDiv);
+
+                        // Toggle handled by delegated listener on historyEl (see init block).
                     } else {
                         var chip = document.createElement('span');
                         chip.className = 'copilot-section-chip';

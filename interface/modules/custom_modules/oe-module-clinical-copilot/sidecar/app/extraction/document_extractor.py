@@ -206,6 +206,7 @@ def _find_bbox_for_quote(
     quote: str,
     page_words: list[dict],
     exclude: list[dict] | None = None,
+    whole_word: bool = False,
 ) -> BoundingBox | None:
     """Search page words for a substring match and return the enclosing bounding box.
 
@@ -215,6 +216,14 @@ def _find_bbox_for_quote(
         exclude: Optional list of bbox dicts to skip. If a match overlaps with
             any excluded region (same page, overlapping coordinates), it is
             skipped and the search continues to the next occurrence.
+        whole_word: When True, only return matches that are aligned with word
+            boundaries — i.e. the match starts at the beginning of some word
+            and ends at the end of some word. Use this for short or numeric
+            needles where partial substring matches inside longer tokens
+            cause false positives (e.g. searching "38" matching the digits
+            3-8 inside the SNOMED code "763875007"). Multi-word needles like
+            "Type 2 diabetes" still match because their start/end coincide
+            with word boundaries even though they span multiple words.
     """
     if not quote or not quote.strip():
         return None
@@ -238,6 +247,12 @@ def _find_bbox_for_quote(
             word_spans.append((char_start, char_end, wi))
             running_text += " "  # space between words
 
+        word_starts: set[int] | None = None
+        word_ends: set[int] | None = None
+        if whole_word:
+            word_starts = {cs for cs, _, _ in word_spans}
+            word_ends = {ce for _, ce, _ in word_spans}
+
         # Search for all occurrences of the needle in the running text
         search_start = 0
         while True:
@@ -245,8 +260,17 @@ def _find_bbox_for_quote(
             if pos == -1:
                 break
 
-            # Find which words overlap with the matched range
             match_end = pos + len(needle)
+
+            if whole_word:
+                # Reject matches that fall inside a longer token. The match
+                # is only valid when both endpoints coincide with word
+                # boundaries in word_spans.
+                if pos not in word_starts or match_end not in word_ends:
+                    search_start = pos + 1
+                    continue
+
+            # Find which words overlap with the matched range
             x0, y0, x1, y1 = float("inf"), float("inf"), 0.0, 0.0
             for char_start, char_end, wi in word_spans:
                 if char_end > pos and char_start < match_end:

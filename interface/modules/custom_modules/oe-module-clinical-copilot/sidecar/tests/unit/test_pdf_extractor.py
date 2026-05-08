@@ -549,6 +549,82 @@ def test_find_bbox_for_quote_normalizes_unicode_symbols() -> None:
     assert bbox.x1 == 420.0
 
 
+def test_find_bbox_for_quote_whole_word_rejects_substring_inside_token() -> None:
+    """Regression: numeric needles must not match digit substrings of longer codes.
+
+    A lab citation with quote_or_value "eGFR: 38 mL/min/1.73m2 [LOW]" would
+    fall through every text-based fallback in the synthesizer and end at the
+    numeric step which searches for "38". Without whole_word=True that
+    substring match would land inside SNOMED code "763875007" (which
+    contains the digits 3-8 at positions 2-3), highlighting an unrelated
+    cell of the intake-form allergies table.
+    """
+    page_words = [{
+        "page_index": 0,
+        "width": 1200.0,
+        "height": 1800.0,
+        "words": [
+            {"text": "Mild",      "x0": 100.0, "top": 200.0, "x1": 140.0, "bottom": 215.0},
+            {"text": "2010",      "x0": 145.0, "top": 200.0, "x1": 180.0, "bottom": 215.0},
+            {"text": "763875007", "x0": 200.0, "top": 200.0, "x1": 290.0, "bottom": 215.0},
+        ],
+    }]
+
+    # Without whole-word: "38" matches the substring inside "763875007"
+    # at positions 2-3 of the running text "763875007", so it returns
+    # that token's bbox.
+    sloppy = _find_bbox_for_quote("38", page_words)
+    assert sloppy is not None
+    assert sloppy.x0 == 200.0  # bbox of "763875007"
+
+    # With whole-word: "38" requires both endpoints to coincide with word
+    # boundaries, so the substring inside "763875007" is rejected and the
+    # function returns None (there's no standalone "38" word on the page).
+    strict = _find_bbox_for_quote("38", page_words, whole_word=True)
+    assert strict is None
+
+
+def test_find_bbox_for_quote_whole_word_still_matches_standalone_token() -> None:
+    """whole_word matching must accept a number that IS its own token."""
+    page_words = [{
+        "page_index": 0,
+        "width": 1200.0,
+        "height": 1800.0,
+        "words": [
+            {"text": "eGFR", "x0": 100.0, "top": 300.0, "x1": 140.0, "bottom": 315.0},
+            {"text": "38",   "x0": 150.0, "top": 300.0, "x1": 175.0, "bottom": 315.0},
+            {"text": "mL",   "x0": 180.0, "top": 300.0, "x1": 200.0, "bottom": 315.0},
+        ],
+    }]
+
+    bbox = _find_bbox_for_quote("38", page_words, whole_word=True)
+
+    assert bbox is not None
+    assert bbox.x0 == 150.0
+    assert bbox.x1 == 175.0
+
+
+def test_find_bbox_for_quote_whole_word_allows_multi_word_match() -> None:
+    """A multi-word needle should still match when both endpoints are on
+    word boundaries, even with whole_word=True."""
+    page_words = [{
+        "page_index": 0,
+        "width": 1200.0,
+        "height": 1800.0,
+        "words": [
+            {"text": "Type",     "x0": 100.0, "top": 400.0, "x1": 140.0, "bottom": 415.0},
+            {"text": "2",        "x0": 145.0, "top": 400.0, "x1": 155.0, "bottom": 415.0},
+            {"text": "diabetes", "x0": 160.0, "top": 400.0, "x1": 230.0, "bottom": 415.0},
+        ],
+    }]
+
+    bbox = _find_bbox_for_quote("Type 2 diabetes", page_words, whole_word=True)
+
+    assert bbox is not None
+    assert bbox.x0 == 100.0
+    assert bbox.x1 == 230.0
+
+
 def test_offset_bbox_map_to_page() -> None:
     """Crop-space bbox maps offset cleanly to full-page coordinates."""
     local = {

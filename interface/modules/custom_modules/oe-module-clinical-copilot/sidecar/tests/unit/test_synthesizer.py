@@ -775,6 +775,84 @@ class TestPdfIntakeFieldBboxUnion:
         # Better to leave bbox null than to point at the wrong cell.
         assert out[0]["bbox"] is None
 
+    def test_family_history_handles_line_wrapped_parenthetical(self) -> None:
+        """Regression: a family history row whose condition has a parenthetical
+        that wraps to a second line must still be unioned into the highlight.
+
+        In the source PDF the row reads:
+
+            Father  Myocardial infarction (heart   61  No (deceased age 72)  222980
+                                           attack)
+
+        pdfplumber emits words in geometric order, so the running text
+        becomes "Father Myocardial infarction (heart 61 No (deceased age
+        72) 222980 attack) Mother ...". A literal search for
+        "Father Myocardial infarction (heart attack)" never matches.
+        Without the strip-trailing-paren fallback, only Mother and
+        Brother get highlighted (their conditions fit on one line).
+        """
+        page_words = [
+            {
+                "page_index": 0,
+                "width": 612.0,
+                "height": 792.0,
+                "words": [
+                    # Father row, row 1 (visual line 1)
+                    {"text": "Father",        "x0":  60.0, "top": 200.0, "x1": 100.0, "bottom": 215.0},
+                    {"text": "Myocardial",    "x0": 110.0, "top": 200.0, "x1": 200.0, "bottom": 215.0},
+                    {"text": "infarction",    "x0": 205.0, "top": 200.0, "x1": 280.0, "bottom": 215.0},
+                    {"text": "(heart",        "x0": 285.0, "top": 200.0, "x1": 330.0, "bottom": 215.0},
+                    {"text": "61",            "x0": 350.0, "top": 200.0, "x1": 370.0, "bottom": 215.0},
+                    {"text": "No",            "x0": 400.0, "top": 200.0, "x1": 420.0, "bottom": 215.0},
+                    {"text": "(deceased",     "x0": 425.0, "top": 200.0, "x1": 490.0, "bottom": 215.0},
+                    {"text": "age",           "x0": 495.0, "top": 200.0, "x1": 515.0, "bottom": 215.0},
+                    {"text": "72)",           "x0": 520.0, "top": 200.0, "x1": 540.0, "bottom": 215.0},
+                    # Visual line 2 — the parenthetical's tail
+                    {"text": "attack)",       "x0": 110.0, "top": 218.0, "x1": 160.0, "bottom": 233.0},
+                    # Mother row
+                    {"text": "Mother",        "x0":  60.0, "top": 250.0, "x1": 110.0, "bottom": 265.0},
+                    {"text": "Type",          "x0": 110.0, "top": 250.0, "x1": 140.0, "bottom": 265.0},
+                    {"text": "2",             "x0": 145.0, "top": 250.0, "x1": 155.0, "bottom": 265.0},
+                    {"text": "diabetes",      "x0": 160.0, "top": 250.0, "x1": 220.0, "bottom": 265.0},
+                    {"text": "mellitus",      "x0": 225.0, "top": 250.0, "x1": 280.0, "bottom": 265.0},
+                    # Brother row
+                    {"text": "Brother",       "x0":  60.0, "top": 290.0, "x1": 110.0, "bottom": 305.0},
+                    {"text": "Essential",     "x0": 110.0, "top": 290.0, "x1": 175.0, "bottom": 305.0},
+                    {"text": "hypertension",  "x0": 180.0, "top": 290.0, "x1": 270.0, "bottom": 305.0},
+                ],
+            }
+        ]
+        extracted = {
+            "source_citation": {
+                "source_type": "intake_form",
+                "source_id": "42",
+                "page_or_section": 1,
+                "field_or_chunk_id": "intake_form",
+                "quote_or_value": "x",
+            },
+            "family_history": [
+                {"relation": "Father",  "condition": "Myocardial infarction (heart attack)"},
+                {"relation": "Mother",  "condition": "Type 2 diabetes mellitus"},
+                {"relation": "Brother", "condition": "Essential hypertension"},
+            ],
+        }
+        citations = [
+            {
+                "cite_id": 1, "source_type": "patient_document", "source_id": "42",
+                "page_or_section": 1, "field_or_chunk_id": "family_history",
+                "quote_or_value": "Father MI, Mother T2DM, Brother HTN",
+            },
+        ]
+        doc_refs = [{"id": "42", "name": "intake.pdf"}]
+
+        out = _enrich_citations_with_bboxes(citations, extracted, page_words=page_words, doc_refs=doc_refs)
+
+        bbox = out[0]["bbox"]
+        assert bbox is not None
+        # Highlight must cover Father (top=200) through Brother (bottom=305).
+        assert bbox["y0"] <= 200.0
+        assert bbox["y1"] >= 305.0
+
 
 class TestVisionFieldBboxIndexing:
     """Tests for the new _field_bboxes path used by image intake forms."""

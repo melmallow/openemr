@@ -17,6 +17,12 @@ from app.state import CopilotState
 
 logger = logging.getLogger(__name__)
 
+# Strips a single trailing parenthetical group from a quote, e.g.
+# "Myocardial infarction (heart attack)" → "Myocardial infarction".
+# Used as a fallback when literal substring search fails because the
+# parenthetical wrapped onto a different visual line in the PDF.
+_STRIP_TRAILING_PAREN_RE = re.compile(r"\s*\([^)]*\)\s*$")
+
 _SYSTEM_PROMPT = """\
 You are a Clinical Co-Pilot assistant. Generate a grounded clinical summary based on the
 patient data and guideline evidence provided.
@@ -436,13 +442,16 @@ def _fuzzy_find_bbox(
 
     # 6. Numeric values — lab results like "8.2", "152" are typically unique on the page
     #    Skip 4-digit years (1900–2099) — they appear everywhere and cause false matches
+    #    Require whole-token matches (whole_word=True) so a needle like
+    #    "38" doesn't match the "38" hidden inside a longer code such as
+    #    SNOMED "763875007" or RxNorm "861007".
     numbers = re.findall(r"\d+\.?\d*", quote)
     for num in numbers:
         if len(num) < 2:
             continue
         if re.fullmatch(r"(?:19|20)\d{2}", num):
             continue  # skip years
-        found = _find_bbox_for_quote(num, page_words, exclude=exclude)
+        found = _find_bbox_for_quote(num, page_words, exclude=exclude, whole_word=True)
         if found:
             return found
 
@@ -633,6 +642,22 @@ def _index_intake_field_bboxes(
         union: dict | None = None
         for text in texts:
             found = _find_bbox_for_quote(text, page_words)
+            if found is None:
+                # Tabular forms (e.g. FAMILY HEALTH HISTORY) often wrap
+                # parenthetical clarifications onto a second indented line:
+                #
+                #     Father  Myocardial infarction (heart   61  No  ...
+                #                                    attack)
+                #
+                # pdfplumber emits words in geometric reading order, so the
+                # running text becomes "...Myocardial infarction (heart 61
+                # ... attack) Mother...", and the literal substring
+                # "Father Myocardial infarction (heart attack)" never
+                # matches. Stripping the trailing parenthetical lets the
+                # head of the entry anchor to the row.
+                stripped = _STRIP_TRAILING_PAREN_RE.sub("", text).strip()
+                if stripped and stripped != text:
+                    found = _find_bbox_for_quote(stripped, page_words)
             if found is None:
                 continue
             bbox_dict = found.model_dump()
