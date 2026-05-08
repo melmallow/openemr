@@ -1331,7 +1331,19 @@
 .copilot-section-chip-collapsible.copilot-section-chip-open::after {
     transform: rotate(90deg);
 }
-/* Collapsed state: hide body, remove top margin */
+
+/* Default-collapsed state for any body following a collapsible chip.
+ * Using an adjacent-sibling selector means the section is hidden by
+ * default even if the JS hasn't added an explicit "collapsed" class
+ * yet (e.g. on first paint, before render mutations run). The body
+ * is revealed only when the chip carries copilot-section-chip-open. */
+.copilot-section-chip-collapsible + .copilot-content-value {
+    display: none;
+}
+.copilot-section-chip-collapsible.copilot-section-chip-open + .copilot-content-value {
+    display: block;
+}
+/* Backwards-compat: explicit class set by older JS paths still wins. */
 .copilot-section-body-collapsed {
     display: none !important;
 }
