@@ -7,6 +7,8 @@ import { CallbackPage } from './auth/CallbackPage';
 import { LoginPage } from './auth/LoginPage';
 import { ProtectedRoute } from './auth/ProtectedRoute';
 import { setTokenAccessor } from './api/client';
+import { PatientSearchPage } from './pages/PatientSearchPage';
+import { PatientDashboardPage } from './pages/PatientDashboardPage';
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -33,10 +35,7 @@ function AppRoutes() {
         path="/patients"
         element={
           <ProtectedRoute>
-            <div className="container mt-4">
-              <h2>Patient Search</h2>
-              <p className="text-muted">Coming soon...</p>
-            </div>
+            <PatientSearchPage />
           </ProtectedRoute>
         }
       />
@@ -44,10 +43,7 @@ function AppRoutes() {
         path="/patient/:patientId"
         element={
           <ProtectedRoute>
-            <div className="container mt-4">
-              <h2>Patient Dashboard</h2>
-              <p className="text-muted">Coming soon...</p>
-            </div>
+            <PatientDashboardPage />
           </ProtectedRoute>
         }
       />
