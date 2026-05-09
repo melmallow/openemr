@@ -7,7 +7,8 @@ const oidcConfig = {
   client_id: import.meta.env.VITE_OIDC_CLIENT_ID,
   redirect_uri: `${window.location.origin}/callback`,
   response_type: 'code',
-  scope: 'openid api:fhir api:oemr',
+  scope: 'openid fhirUser offline_access api:fhir api:oemr user/Patient.rs user/AllergyIntolerance.rs user/Condition.rs user/MedicationRequest.rs user/CareTeam.rs user/Encounter.rs user/Practitioner.rs',
+  automaticSilentRenew: true,
   userStore: new WebStorageStateStore({ store: window.sessionStorage }),
 };
 

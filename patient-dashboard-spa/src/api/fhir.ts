@@ -37,12 +37,14 @@ export interface FhirBundle<T> {
 export interface FhirAllergyIntolerance {
   resourceType: 'AllergyIntolerance';
   id: string;
-  code?: { text?: string; coding?: Array<{ display?: string }> };
+  text?: { status?: string; div?: string };
+  code?: { text?: string; coding?: Array<{ system?: string; code?: string; display?: string }> };
   clinicalStatus?: { coding?: Array<{ code?: string }> };
   category?: string[];
   criticality?: string;
   reaction?: Array<{
-    manifestation?: Array<{ coding?: Array<{ display?: string }> }>;
+    severity?: string;
+    manifestation?: Array<{ text?: string; coding?: Array<{ display?: string }> }>;
   }>;
 }
 
@@ -132,6 +134,29 @@ export async function fetchEncounters(
   return response.json() as Promise<FhirBundle<FhirEncounter>>;
 }
 
+export interface FhirMedicationRequest {
+  resourceType: 'MedicationRequest';
+  id: string;
+  status?: string;
+  intent?: string;
+  medicationCodeableConcept?: { text?: string; coding?: Array<{ display?: string }> };
+  medicationReference?: { reference?: string; display?: string };
+  dosageInstruction?: Array<{ text?: string }>;
+  dispenseRequest?: {
+    quantity?: { value?: number; unit?: string };
+    numberOfRepeatsAllowed?: number;
+  };
+  authoredOn?: string;
+  category?: Array<{ coding?: Array<{ code?: string }> }>;
+}
+
+export async function fetchMedicationRequests(
+  patientId: string,
+): Promise<FhirBundle<FhirMedicationRequest>> {
+  const response = await fhirFetch(`/MedicationRequest?patient=${patientId}`);
+  return response.json() as Promise<FhirBundle<FhirMedicationRequest>>;
+}
+
 // ---- Display helpers ----
 
 export function formatPatientName(patient: FhirPatient): string {
@@ -145,7 +170,7 @@ export function formatPatientName(patient: FhirPatient): string {
   const given = name.given?.join(' ') ?? '';
   const family = name.family ?? '';
   if (family && given) {
-    return `${family}, ${given}`;
+    return `${given} ${family}`;
   }
   return family || given || 'Unknown';
 }

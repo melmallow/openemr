@@ -5,13 +5,15 @@ interface PatientHeaderProps {
   patientId: string;
 }
 
-function formatDate(iso: string): string {
-  const date = new Date(iso + 'T00:00:00');
-  return date.toLocaleDateString('en-US', {
-    year: 'numeric',
-    month: 'long',
-    day: 'numeric',
-  });
+function calcAge(iso: string): number {
+  const birth = new Date(iso + 'T00:00:00');
+  const today = new Date();
+  let age = today.getFullYear() - birth.getFullYear();
+  const m = today.getMonth() - birth.getMonth();
+  if (m < 0 || (m === 0 && today.getDate() < birth.getDate())) {
+    age--;
+  }
+  return age;
 }
 
 export function PatientHeader({ patientId }: PatientHeaderProps) {
@@ -26,8 +28,8 @@ export function PatientHeader({ patientId }: PatientHeaderProps) {
 
   if (isLoading) {
     return (
-      <div className="bg-light border-bottom sticky-top p-2">
-        <div className="container d-flex align-items-center">
+      <div className="bg-white border-bottom sticky-top p-2">
+        <div className="container-fluid d-flex align-items-center">
           <div className="spinner-border spinner-border-sm me-2" role="status">
             <span className="visually-hidden">Loading...</span>
           </div>
@@ -39,8 +41,8 @@ export function PatientHeader({ patientId }: PatientHeaderProps) {
 
   if (isError || !patient) {
     return (
-      <div className="bg-light border-bottom sticky-top p-2">
-        <div className="container">
+      <div className="bg-white border-bottom sticky-top p-2">
+        <div className="container-fluid">
           <span className="text-danger">Failed to load patient data.</span>
         </div>
       </div>
@@ -50,33 +52,75 @@ export function PatientHeader({ patientId }: PatientHeaderProps) {
   const mrn = extractMrn(patient);
 
   return (
-    <div className="bg-light border-bottom sticky-top p-2">
-      <div className="container d-flex flex-wrap align-items-center gap-3">
-        <h5 className="mb-0 me-2">{formatPatientName(patient)}</h5>
+    <div className="bg-white border-bottom sticky-top" style={{ padding: '6px 12px' }}>
+      <div className="d-flex align-items-start justify-content-between">
 
-        {patient.birthDate && (
-          <span className="text-muted">
-            <strong>DOB:</strong> {formatDate(patient.birthDate)}
-          </span>
-        )}
+        {/* Left: avatar + name + demographics */}
+        <div className="d-flex align-items-center gap-2">
+          {/* Patient picture */}
+          <img
+            src="/public/images/patient-picture-default.png"
+            alt="Patient"
+            className="img-thumbnail"
+            style={{ height: 75, width: 75, objectFit: 'cover', flexShrink: 0 }}
+          />
 
-        {patient.gender && (
-          <span className="text-muted">
-            <strong>Sex:</strong> {patient.gender}
-          </span>
-        )}
+          {/* Name + demographics */}
+          <div>
+            <div className="d-flex align-items-baseline gap-1">
+              <span
+                style={{
+                  color: '#1d4ed8',
+                  fontWeight: 500,
+                  fontSize: '1.75rem',
+                  lineHeight: 1.2,
+                }}
+              >
+                {formatPatientName(patient)}
+              </span>
+              {mrn && (
+                <span className="text-muted" style={{ fontSize: '1.5rem' }}>
+                  ({mrn})
+                </span>
+              )}
+              {/* Close patient context button */}
+              <span
+                className="text-muted ms-1"
+                style={{ cursor: 'pointer', fontSize: '1.5rem' }}
+                title="Close patient"
+              >
+                ×
+              </span>
+            </div>
+            <div style={{ fontSize: '1rem', color: '#111827' }}>
+              DOB: {patient.birthDate ?? 'Unknown'}
+              {patient.birthDate && <> Age: {calcAge(patient.birthDate)}</>}
+            </div>
+          </div>
+        </div>
 
-        {mrn && (
-          <span className="text-muted">
-            <strong>MRN:</strong> {mrn}
-          </span>
-        )}
-
-        <span
-          className={`badge ${patient.active !== false ? 'bg-success' : 'bg-danger'}`}
-        >
-          {patient.active !== false ? 'Active' : 'Inactive'}
-        </span>
+        {/* Right: encounter controls */}
+        <div className="d-flex flex-column align-items-end gap-1" style={{ fontSize: '0.85rem' }}>
+          <div className="d-flex gap-1">
+            <button
+              className="btn btn-sm btn-outline-secondary d-flex align-items-center gap-1"
+              style={{ fontSize: '0.8rem', padding: '2px 8px' }}
+              title="Select Encounter"
+            >
+              <i className="fas fa-history fa-xs"></i>
+              Select Encounter (5)
+              <i className="fas fa-caret-down fa-xs ms-1"></i>
+            </button>
+            <button
+              className="btn btn-sm btn-outline-secondary"
+              style={{ fontSize: '0.8rem', padding: '2px 6px' }}
+              title="New encounter"
+            >
+              +
+            </button>
+          </div>
+          <span className="text-muted">Open Encounter: None</span>
+        </div>
       </div>
     </div>
   );

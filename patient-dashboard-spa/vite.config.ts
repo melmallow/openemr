@@ -17,6 +17,11 @@ export default defineConfig({
         changeOrigin: true,
         secure: false,
       },
+      '/public': {
+        target: 'https://localhost:9300',
+        changeOrigin: true,
+        secure: false,
+      },
     },
   },
 })

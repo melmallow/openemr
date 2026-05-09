@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { fetchEncounters, type FhirEncounter } from '../api/fhir';
 
@@ -38,6 +39,7 @@ function sortEncountersByDateDesc(encounters: FhirEncounter[]): FhirEncounter[] 
 }
 
 export function EncounterHistoryCard({ patientId }: EncounterHistoryCardProps) {
+  const [collapsed, setCollapsed] = useState(false);
   const { data, isLoading, isError } = useQuery({
     queryKey: ['encounters', patientId],
     queryFn: () => fetchEncounters(patientId),
@@ -48,11 +50,22 @@ export function EncounterHistoryCard({ patientId }: EncounterHistoryCardProps) {
   );
 
   return (
-    <section className="card">
+    <section className="card" style={{ position: 'relative', height: '100%', overflow: 'hidden' }}>
       <div className="card-body p-1">
-        <h6 className="card-title p-2 mb-0">Encounter History</h6>
+        <i className="fas fa-pencil-alt fa-sm" style={{ position: 'absolute', top: '8px', right: '8px', cursor: 'pointer', color: '#1d4ed8' }} title="Edit" />
+        <div className="card-drag-handle d-flex align-items-center p-2 mb-0" style={{ cursor: 'grab' }}>
+          <h6 className="card-title mb-0 fw-bolder" style={{ color: '#1d4ed8' }}>
+            Encounter History{' '}
+            <i
+              className={`fas ${collapsed ? 'fa-expand' : 'fa-compress'} fa-xs`}
+              style={{ cursor: 'pointer' }}
+              title={collapsed ? 'Expand' : 'Collapse'}
+              onClick={() => setCollapsed((c) => !c)}
+            />
+          </h6>
+        </div>
 
-        {isLoading && (
+        {!collapsed && isLoading && (
           <div className="p-2 text-center">
             <div
               className="spinner-border spinner-border-sm"
@@ -63,17 +76,17 @@ export function EncounterHistoryCard({ patientId }: EncounterHistoryCardProps) {
           </div>
         )}
 
-        {isError && (
+        {!collapsed && isError && (
           <div className="p-2 text-danger">
             Failed to load encounters.
           </div>
         )}
 
-        {!isLoading && !isError && encounters.length === 0 && (
+        {!collapsed && !isLoading && !isError && encounters.length === 0 && (
           <div className="p-2 text-muted">Nothing Recorded</div>
         )}
 
-        {!isLoading && !isError && encounters.length > 0 && (
+        {!collapsed && !isLoading && !isError && encounters.length > 0 && (
           <div className="list-group list-group-flush">
             {encounters.map((encounter) => {
               const type = getEncounterType(encounter);

@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { useQuery, useQueries } from '@tanstack/react-query';
 import {
   fetchCareTeams,
@@ -60,6 +61,7 @@ function formatPractitionerName(practitioner: FhirPractitioner): string {
 }
 
 export function CareTeamCard({ patientId }: CareTeamCardProps) {
+  const [collapsed, setCollapsed] = useState(false);
   const {
     data,
     isLoading: isTeamLoading,
@@ -98,11 +100,22 @@ export function CareTeamCard({ patientId }: CareTeamCardProps) {
   const isError = isTeamError;
 
   return (
-    <section className="card">
+    <section className="card" style={{ position: 'relative', height: '100%', overflow: 'hidden' }}>
       <div className="card-body p-1">
-        <h6 className="card-title p-2 mb-0">Care Team</h6>
+        <i className="fas fa-pencil-alt fa-sm" style={{ position: 'absolute', top: '8px', right: '8px', cursor: 'pointer', color: '#1d4ed8' }} title="Edit" />
+        <div className="card-drag-handle d-flex align-items-center p-2 mb-0" style={{ cursor: 'grab' }}>
+          <h6 className="card-title mb-0 fw-bolder" style={{ color: '#1d4ed8' }}>
+            Care Team{' '}
+            <i
+              className={`fas ${collapsed ? 'fa-expand' : 'fa-compress'} fa-xs`}
+              style={{ cursor: 'pointer' }}
+              title={collapsed ? 'Expand' : 'Collapse'}
+              onClick={() => setCollapsed((c) => !c)}
+            />
+          </h6>
+        </div>
 
-        {isLoading && (
+        {!collapsed && isLoading && (
           <div className="p-2 text-center">
             <div
               className="spinner-border spinner-border-sm"
@@ -113,17 +126,17 @@ export function CareTeamCard({ patientId }: CareTeamCardProps) {
           </div>
         )}
 
-        {isError && (
+        {!collapsed && isError && (
           <div className="p-2 text-danger">
             Failed to load care team.
           </div>
         )}
 
-        {!isLoading && !isError && participants.length === 0 && (
+        {!collapsed && !isLoading && !isError && participants.length === 0 && (
           <div className="p-2 text-muted">Nothing Recorded</div>
         )}
 
-        {!isLoading && !isError && participants.length > 0 && (
+        {!collapsed && !isLoading && !isError && participants.length > 0 && (
           <div className="table-responsive">
             <table className="table table-sm table-borderless mb-0">
               <thead>

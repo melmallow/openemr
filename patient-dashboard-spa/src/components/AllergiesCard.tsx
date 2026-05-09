@@ -6,32 +6,57 @@ import {
 
 interface AllergiesCardProps {
   patientId: string;
+  collapsed: boolean;
+  onToggleCollapse: () => void;
+}
+
+function extractTextFromDiv(div?: string): string | undefined {
+  if (!div) return undefined;
+  // Strip HTML tags to get plain text from narrative div
+  return div.replace(/<[^>]*>/g, '').trim() || undefined;
 }
 
 function getAllergyDisplay(allergy: FhirAllergyIntolerance): string {
+  // code.coding may contain data-absent-reason "Unknown" — skip it
+  const coding = allergy.code?.coding?.[0];
+  const isRealCode = coding?.system !== 'http://terminology.hl7.org/CodeSystem/data-absent-reason';
+  if (isRealCode && coding?.display) {
+    return coding.display;
+  }
   return (
-    allergy.code?.coding?.[0]?.display ?? allergy.code?.text ?? 'Unknown'
+    allergy.code?.text ??
+    extractTextFromDiv(allergy.text?.div) ??
+    'Unknown'
   );
+}
+
+function capitalize(s: string): string {
+  return s.charAt(0).toUpperCase() + s.slice(1);
 }
 
 function getSeverityDisplay(
   allergy: FhirAllergyIntolerance,
 ): string | undefined {
-  return allergy.criticality;
+  // Prefer per-reaction severity (mild/moderate/severe) over criticality
+  const reactionSeverity = allergy.reaction?.[0]?.severity;
+  if (reactionSeverity) {
+    return capitalize(reactionSeverity);
+  }
+  // Fall back to criticality when no reaction-level severity is present
+  if (!allergy.criticality) return undefined;
+  switch (allergy.criticality.toLowerCase()) {
+    case 'high': return 'Severe';
+    case 'low': return 'Mild';
+    case 'unable-to-assess': return 'Moderate';
+    default: return capitalize(allergy.criticality);
+  }
 }
 
-function isSeveritySevere(criticality: string): boolean {
-  const severe = ['high', 'severe', 'life-threatening', 'fatal'];
-  return severe.includes(criticality.toLowerCase());
+function isSeveritySevere(severity: string): boolean {
+  return severity === 'Severe';
 }
 
-function getReactionDisplay(
-  allergy: FhirAllergyIntolerance,
-): string | undefined {
-  return allergy.reaction?.[0]?.manifestation?.[0]?.coding?.[0]?.display;
-}
-
-export function AllergiesCard({ patientId }: AllergiesCardProps) {
+export function AllergiesCard({ patientId, collapsed, onToggleCollapse }: AllergiesCardProps) {
   const { data, isLoading, isError } = useQuery({
     queryKey: ['allergies', patientId],
     queryFn: () => fetchAllergyIntolerances(patientId),
@@ -40,11 +65,22 @@ export function AllergiesCard({ patientId }: AllergiesCardProps) {
   const allergies = data?.entry?.map((e) => e.resource) ?? [];
 
   return (
-    <section className="card">
+    <section className="card" style={{ position: 'relative', height: '100%', overflow: 'hidden' }}>
       <div className="card-body p-1">
-        <h6 className="card-title p-2 mb-0">Allergies</h6>
+        <i className="fas fa-pencil-alt fa-sm" style={{ position: 'absolute', top: '8px', right: '8px', cursor: 'pointer', color: '#1d4ed8' }} title="Edit" />
+        <div className="card-drag-handle d-flex align-items-center p-2 mb-0" style={{ cursor: 'grab' }}>
+          <h6 className="card-title mb-0 fw-bolder" style={{ color: '#1d4ed8' }}>
+            Allergies{' '}
+            <i
+              className={`fas ${collapsed ? 'fa-expand' : 'fa-compress'} fa-xs`}
+              style={{ cursor: 'pointer' }}
+              title={collapsed ? 'Expand' : 'Collapse'}
+              onClick={onToggleCollapse}
+            />
+          </h6>
+        </div>
 
-        {isLoading && (
+        {!collapsed && isLoading && (
           <div className="p-2 text-center">
             <div
               className="spinner-border spinner-border-sm"
@@ -55,53 +91,43 @@ export function AllergiesCard({ patientId }: AllergiesCardProps) {
           </div>
         )}
 
-        {isError && (
+        {!collapsed && isError && (
           <div className="p-2 text-danger">
             Failed to load allergies.
           </div>
         )}
 
-        {!isLoading && !isError && allergies.length === 0 && (
+        {!collapsed && !isLoading && !isError && allergies.length === 0 && (
           <div className="p-2 text-muted">No Known Allergies</div>
         )}
 
-        {!isLoading && !isError && allergies.length > 0 && (
+        {!collapsed && !isLoading && !isError && allergies.length > 0 && (
           <div className="list-group list-group-flush">
             {allergies.map((allergy) => {
               const title = getAllergyDisplay(allergy);
               const severity = getSeverityDisplay(allergy);
-              const reaction = getReactionDisplay(allergy);
 
               return (
                 <div
                   key={allergy.id}
                   className="list-group-item p-1"
                 >
-                  <div className="d-flex w-100 justify-content-between">
-                    <div className="flex-fill">
-                      {title}
-                      {severity && (
-                        <>
-                          {' '}
-                          (
-                          <span
-                            className={
-                              isSeveritySevere(severity)
-                                ? 'fw-bold bg-warning'
-                                : 'fw-bold'
-                            }
-                          >
-                            {severity}
-                          </span>
-                          )
-                        </>
-                      )}
-                    </div>
-                  </div>
-                  {reaction && (
-                    <small className="text-muted">
-                      Reaction: {reaction}
-                    </small>
+                  {title}
+                  {severity && (
+                    <>
+                      {' '}
+                      (
+                      <span
+                        className={
+                          isSeveritySevere(severity)
+                            ? 'fw-bold bg-warning'
+                            : 'fw-bold'
+                        }
+                      >
+                        {severity}
+                      </span>
+                      )
+                    </>
                   )}
                 </div>
               );

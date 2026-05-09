@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import {
   searchPatients,
@@ -20,7 +20,9 @@ function useDebounce(value: string, delay: number): string {
 }
 
 export function PatientSearchPage() {
-  const [search, setSearch] = useState('');
+  const [searchParams] = useSearchParams();
+  const initialQuery = searchParams.get('q') ?? '';
+  const [search, setSearch] = useState(initialQuery);
   const debouncedSearch = useDebounce(search, 300);
   const navigate = useNavigate();
 
