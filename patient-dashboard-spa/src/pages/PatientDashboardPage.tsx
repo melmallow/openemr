@@ -18,8 +18,12 @@ import { fetchPatient, formatPatientName } from '../api/fhir';
 const ResponsiveGridLayout = WidthProvider(Responsive);
 
 const LAYOUT_KEY = 'patient-dashboard-grid-layout';
+const COLLAPSED_KEY = 'patient-dashboard-collapsed';
 
 type GridLayouts = ResponsiveLayouts<string>;
+
+// Height (in grid rows) to use when a card is collapsed — just enough for the title bar.
+const COLLAPSED_H = 2;
 
 const DEFAULT_LAYOUTS: GridLayouts = {
   lg: [
@@ -51,9 +55,51 @@ function loadLayouts(): GridLayouts {
   return DEFAULT_LAYOUTS;
 }
 
+function loadCollapsed(): Set<string> {
+  try {
+    const saved = localStorage.getItem(COLLAPSED_KEY);
+    if (saved) return new Set(JSON.parse(saved) as string[]);
+  } catch { /* ignore */ }
+  return new Set();
+}
+
 export function PatientDashboardPage() {
   const { patientId } = useParams<{ patientId: string }>();
   const [layouts, setLayouts] = useState<GridLayouts>(loadLayouts);
+  const [collapsed, setCollapsed] = useState<Set<string>>(loadCollapsed);
+  // Saved heights before collapsing, so we can restore them on expand.
+  const [savedHeights, setSavedHeights] = useState<Record<string, number>>({});
+
+  function toggleCollapse(cardId: string) {
+    const isCollapsed = collapsed.has(cardId);
+    const newCollapsed = new Set(collapsed);
+
+    setLayouts((prev) => {
+      const lg = prev.lg ?? DEFAULT_LAYOUTS.lg!;
+      const updated = lg.map((item) => {
+        if (item.i !== cardId) return item;
+        if (isCollapsed) {
+          // Expanding: restore saved height
+          return { ...item, h: savedHeights[cardId] ?? DEFAULT_LAYOUTS.lg!.find((d) => d.i === cardId)?.h ?? 7 };
+        } else {
+          // Collapsing: save current height, set to collapsed height
+          setSavedHeights((sh) => ({ ...sh, [cardId]: item.h }));
+          return { ...item, h: COLLAPSED_H, minH: COLLAPSED_H };
+        }
+      });
+      const next = { ...prev, lg: updated };
+      localStorage.setItem(LAYOUT_KEY, JSON.stringify(next));
+      return next;
+    });
+
+    if (isCollapsed) {
+      newCollapsed.delete(cardId);
+    } else {
+      newCollapsed.add(cardId);
+    }
+    setCollapsed(newCollapsed);
+    localStorage.setItem(COLLAPSED_KEY, JSON.stringify([...newCollapsed]));
+  }
 
   if (!patientId) {
     return (
@@ -152,22 +198,22 @@ export function PatientDashboardPage() {
           resizeHandles={['se']}
         >
           <div key="allergies" style={{ overflow: 'hidden' }}>
-            <AllergiesCard patientId={patientId} />
+            <AllergiesCard patientId={patientId} collapsed={collapsed.has('allergies')} onToggleCollapse={() => toggleCollapse('allergies')} />
           </div>
           <div key="problems" style={{ overflow: 'hidden' }}>
-            <ProblemListCard patientId={patientId} />
+            <ProblemListCard patientId={patientId} collapsed={collapsed.has('problems')} onToggleCollapse={() => toggleCollapse('problems')} />
           </div>
           <div key="medications" style={{ overflow: 'hidden' }}>
-            <MedicationsCard patientId={patientId} />
+            <MedicationsCard patientId={patientId} collapsed={collapsed.has('medications')} onToggleCollapse={() => toggleCollapse('medications')} />
           </div>
           <div key="prescriptions" style={{ overflow: 'hidden' }}>
-            <PrescriptionsCard patientId={patientId} />
+            <PrescriptionsCard patientId={patientId} collapsed={collapsed.has('prescriptions')} onToggleCollapse={() => toggleCollapse('prescriptions')} />
           </div>
           <div key="encounters" style={{ overflow: 'hidden' }}>
-            <EncounterHistoryCard patientId={patientId} />
+            <EncounterHistoryCard patientId={patientId} collapsed={collapsed.has('encounters')} onToggleCollapse={() => toggleCollapse('encounters')} />
           </div>
           <div key="careteam" style={{ overflow: 'hidden' }}>
-            <CareTeamCard patientId={patientId} />
+            <CareTeamCard patientId={patientId} collapsed={collapsed.has('careteam')} onToggleCollapse={() => toggleCollapse('careteam')} />
           </div>
         </ResponsiveGridLayout>
       </div>

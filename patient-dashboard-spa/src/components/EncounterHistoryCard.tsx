@@ -1,9 +1,10 @@
-import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { fetchEncounters, type FhirEncounter } from '../api/fhir';
 
 interface EncounterHistoryCardProps {
   patientId: string;
+  collapsed: boolean;
+  onToggleCollapse: () => void;
 }
 
 function getEncounterType(encounter: FhirEncounter): string {
@@ -38,8 +39,7 @@ function sortEncountersByDateDesc(encounters: FhirEncounter[]): FhirEncounter[] 
   });
 }
 
-export function EncounterHistoryCard({ patientId }: EncounterHistoryCardProps) {
-  const [collapsed, setCollapsed] = useState(false);
+export function EncounterHistoryCard({ patientId, collapsed, onToggleCollapse }: EncounterHistoryCardProps) {
   const { data, isLoading, isError } = useQuery({
     queryKey: ['encounters', patientId],
     queryFn: () => fetchEncounters(patientId),
@@ -60,7 +60,7 @@ export function EncounterHistoryCard({ patientId }: EncounterHistoryCardProps) {
               className={`fas ${collapsed ? 'fa-expand' : 'fa-compress'} fa-xs`}
               style={{ cursor: 'pointer' }}
               title={collapsed ? 'Expand' : 'Collapse'}
-              onClick={() => setCollapsed((c) => !c)}
+              onMouseDown={(e) => e.stopPropagation()} onClick={onToggleCollapse}
             />
           </h6>
         </div>

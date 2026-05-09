@@ -75,7 +75,7 @@ export function AllergiesCard({ patientId, collapsed, onToggleCollapse }: Allerg
               className={`fas ${collapsed ? 'fa-expand' : 'fa-compress'} fa-xs`}
               style={{ cursor: 'pointer' }}
               title={collapsed ? 'Expand' : 'Collapse'}
-              onClick={onToggleCollapse}
+              onMouseDown={(e) => e.stopPropagation()} onClick={onToggleCollapse}
             />
           </h6>
         </div>

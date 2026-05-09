@@ -1,4 +1,3 @@
-import { useState } from 'react';
 import { useQuery, useQueries } from '@tanstack/react-query';
 import {
   fetchCareTeams,
@@ -8,6 +7,8 @@ import {
 
 interface CareTeamCardProps {
   patientId: string;
+  collapsed: boolean;
+  onToggleCollapse: () => void;
 }
 
 interface Participant {
@@ -60,8 +61,7 @@ function formatPractitionerName(practitioner: FhirPractitioner): string {
   return family || given || 'Unknown';
 }
 
-export function CareTeamCard({ patientId }: CareTeamCardProps) {
-  const [collapsed, setCollapsed] = useState(false);
+export function CareTeamCard({ patientId, collapsed, onToggleCollapse }: CareTeamCardProps) {
   const {
     data,
     isLoading: isTeamLoading,
@@ -110,7 +110,7 @@ export function CareTeamCard({ patientId }: CareTeamCardProps) {
               className={`fas ${collapsed ? 'fa-expand' : 'fa-compress'} fa-xs`}
               style={{ cursor: 'pointer' }}
               title={collapsed ? 'Expand' : 'Collapse'}
-              onClick={() => setCollapsed((c) => !c)}
+              onMouseDown={(e) => e.stopPropagation()} onClick={onToggleCollapse}
             />
           </h6>
         </div>

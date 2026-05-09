@@ -51,7 +51,7 @@ export function MedicationsCard({ patientId, collapsed, onToggleCollapse }: Medi
               className={`fas ${collapsed ? 'fa-expand' : 'fa-compress'} fa-xs`}
               style={{ cursor: 'pointer' }}
               title={collapsed ? 'Expand' : 'Collapse'}
-              onClick={() => setCollapsed((c) => !c)}
+              onMouseDown={(e) => e.stopPropagation()} onClick={onToggleCollapse}
             />
           </h6>
         </div>

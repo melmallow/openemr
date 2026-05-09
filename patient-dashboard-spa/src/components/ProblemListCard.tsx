@@ -40,7 +40,7 @@ export function ProblemListCard({ patientId, collapsed, onToggleCollapse }: Prob
               className={`fas ${collapsed ? 'fa-expand' : 'fa-compress'} fa-xs`}
               style={{ cursor: 'pointer' }}
               title={collapsed ? 'Expand' : 'Collapse'}
-              onClick={onToggleCollapse}
+              onMouseDown={(e) => e.stopPropagation()} onClick={onToggleCollapse}
             />
           </h6>
         </div>

@@ -1,9 +1,10 @@
-import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { fetchMedicationRequests, type FhirMedicationRequest } from '../api/fhir';
 
 interface PrescriptionsCardProps {
   patientId: string;
+  collapsed: boolean;
+  onToggleCollapse: () => void;
 }
 
 function getMedicationName(med: FhirMedicationRequest): string {
@@ -21,8 +22,7 @@ function formatDate(dateStr?: string): string {
   return dateStr.slice(0, 10);
 }
 
-export function PrescriptionsCard({ patientId }: PrescriptionsCardProps) {
-  const [collapsed, setCollapsed] = useState(false);
+export function PrescriptionsCard({ patientId, collapsed, onToggleCollapse }: PrescriptionsCardProps) {
   const { data, isLoading, isError } = useQuery({
     queryKey: ['prescriptions', patientId],
     queryFn: () => fetchMedicationRequests(patientId),
@@ -45,7 +45,7 @@ export function PrescriptionsCard({ patientId }: PrescriptionsCardProps) {
               className={`fas ${collapsed ? 'fa-expand' : 'fa-compress'} fa-xs`}
               style={{ cursor: 'pointer' }}
               title={collapsed ? 'Expand' : 'Collapse'}
-              onClick={() => setCollapsed((c) => !c)}
+              onMouseDown={(e) => e.stopPropagation()} onClick={onToggleCollapse}
             />
           </h6>
         </div>
