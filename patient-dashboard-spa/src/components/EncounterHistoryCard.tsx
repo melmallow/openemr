@@ -5,6 +5,7 @@ interface EncounterHistoryCardProps {
   patientId: string;
   collapsed: boolean;
   onToggleCollapse: () => void;
+  onEdit?: () => void;
 }
 
 function getEncounterType(encounter: FhirEncounter): string {
@@ -39,7 +40,7 @@ function sortEncountersByDateDesc(encounters: FhirEncounter[]): FhirEncounter[] 
   });
 }
 
-export function EncounterHistoryCard({ patientId, collapsed, onToggleCollapse }: EncounterHistoryCardProps) {
+export function EncounterHistoryCard({ patientId, collapsed, onToggleCollapse, onEdit }: EncounterHistoryCardProps) {
   const { data, isLoading, isError } = useQuery({
     queryKey: ['encounters', patientId],
     queryFn: () => fetchEncounters(patientId),
@@ -52,7 +53,7 @@ export function EncounterHistoryCard({ patientId, collapsed, onToggleCollapse }:
   return (
     <section className="card" style={{ position: 'relative', height: '100%', overflow: 'hidden' }}>
       <div className="card-body p-1">
-        <i className="fas fa-pencil-alt fa-sm" style={{ position: 'absolute', top: '8px', right: '8px', cursor: 'pointer', color: '#1d4ed8' }} title="Edit" />
+        <i className="fas fa-pencil-alt fa-sm" style={{ position: 'absolute', top: '8px', right: '8px', cursor: 'pointer', color: '#1d4ed8' }} title="Edit" onClick={onEdit} />
         <div className="card-drag-handle d-flex align-items-center p-2 mb-0" style={{ cursor: 'grab' }}>
           <h6 className="card-title mb-0 fw-bolder" style={{ color: '#1d4ed8' }}>
             Encounter History{' '}

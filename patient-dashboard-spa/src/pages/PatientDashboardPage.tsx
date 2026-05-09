@@ -1,5 +1,6 @@
 import { useState } from 'react';
-import { useParams } from 'react-router-dom';
+import { useParams, useNavigate } from 'react-router-dom';
+import { useQueryClient } from '@tanstack/react-query';
 import { Responsive, WidthProvider } from 'react-grid-layout/legacy';
 import type { LayoutItem, ResponsiveLayouts } from 'react-grid-layout';
 import 'react-grid-layout/css/styles.css';
@@ -9,6 +10,7 @@ import { MedicationsCard } from '../components/MedicationsCard';
 import { PrescriptionsCard } from '../components/PrescriptionsCard';
 import { CareTeamCard } from '../components/CareTeamCard';
 import { EncounterHistoryCard } from '../components/EncounterHistoryCard';
+import { LegacyFrameModal } from '../components/LegacyFrameModal';
 
 const ResponsiveGridLayout = WidthProvider(Responsive);
 
@@ -64,6 +66,18 @@ export function PatientDashboardPage() {
   const [collapsed, setCollapsed] = useState<Set<string>>(loadCollapsed);
   // Saved heights before collapsing, so we can restore them on expand.
   const [savedHeights, setSavedHeights] = useState<Record<string, number>>({});
+  const navigate = useNavigate();
+  const queryClient = useQueryClient();
+  const [modalSrc, setModalSrc] = useState<{ src: string; title: string } | null>(null);
+
+  function openModal(src: string, title: string) {
+    setModalSrc({ src, title });
+  }
+
+  function closeModal() {
+    setModalSrc(null);
+    queryClient.invalidateQueries({ queryKey: ['patient', patientId] });
+  }
 
   function toggleCollapse(cardId: string) {
     const isCollapsed = collapsed.has(cardId);
@@ -104,6 +118,7 @@ export function PatientDashboardPage() {
   }
 
   return (
+    <>
     <div className="container-fluid mt-3 px-4">
       <ResponsiveGridLayout
         layouts={layouts}
@@ -118,24 +133,32 @@ export function PatientDashboardPage() {
         resizeHandles={['se']}
       >
         <div key="allergies" style={{ overflow: 'hidden' }}>
-          <AllergiesCard patientId={patientId} collapsed={collapsed.has('allergies')} onToggleCollapse={() => toggleCollapse('allergies')} />
+          <AllergiesCard patientId={patientId} collapsed={collapsed.has('allergies')} onToggleCollapse={() => toggleCollapse('allergies')} onEdit={() => navigate(`/patient/${patientId}/issues?category=allergy`)} />
         </div>
         <div key="problems" style={{ overflow: 'hidden' }}>
-          <ProblemListCard patientId={patientId} collapsed={collapsed.has('problems')} onToggleCollapse={() => toggleCollapse('problems')} />
+          <ProblemListCard patientId={patientId} collapsed={collapsed.has('problems')} onToggleCollapse={() => toggleCollapse('problems')} onEdit={() => navigate(`/patient/${patientId}/issues?category=medical_problem`)} />
         </div>
         <div key="medications" style={{ overflow: 'hidden' }}>
-          <MedicationsCard patientId={patientId} collapsed={collapsed.has('medications')} onToggleCollapse={() => toggleCollapse('medications')} />
+          <MedicationsCard patientId={patientId} collapsed={collapsed.has('medications')} onToggleCollapse={() => toggleCollapse('medications')} onEdit={() => navigate(`/patient/${patientId}/issues?category=medication`)} />
         </div>
         <div key="prescriptions" style={{ overflow: 'hidden' }}>
-          <PrescriptionsCard patientId={patientId} collapsed={collapsed.has('prescriptions')} onToggleCollapse={() => toggleCollapse('prescriptions')} />
+          <PrescriptionsCard patientId={patientId} collapsed={collapsed.has('prescriptions')} onToggleCollapse={() => toggleCollapse('prescriptions')} onEdit={() => openModal(`/interface/patient_file/summary/rx_frameset.php?pid=${patientId}`, 'Prescriptions')} />
         </div>
         <div key="encounters" style={{ overflow: 'hidden' }}>
-          <EncounterHistoryCard patientId={patientId} collapsed={collapsed.has('encounters')} onToggleCollapse={() => toggleCollapse('encounters')} />
+          <EncounterHistoryCard patientId={patientId} collapsed={collapsed.has('encounters')} onToggleCollapse={() => toggleCollapse('encounters')} onEdit={() => openModal(`/interface/patient_file/encounter/encounter_top.php?set_pid=${patientId}`, 'Encounters')} />
         </div>
         <div key="careteam" style={{ overflow: 'hidden' }}>
-          <CareTeamCard patientId={patientId} collapsed={collapsed.has('careteam')} onToggleCollapse={() => toggleCollapse('careteam')} />
+          <CareTeamCard patientId={patientId} collapsed={collapsed.has('careteam')} onToggleCollapse={() => toggleCollapse('careteam')} onEdit={() => openModal(`/interface/patient_file/summary/care_team.php?pid=${patientId}`, 'Care Team')} />
         </div>
       </ResponsiveGridLayout>
     </div>
+    {modalSrc && (
+      <LegacyFrameModal
+        src={modalSrc.src}
+        title={modalSrc.title}
+        onClose={closeModal}
+      />
+    )}
+    </>
   );
 }

@@ -5,6 +5,7 @@ interface PrescriptionsCardProps {
   patientId: string;
   collapsed: boolean;
   onToggleCollapse: () => void;
+  onEdit?: () => void;
 }
 
 function getMedicationName(med: FhirMedicationRequest): string {
@@ -22,7 +23,7 @@ function formatDate(dateStr?: string): string {
   return dateStr.slice(0, 10);
 }
 
-export function PrescriptionsCard({ patientId, collapsed, onToggleCollapse }: PrescriptionsCardProps) {
+export function PrescriptionsCard({ patientId, collapsed, onToggleCollapse, onEdit }: PrescriptionsCardProps) {
   const { data, isLoading, isError } = useQuery({
     queryKey: ['prescriptions', patientId],
     queryFn: () => fetchMedicationRequests(patientId),
@@ -37,7 +38,7 @@ export function PrescriptionsCard({ patientId, collapsed, onToggleCollapse }: Pr
   return (
     <section className="card" style={{ position: 'relative', height: '100%', overflow: 'hidden' }}>
       <div className="card-body p-1">
-        <i className="fas fa-pencil-alt fa-sm" style={{ position: 'absolute', top: '8px', right: '8px', cursor: 'pointer', color: '#1d4ed8' }} title="Edit" />
+        <i className="fas fa-pencil-alt fa-sm" style={{ position: 'absolute', top: '8px', right: '8px', cursor: 'pointer', color: '#1d4ed8' }} title="Edit" onClick={onEdit} />
         <div className="card-drag-handle d-flex align-items-center p-2 mb-0" style={{ cursor: 'grab' }}>
           <h6 className="card-title mb-0 fw-bolder" style={{ color: '#1d4ed8' }}>
             Prescriptions{' '}
