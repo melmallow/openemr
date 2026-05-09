@@ -22,6 +22,16 @@ export default defineConfig({
         changeOrigin: true,
         secure: false,
       },
+      '/interface': {
+        target: 'https://localhost:9300',
+        changeOrigin: true,
+        secure: false,
+      },
+      '/controller.php': {
+        target: 'https://localhost:9300',
+        changeOrigin: true,
+        secure: false,
+      },
     },
   },
 })
