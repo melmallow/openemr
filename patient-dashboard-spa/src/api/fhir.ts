@@ -85,6 +85,53 @@ export async function fetchConditions(
   return response.json() as Promise<FhirBundle<FhirCondition>>;
 }
 
+export interface FhirCareTeam {
+  resourceType: 'CareTeam';
+  id: string;
+  status?: string;
+  name?: string;
+  participant?: Array<{
+    role?: Array<{ text?: string; coding?: Array<{ display?: string }> }>;
+    member?: { reference?: string; display?: string };
+  }>;
+}
+
+export interface FhirPractitioner {
+  resourceType: 'Practitioner';
+  id: string;
+  name?: Array<{ text?: string; family?: string; given?: string[] }>;
+}
+
+export interface FhirEncounter {
+  resourceType: 'Encounter';
+  id: string;
+  status?: string;
+  type?: Array<{ text?: string; coding?: Array<{ display?: string }> }>;
+  period?: { start?: string; end?: string };
+  reasonCode?: Array<{ text?: string }>;
+}
+
+export async function fetchCareTeams(
+  patientId: string,
+): Promise<FhirBundle<FhirCareTeam>> {
+  const response = await fhirFetch(`/CareTeam?patient=${patientId}`);
+  return response.json() as Promise<FhirBundle<FhirCareTeam>>;
+}
+
+export async function fetchPractitioner(
+  id: string,
+): Promise<FhirPractitioner> {
+  const response = await fhirFetch(`/Practitioner/${id}`);
+  return response.json() as Promise<FhirPractitioner>;
+}
+
+export async function fetchEncounters(
+  patientId: string,
+): Promise<FhirBundle<FhirEncounter>> {
+  const response = await fhirFetch(`/Encounter?patient=${patientId}`);
+  return response.json() as Promise<FhirBundle<FhirEncounter>>;
+}
+
 // ---- Display helpers ----
 
 export function formatPatientName(patient: FhirPatient): string {
