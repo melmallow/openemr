@@ -10,7 +10,6 @@ export interface PatientHistory {
   sleep_patterns?: string;
   seatbelt_use?: string;
   counseling?: string;
-  diet?: string;
   coffee?: string;
   history_father?: string;
   history_mother?: string;

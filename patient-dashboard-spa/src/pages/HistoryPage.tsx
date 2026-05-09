@@ -62,7 +62,6 @@ function buildSections(history: PatientHistory): SectionProps[] {
         { label: 'Sleep Patterns', value: history.sleep_patterns },
         { label: 'Seatbelt Use', value: history.seatbelt_use },
         { label: 'Counseling', value: history.counseling },
-        { label: 'Diet', value: history.diet },
         { label: 'Coffee', value: history.coffee },
       ],
     },

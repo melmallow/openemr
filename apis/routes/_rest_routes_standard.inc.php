@@ -45,7 +45,9 @@ use OpenEMR\RestControllers\RestControllerHelper;
 use OpenEMR\RestControllers\TransactionRestController;
 use OpenEMR\RestControllers\UserRestController;
 use OpenEMR\RestControllers\VersionRestController;
+use OpenEMR\Services\PatientService;
 use OpenEMR\Services\Search\SearchQueryConfig;
+use OpenEMR\Services\SocialHistoryService;
 
 return [
     "GET /api/facility" => function (HttpRestRequest $request) {
@@ -101,6 +103,21 @@ return [
         $return = (new PatientRestController())->getOne($puuid, $request);
 
         return $return;
+    },
+    "GET /api/patient/:puuid/history" => function ($puuid, HttpRestRequest $request) {
+        RestConfig::request_authorization_check($request, "patients", "demo");
+        $pid = (new PatientService())->getPidByUuid(UuidRegistry::uuidToBytes($puuid));
+        if ($pid === null || $pid === 0) {
+            return RestControllerHelper::responseHandler(['validationErrors' => [], 'internalErrors' => ['Patient not found'], 'data' => []], null, 404);
+        }
+        $columns = 'id, tobacco, alcohol, recreational_drugs, exercise_patterns, hazardous_activities, '
+            . 'sleep_patterns, seatbelt_use, counseling, coffee, '
+            . 'history_father, history_mother, history_siblings, history_offspring, history_spouse, '
+            . 'relatives_cancer, relatives_tuberculosis, relatives_diabetes, relatives_high_blood_pressure, '
+            . 'relatives_heart_problems, relatives_stroke, relatives_epilepsy, relatives_mental_illness, relatives_suicide';
+        $historyService = new SocialHistoryService();
+        $row = $historyService->getHistoryData($pid, $columns);
+        return RestControllerHelper::responseHandler(['validationErrors' => [], 'internalErrors' => [], 'data' => $row ? [$row] : []], null, 200);
     },
     "GET /api/patient/:puuid/encounter" => function ($puuid, HttpRestRequest $request) {
         RestConfig::request_authorization_check($request, "encounters", "auth_a");
