@@ -9,6 +9,7 @@ import { ProtectedRoute } from './auth/ProtectedRoute';
 import { setTokenAccessor } from './api/client';
 import { PatientSearchPage } from './pages/PatientSearchPage';
 import { PatientDashboardPage } from './pages/PatientDashboardPage';
+import { PatientLayout } from './layouts/PatientLayout';
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -289,14 +290,9 @@ function AppRoutes() {
           </ProtectedRoute>
         }
       />
-      <Route
-        path="/patient/:patientId"
-        element={
-          <ProtectedRoute>
-            <PatientDashboardPage />
-          </ProtectedRoute>
-        }
-      />
+      <Route path="/patient/:patientId" element={<ProtectedRoute><PatientLayout /></ProtectedRoute>}>
+        <Route index element={<PatientDashboardPage />} />
+      </Route>
     </Routes>
     </>
   );
