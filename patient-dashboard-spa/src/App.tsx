@@ -12,6 +12,7 @@ import { PatientDashboardPage } from './pages/PatientDashboardPage';
 import { PatientLayout } from './layouts/PatientLayout';
 import { LegacyTabPage } from './pages/LegacyTabPage';
 import { IssuesPage } from './pages/IssuesPage';
+import { HistoryPage } from './pages/HistoryPage';
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -295,6 +296,7 @@ function AppRoutes() {
       <Route path="/patient/:patientId" element={<ProtectedRoute><PatientLayout /></ProtectedRoute>}>
         <Route index element={<PatientDashboardPage />} />
         <Route path="issues" element={<IssuesPage />} />
+        <Route path="history" element={<HistoryPage />} />
         <Route path=":tab" element={<LegacyTabPage />} />
       </Route>
     </Routes>
