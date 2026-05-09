@@ -31,6 +31,7 @@ export function IssuesPage() {
   const { patientId } = useParams<{ patientId: string }>();
   const [searchParams, setSearchParams] = useSearchParams();
   const queryClient = useQueryClient();
+  const [expandedRows, setExpandedRows] = useState<Set<string>>(new Set());
 
   const categoryParam = (searchParams.get('category') ?? 'all') as Category;
   const [category, setCategory] = useState<Category>(
@@ -71,6 +72,18 @@ export function IssuesPage() {
     setModalSrc({
       src: `/interface/patient_file/summary/add_edit_issue.php?issue=0&type=${type}`,
       title: 'Add Issue',
+    });
+  }
+
+  function toggleRow(id: string) {
+    setExpandedRows((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) {
+        next.delete(id);
+      } else {
+        next.add(id);
+      }
+      return next;
     });
   }
 
@@ -138,6 +151,7 @@ export function IssuesPage() {
         <table className="table table-sm table-hover">
           <thead>
             <tr>
+              <th style={{ width: '2rem' }}></th>
               <th>Title</th>
               <th>Type</th>
               <th>Status</th>
@@ -147,32 +161,82 @@ export function IssuesPage() {
             </tr>
           </thead>
           <tbody>
-            {filtered.map((issue) => (
-              <tr key={issue.id}>
-                <td>
-                  <a
-                    href="#"
-                    onClick={(e) => { e.preventDefault(); openEdit(issue); }}
-                    style={{ color: '#1d4ed8' }}
-                  >
-                    {issue.title}
-                  </a>
-                </td>
-                <td>
-                  <span className="badge bg-secondary">
-                    {issue.type.replace('_', ' ')}
-                  </span>
-                </td>
-                <td>
-                  <span className={`badge ${getStatusFromIssue(issue) === 'active' ? 'bg-success' : 'bg-warning text-dark'}`}>
-                    {getStatusFromIssue(issue) === 'active' ? 'Active' : 'Inactive'}
-                  </span>
-                </td>
-                <td>{issue.reaction ?? ''}</td>
-                <td>{issue.severity_al ?? ''}</td>
-                <td>{issue.occurrence ?? ''}</td>
-              </tr>
-            ))}
+            {filtered.map((issue) => {
+              const isExpanded = expandedRows.has(issue.id);
+              const hasDetails = !!(issue.modifydate || issue.begdate || issue.verification || issue.comments || issue.codeInfo);
+              return (
+                <tr key={issue.id}>
+                  <td style={{ verticalAlign: 'top', paddingTop: '0.55rem' }}>
+                    {hasDetails && (
+                      <i
+                        className={`fas fa-chevron-${isExpanded ? 'down' : 'right'} fa-xs`}
+                        style={{ cursor: 'pointer' }}
+                        onClick={() => toggleRow(issue.id)}
+                      />
+                    )}
+                  </td>
+                  <td>
+                    <div>
+                      <a
+                        href="#"
+                        onClick={(e) => { e.preventDefault(); openEdit(issue); }}
+                        style={{ color: '#1d4ed8' }}
+                      >
+                        {issue.title}
+                      </a>
+                    </div>
+                    {isExpanded && (
+                      <>
+                        <div className="d-flex gap-4 mt-1 text-muted" style={{ fontSize: '0.85em' }}>
+                          {issue.modifydate && (
+                            <div>
+                              <strong className="text-dark">Last Modified</strong>
+                              <div>{formatDate(issue.modifydate)}</div>
+                            </div>
+                          )}
+                          {issue.begdate && (
+                            <div>
+                              <strong className="text-dark">Start Date</strong>
+                              <div>{formatDate(issue.begdate)}</div>
+                            </div>
+                          )}
+                          {issue.verification && (
+                            <div>
+                              <strong className="text-dark">Verification</strong>
+                              <div>{issue.verification}</div>
+                            </div>
+                          )}
+                          {issue.comments && (
+                            <div>
+                              <strong className="text-dark">Comments</strong>
+                              <div>{issue.comments}</div>
+                            </div>
+                          )}
+                        </div>
+                        {issue.codeInfo && (
+                          <div className="mt-1" style={{ fontSize: '0.85em', color: '#1d4ed8' }}>
+                            {issue.codeInfo}
+                          </div>
+                        )}
+                      </>
+                    )}
+                  </td>
+                  <td>
+                    <span className="badge bg-secondary">
+                      {issue.type.replace('_', ' ')}
+                    </span>
+                  </td>
+                  <td>
+                    <span className={`badge ${getStatusFromIssue(issue) === 'active' ? 'bg-success' : 'bg-warning text-dark'}`}>
+                      {getStatusFromIssue(issue) === 'active' ? 'Active' : 'Inactive'}
+                    </span>
+                  </td>
+                  <td>{issue.reaction ?? ''}</td>
+                  <td>{issue.severity_al ?? ''}</td>
+                  <td>{issue.occurrence ?? ''}</td>
+                </tr>
+              );
+            })}
           </tbody>
         </table>
       )}

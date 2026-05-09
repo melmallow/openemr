@@ -37,11 +37,14 @@ export interface FhirBundle<T> {
 export interface FhirAllergyIntolerance {
   resourceType: 'AllergyIntolerance';
   id: string;
+  meta?: { lastUpdated?: string; versionId?: string };
   text?: { status?: string; div?: string };
   code?: { text?: string; coding?: Array<{ system?: string; code?: string; display?: string }> };
   clinicalStatus?: { coding?: Array<{ code?: string }> };
+  verificationStatus?: { coding?: Array<{ system?: string; code?: string; display?: string }> };
   category?: string[];
   criticality?: string;
+  onsetDateTime?: string;
   reaction?: Array<{
     severity?: string;
     manifestation?: Array<{ text?: string; coding?: Array<{ display?: string }> }>;
@@ -51,8 +54,12 @@ export interface FhirAllergyIntolerance {
 export interface FhirCondition {
   resourceType: 'Condition';
   id: string;
-  code?: { text?: string; coding?: Array<{ display?: string }> };
+  meta?: { lastUpdated?: string; versionId?: string };
+  code?: { text?: string; coding?: Array<{ system?: string; code?: string; display?: string }> };
   clinicalStatus?: { coding?: Array<{ code?: string }> };
+  verificationStatus?: { coding?: Array<{ system?: string; code?: string; display?: string }> };
+  onsetDateTime?: string;
+  note?: Array<{ text?: string }>;
 }
 
 // ---- Helper functions ----
@@ -139,7 +146,8 @@ export interface FhirMedicationRequest {
   id: string;
   status?: string;
   intent?: string;
-  medicationCodeableConcept?: { text?: string; coding?: Array<{ display?: string }> };
+  meta?: { lastUpdated?: string; versionId?: string };
+  medicationCodeableConcept?: { text?: string; coding?: Array<{ system?: string; code?: string; display?: string }> };
   medicationReference?: { reference?: string; display?: string };
   dosageInstruction?: Array<{ text?: string }>;
   dispenseRequest?: {
@@ -148,6 +156,7 @@ export interface FhirMedicationRequest {
   };
   authoredOn?: string;
   category?: Array<{ coding?: Array<{ code?: string }> }>;
+  note?: Array<{ text?: string }>;
 }
 
 export async function fetchMedicationRequests(
