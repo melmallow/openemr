@@ -10,6 +10,7 @@ import { setTokenAccessor } from './api/client';
 import { PatientSearchPage } from './pages/PatientSearchPage';
 import { PatientDashboardPage } from './pages/PatientDashboardPage';
 import { PatientLayout } from './layouts/PatientLayout';
+import { LegacyTabPage } from './pages/LegacyTabPage';
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -292,6 +293,7 @@ function AppRoutes() {
       />
       <Route path="/patient/:patientId" element={<ProtectedRoute><PatientLayout /></ProtectedRoute>}>
         <Route index element={<PatientDashboardPage />} />
+        <Route path=":tab" element={<LegacyTabPage />} />
       </Route>
     </Routes>
     </>
