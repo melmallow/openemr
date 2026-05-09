@@ -4,7 +4,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { fetchIssues, type Issue } from '../api/issues';
 import { LegacyFrameModal } from '../components/LegacyFrameModal';
 
-type Category = 'all' | 'allergy' | 'medical_problem' | 'medication' | 'surgery' | 'dental';
+type Category = 'all' | 'allergy' | 'medical_problem' | 'medication';
 type StatusFilter = 'active' | 'inactive' | 'all';
 
 const CATEGORIES: Array<{ value: Category; label: string }> = [
@@ -12,8 +12,6 @@ const CATEGORIES: Array<{ value: Category; label: string }> = [
   { value: 'allergy', label: 'Allergies' },
   { value: 'medical_problem', label: 'Medical Problems' },
   { value: 'medication', label: 'Medications' },
-  { value: 'surgery', label: 'Surgery' },
-  { value: 'dental', label: 'Dental' },
 ];
 
 function getStatusFromIssue(issue: Issue): 'active' | 'inactive' {
@@ -143,9 +141,9 @@ export function IssuesPage() {
               <th>Title</th>
               <th>Type</th>
               <th>Status</th>
+              <th>Reaction</th>
               <th>Severity</th>
               <th>Occurrence</th>
-              <th>Last Modified</th>
             </tr>
           </thead>
           <tbody>
@@ -170,9 +168,9 @@ export function IssuesPage() {
                     {getStatusFromIssue(issue) === 'active' ? 'Active' : 'Inactive'}
                   </span>
                 </td>
+                <td>{issue.reaction ?? ''}</td>
                 <td>{issue.severity_al ?? ''}</td>
                 <td>{issue.occurrence ?? ''}</td>
-                <td>{formatDate(issue.modifydate)}</td>
               </tr>
             ))}
           </tbody>

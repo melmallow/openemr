@@ -1,29 +1,104 @@
-import { restFetch } from './client';
+import {
+  fetchAllergyIntolerances,
+  fetchConditions,
+  fetchMedicationRequests,
+  type FhirAllergyIntolerance,
+  type FhirCondition,
+  type FhirMedicationRequest,
+} from './fhir';
 
 export interface Issue {
-  id: number;
+  id: string;
   title: string;
   type: string;
-  subtype?: string;
-  diagnosis?: string;
-  begdate?: string;
-  enddate?: string;
-  occurrence?: string;
-  outcome?: string;
   severity_al?: string;
   reaction?: string;
-  comments?: string;
-  activity?: number;
+  occurrence?: string;
+  activity: number;
   modifydate?: string;
 }
 
-interface IssuesResponse {
-  validationErrors: string[];
-  internalErrors: string[];
-  data: Issue[];
+function extractTextFromDiv(div?: string): string | undefined {
+  if (!div) return undefined;
+  return div.replace(/<[^>]*>/g, '').trim() || undefined;
 }
 
-export async function fetchIssues(patientId: string): Promise<IssuesResponse> {
-  const response = await restFetch(`/patient/${patientId}/issue`);
-  return response.json() as Promise<IssuesResponse>;
+function getCodeDisplay(code?: { text?: string; coding?: Array<{ system?: string; code?: string; display?: string }> }, textDiv?: string): string {
+  const coding = code?.coding?.[0];
+  const isRealCode = coding?.system !== 'http://terminology.hl7.org/CodeSystem/data-absent-reason';
+  if (isRealCode && coding?.display) {
+    return coding.display;
+  }
+  return code?.text ?? extractTextFromDiv(textDiv) ?? 'Unknown';
+}
+
+function capitalize(s: string): string {
+  return s.charAt(0).toUpperCase() + s.slice(1);
+}
+
+function mapAllergy(r: FhirAllergyIntolerance): Issue {
+  const status = r.clinicalStatus?.coding?.[0]?.code;
+  const reactionSeverity = r.reaction?.[0]?.severity;
+  let severity: string | undefined;
+  if (reactionSeverity) {
+    severity = capitalize(reactionSeverity);
+  } else if (r.criticality) {
+    switch (r.criticality.toLowerCase()) {
+      case 'high': severity = 'Severe'; break;
+      case 'low': severity = 'Mild'; break;
+      case 'unable-to-assess': severity = 'Moderate'; break;
+      default: severity = capitalize(r.criticality);
+    }
+  }
+  return {
+    id: r.id,
+    title: getCodeDisplay(r.code, r.text?.div),
+    type: 'allergy',
+    severity_al: severity,
+    reaction: (r.reaction ?? [])
+      .flatMap((rx) => rx.manifestation ?? [])
+      .map((m) => m.text ?? m.coding?.[0]?.display)
+      .filter(Boolean)
+      .join(', ') || undefined,
+    activity: status === 'active' ? 1 : 0,
+  };
+}
+
+function mapCondition(r: FhirCondition): Issue {
+  const status = r.clinicalStatus?.coding?.[0]?.code;
+  return {
+    id: r.id,
+    title: getCodeDisplay(r.code),
+    type: 'medical_problem',
+    activity: status === 'active' ? 1 : 0,
+  };
+}
+
+function mapMedication(r: FhirMedicationRequest): Issue {
+  return {
+    id: r.id,
+    title: r.medicationCodeableConcept?.text
+      ?? r.medicationCodeableConcept?.coding?.[0]?.display
+      ?? r.medicationReference?.display
+      ?? 'Unknown',
+    type: 'medication',
+    activity: r.status === 'active' ? 1 : 0,
+    occurrence: r.authoredOn,
+  };
+}
+
+export async function fetchIssues(patientId: string): Promise<{ data: Issue[] }> {
+  const [allergies, conditions, medications] = await Promise.all([
+    fetchAllergyIntolerances(patientId),
+    fetchConditions(patientId),
+    fetchMedicationRequests(patientId),
+  ]);
+
+  const data: Issue[] = [
+    ...(allergies.entry ?? []).map((e) => mapAllergy(e.resource)),
+    ...(conditions.entry ?? []).map((e) => mapCondition(e.resource)),
+    ...(medications.entry ?? []).map((e) => mapMedication(e.resource)),
+  ];
+
+  return { data };
 }
