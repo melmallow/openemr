@@ -94,11 +94,22 @@ export async function fetchIssues(patientId: string): Promise<{ data: Issue[] }>
     fetchMedicationRequests(patientId),
   ]);
 
-  const data: Issue[] = [
+  const all: Issue[] = [
     ...(allergies.entry ?? []).map((e) => mapAllergy(e.resource)),
     ...(conditions.entry ?? []).map((e) => mapCondition(e.resource)),
     ...(medications.entry ?? []).map((e) => mapMedication(e.resource)),
   ];
+
+  // Deduplicate by type + normalized title (seed data creates entries in
+  // both the prescriptions and lists tables, producing near-duplicate
+  // MedicationRequest resources like "Warfarin 5mg tablet" and "Warfarin 5mg").
+  const seen = new Set<string>();
+  const data = all.filter((issue) => {
+    const key = `${issue.type}:${issue.title.toLowerCase().replace(/\s*tablet\s*/g, '')}`;
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
 
   return { data };
 }
