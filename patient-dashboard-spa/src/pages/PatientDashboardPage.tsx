@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { useQueryClient } from '@tanstack/react-query';
 import { Responsive, WidthProvider } from 'react-grid-layout/legacy';
-import type { LayoutItem, ResponsiveLayouts } from 'react-grid-layout';
+import type { Layout, ResponsiveLayouts } from 'react-grid-layout/legacy';
 import 'react-grid-layout/css/styles.css';
 import { AllergiesCard } from '../components/AllergiesCard';
 import { ProblemListCard } from '../components/ProblemListCard';
@@ -112,7 +112,7 @@ export function PatientDashboardPage() {
 
   if (!patientId) return null;
 
-  function handleLayoutChange(_current: LayoutItem[], all: GridLayouts) {
+  function handleLayoutChange(_current: Layout, all: GridLayouts) {
     setLayouts(all);
     localStorage.setItem(LAYOUT_KEY, JSON.stringify(all));
   }
