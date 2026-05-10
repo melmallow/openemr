@@ -55,6 +55,32 @@
     font-weight: 600;
 }
 
+.copilot-capability-banner {
+    padding: 0.5rem 1.25rem;
+    font-size: 0.7rem;
+    color: #4a2d6b;
+    background: linear-gradient(135deg, #f3edf8, #ebe4f4);
+    border-bottom: 1px solid #d4c6e8;
+    line-height: 1.4;
+    flex-shrink: 0;
+}
+
+.copilot-capability-tag {
+    display: inline-block;
+    font-size: 0.6rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    padding: 0.1rem 0.35rem;
+    border-radius: 3px;
+    vertical-align: middle;
+}
+
+.copilot-capability-new {
+    background: #7b1fa2;
+    color: #fff;
+}
+
 .copilot-controls {
     display: flex;
     flex-wrap: wrap;
@@ -531,7 +557,8 @@
 #clinical-copilot-root.copilot-collapsed .copilot-composer,
 #clinical-copilot-root.copilot-collapsed .copilot-suggestions,
 #clinical-copilot-root.copilot-collapsed .copilot-resize-handle,
-#clinical-copilot-root.copilot-collapsed .copilot-documents-panel {
+#clinical-copilot-root.copilot-collapsed .copilot-documents-panel,
+#clinical-copilot-root.copilot-collapsed .copilot-capability-banner {
     display: none;
 }
 
