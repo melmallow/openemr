@@ -405,6 +405,7 @@ class ServerScopeListEntity
             'employer' => xl("employer information"),
             'encounter' => xl("encounter information"),
             'facility' => xl("companies, facilities, insurances, and other organizations"),
+            'history' => xl("patient social history including family history, lifestyle, and relatives with conditions"),
             'immunization' => xl("immunization history"),
             'insurance' => xl("insurance information including coverage, policy, and subscriber information"),
             'insurance_company' => xl("insurance company information including name, contact information, and address"),
