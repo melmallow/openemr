@@ -27,18 +27,25 @@ if (!AclMain::aclCheckCore('patients', 'demo')) {
     exit;
 }
 
-$uuid = $_GET['uuid'] ?? '';
-if ($uuid === '' || !UuidRegistry::isValidStringUUID($uuid)) {
+$uuid = filter_input(INPUT_GET, 'uuid', FILTER_DEFAULT) ?? '';
+if (!is_string($uuid) || $uuid === '' || !UuidRegistry::isValidStringUUID($uuid)) {
     http_response_code(400);
     echo json_encode(['error' => 'Invalid patient uuid']);
     exit;
 }
 
 $pid = (new PatientService())->getPidByUuid(UuidRegistry::uuidToBytes($uuid));
-if ($pid === false || $pid === null || $pid === '' || (int) $pid <= 0) {
+if (!is_int($pid) && !is_string($pid)) {
     http_response_code(404);
     echo json_encode(['error' => 'Patient not found']);
     exit;
 }
 
-echo json_encode(['pid' => (string) $pid]);
+$pidInt = is_int($pid) ? $pid : (int) $pid;
+if ($pidInt <= 0) {
+    http_response_code(404);
+    echo json_encode(['error' => 'Patient not found']);
+    exit;
+}
+
+echo json_encode(['pid' => (string) $pidInt]);

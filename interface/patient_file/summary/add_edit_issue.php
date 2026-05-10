@@ -24,6 +24,7 @@ require_once \OpenEMR\Core\OEGlobalsBag::getInstance()->getSrcDir() . '/csv_like
 use OpenEMR\Common\Acl\AccessDeniedHelper;
 use OpenEMR\Common\Acl\AclMain;
 use OpenEMR\Common\Csrf\CsrfUtils;
+use OpenEMR\Common\Database\QueryUtils;
 use OpenEMR\Common\Session\SessionWrapperFactory;
 use OpenEMR\Common\Uuid\UuidRegistry;
 use OpenEMR\Core\Header;
@@ -34,7 +35,7 @@ use OpenEMR\Services\Utils\DateFormatterUtils;
 
 $session = SessionWrapperFactory::getInstance()->getActiveSession();
 // Patient dashboard SPA (iframe): skip include_opener.js — it expects OpenEMR tab UI (top.get_opener / jQuery dialogs).
-$spaEmbed = isset($_REQUEST['spa_embed']) && ($_REQUEST['spa_embed'] === '1' || $_REQUEST['spa_embed'] === 'true' || $_REQUEST['spa_embed'] === 'yes');
+$spaEmbed = isset($_REQUEST['spa_embed']) && (in_array($_REQUEST['spa_embed'], ['1', 'true', 'yes'], true));
 
 // TBD - Resolve functional issues if opener is included in Header
 
@@ -51,9 +52,9 @@ if (!empty($_POST['form_save'])) {
     // If $issue is a UUID string, resolve it to the numeric lists.id
     if ($issue !== null && !is_numeric($issue) && UuidRegistry::isValidStringUUID((string) $issue)) {
         try {
-            $uuidRow = sqlQuery("SELECT id FROM lists WHERE uuid = ?", [UuidRegistry::uuidToBytes((string) $issue)]);
-            $issue = $uuidRow['id'] ?? null;
-        } catch (Throwable $e) {
+            $uuidRow = QueryUtils::querySingleRow("SELECT id FROM lists WHERE uuid = ?", [UuidRegistry::uuidToBytes((string) $issue)]);
+            $issue = is_array($uuidRow) ? ($uuidRow['id'] ?? null) : null;
+        } catch (\RuntimeException | \InvalidArgumentException) {
             $issue = null;
         }
     }
@@ -64,11 +65,11 @@ if (!empty($_POST['form_save'])) {
         $thispidRaw = trim((string) $thispidParam);
         if (UuidRegistry::isValidStringUUID($thispidRaw)) {
             try {
-                $pidRow = sqlQuery('SELECT pid FROM patient_data WHERE uuid = ?', [UuidRegistry::uuidToBytes($thispidRaw)]);
-                if (!empty($pidRow['pid'])) {
+                $pidRow = QueryUtils::querySingleRow('SELECT pid FROM patient_data WHERE uuid = ?', [UuidRegistry::uuidToBytes($thispidRaw)]);
+                if (is_array($pidRow) && isset($pidRow['pid'])) {
                     $thispid = (int) $pidRow['pid'];
                 }
-            } catch (Throwable $e) {
+            } catch (\RuntimeException | \InvalidArgumentException) {
                 // Invalid UUID encoding; leave thispid unset for check below.
             }
         }
@@ -98,7 +99,7 @@ if ($thispid <= 0) {
 }
 
 $tmp = getPatientData($thispid, "squad");
-if (is_array($tmp) && !empty($tmp['squad']) && !AclMain::aclCheckCore('squads', $tmp['squad'])) {
+if (!empty($tmp['squad']) && !AclMain::aclCheckCore('squads', $tmp['squad'])) {
     AccessDeniedHelper::deny('Not authorized for squad: ' . $tmp['squad']);
 }
 
@@ -331,7 +332,8 @@ if (!empty($_POST['form_save'])) {
 $irow = [];
 if ($issue) {
     $patientIssuesService = new PatientIssuesService();
-    $irow = $patientIssuesService->getOneById($issue);
+    $issueId = is_numeric($issue) ? (int) $issue : (is_string($issue) ? $issue : null);
+    $irow = $patientIssuesService->getOneById($issueId);
     if (empty($irow) || !is_array($irow)) {
         die(xlt("Issue not found!"));
     }

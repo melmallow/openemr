@@ -18,43 +18,58 @@ require_once __DIR__ . '/globals.php';
 
 use OpenEMR\Common\Auth\AuthUtils;
 use OpenEMR\Common\Csrf\CsrfUtils;
+use OpenEMR\Common\Database\QueryUtils;
 use OpenEMR\Common\Session\SessionTracker;
 use OpenEMR\Common\Session\SessionWrapperFactory;
+use OpenEMR\Core\OEGlobalsBag;
 
 $session = SessionWrapperFactory::getInstance()->getActiveSession();
 
 // Optional browser shortcut: already have a PHP session and only need a redirect (no token in body).
-$redirect = $_GET['redirect'] ?? '';
-if ($session->get('authUser') && $redirect !== '' && str_starts_with($redirect, '/interface/')) {
+$redirect = filter_input(INPUT_GET, 'redirect', FILTER_DEFAULT) ?? '';
+if (is_string($redirect) && $session->get('authUser') && $redirect !== '' && str_starts_with($redirect, '/interface/')) {
     header('Location: ' . $redirect);
     exit;
 }
 
 // Extract Bearer token from Authorization header or query parameter.
-$authHeader = $_SERVER['HTTP_AUTHORIZATION']
-    ?? $_SERVER['REDIRECT_HTTP_AUTHORIZATION']
+$authHeader = filter_input(INPUT_SERVER, 'HTTP_AUTHORIZATION')
+    ?? filter_input(INPUT_SERVER, 'REDIRECT_HTTP_AUTHORIZATION')
     ?? (function_exists('apache_request_headers') ? (apache_request_headers()['Authorization'] ?? '') : '');
-if (str_starts_with($authHeader, 'Bearer ')) {
+if (is_string($authHeader) && str_starts_with($authHeader, 'Bearer ')) {
     $token = substr($authHeader, 7);
-} elseif (isset($_POST['token']) && $_POST['token'] !== '') {
-    $token = $_POST['token'];
-} elseif (isset($_GET['token']) && $_GET['token'] !== '') {
-    $token = $_GET['token'];
 } else {
+    $postToken = filter_input(INPUT_POST, 'token');
+    $getToken = filter_input(INPUT_GET, 'token');
+    if (is_string($postToken) && $postToken !== '') {
+        $token = $postToken;
+    } elseif (is_string($getToken) && $getToken !== '') {
+        $token = $getToken;
+    }
+}
+
+if (!isset($token)) {
     http_response_code(401);
     echo json_encode(['error' => 'Missing Bearer token']);
     exit;
 }
 
 // Decode and verify the JWT using the server's public key.
-$publicKeyPath = $GLOBALS['OE_SITE_DIR'] . '/documents/certificates/oapublic.key';
+$oeSiteDir = OEGlobalsBag::getInstance()->getString('OE_SITE_DIR');
+$publicKeyPath = $oeSiteDir . '/documents/certificates/oapublic.key';
 if (!file_exists($publicKeyPath)) {
     http_response_code(500);
     echo json_encode(['error' => 'Public key not found']);
     exit;
 }
-$publicKey = file_get_contents($publicKeyPath);
+$publicKeyContents = file_get_contents($publicKeyPath);
+if ($publicKeyContents === false) {
+    http_response_code(500);
+    echo json_encode(['error' => 'Unable to read public key']);
+    exit;
+}
 
+assert(is_string($token));
 $parts = explode('.', $token);
 if (count($parts) !== 3) {
     http_response_code(401);
@@ -65,16 +80,17 @@ if (count($parts) !== 3) {
 $header = json_decode(base64_decode(strtr($parts[0], '-_', '+/')), true);
 $payload = json_decode(base64_decode(strtr($parts[1], '-_', '+/')), true);
 
-if ($header === null || $payload === null) {
+if (!is_array($header) || !is_array($payload)) {
     http_response_code(401);
     echo json_encode(['error' => 'Invalid token encoding']);
     exit;
 }
+/** @var array<string, mixed> $payload */
 
 // Verify signature.
 $dataToVerify = $parts[0] . '.' . $parts[1];
 $signature = base64_decode(strtr($parts[2], '-_', '+/'));
-$pubKeyResource = openssl_pkey_get_public($publicKey);
+$pubKeyResource = openssl_pkey_get_public($publicKeyContents);
 if ($pubKeyResource === false || openssl_verify($dataToVerify, $signature, $pubKeyResource, OPENSSL_ALGO_SHA256) !== 1) {
     http_response_code(401);
     echo json_encode(['error' => 'Invalid token signature']);
@@ -96,7 +112,7 @@ if ($userUuid === '') {
     exit;
 }
 
-$userRow = sqlQuery(
+$userRow = QueryUtils::querySingleRow(
     "SELECT u.id, u.username, u.authorized, u.see_auth, us.password "
     . "FROM users u "
     . "JOIN users_secure us ON us.id = u.id "
@@ -104,25 +120,29 @@ $userRow = sqlQuery(
     [\OpenEMR\Common\Uuid\UuidRegistry::uuidToBytes($userUuid)]
 );
 
-if ($userRow === false || !is_array($userRow) || ($userRow['id'] ?? null) === null) {
+if ($userRow === false || $userRow === [] || ($userRow['id'] ?? null) === null) {
     http_response_code(401);
     echo json_encode(['error' => 'User not found']);
     exit;
 }
 
 // Determine the user's ACL group.
-$groupRow = sqlQuery(
+$groupRow = QueryUtils::querySingleRow(
     "SELECT garo.name FROM gacl_aro AS ga "
     . "JOIN gacl_groups_aro_map AS gam ON gam.aro_id = ga.id "
     . "JOIN gacl_aro_groups AS garo ON garo.id = gam.group_id "
     . "WHERE ga.value = ? ORDER BY garo.id LIMIT 1",
     [$userRow['username']]
 );
-$authGroup = $groupRow['name'] ?? 'Default';
+$authGroup = is_array($groupRow) ? ($groupRow['name'] ?? 'Default') : 'Default';
 
 // SPA may call the bridge again while the iframe session cookie is already valid — do not fail.
+$sessionAuthUserID = $session->get('authUserID');
+$rowId = $userRow['id'];
+$sessionAuthUserIDStr = is_scalar($sessionAuthUserID) ? (string) $sessionAuthUserID : '';
+$rowIdStr = is_scalar($rowId) ? (string) $rowId : '';
 if ($session->get('authUser') === $userRow['username']
-    && (string) $session->get('authUserID') === (string) $userRow['id']) {
+    && $sessionAuthUserIDStr === $rowIdStr) {
     // Legacy pages (e.g. restoreSession.php in add_edit_issue.php) may emit CSRF tokens during HTML generation.
     $csrfPrivateKey = $session->get('csrf_private_key', null);
     if ($csrfPrivateKey === null || $csrfPrivateKey === '') {
