@@ -118,8 +118,8 @@ final class SourceAttributionChecker
         } else {
             $claimByTool = [];
             foreach ($claimCitations as $citationRow) {
-                $toolName = $citationRow['tool'] ?? '';
-                if (is_string($toolName) && $toolName !== '') {
+                $toolName = $citationRow['tool'];
+                if ($toolName !== '') {
                     $claimByTool[$toolName] = $citationRow;
                 }
             }

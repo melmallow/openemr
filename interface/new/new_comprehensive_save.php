@@ -230,7 +230,7 @@ if ($alertmsg) {
     echo "alert(" . js_escape($alertmsg) . ");\n";
 }
 
-  echo "window.location='" . $GLOBALS['webroot'] . "/patient-dashboard/?set_pid=" . attr_url($pid) . "';\n";
+  echo "window.location='" . OEGlobalsBag::getInstance()->getString('webroot') . "/patient-dashboard/?set_pid=" . attr_url($pid) . "';\n";
 ?>
 </script>
 

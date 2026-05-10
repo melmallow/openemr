@@ -153,7 +153,9 @@ final class VerificationServiceTest extends TestCase
         ]);
 
         $this->assertSame('passed', $result['status']);
-        $tools = array_map(static fn (array $c): string => (string) ($c['tool'] ?? ''), $result['citations']);
+        /** @var list<array{tool: string, snippet: string}> $citations */
+        $citations = $result['citations'];
+        $tools = array_map(static fn (array $c): string => $c['tool'], $citations);
         $this->assertContains('get_problem_list', $tools);
         $this->assertContains('get_patient_demographics', $tools);
     }

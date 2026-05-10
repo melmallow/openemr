@@ -1,4 +1,5 @@
 <?php
+
 $_SERVER["HTTP_HOST"] = "localhost";
 $_GET["site"] = "default";
 $ignoreAuth = true;
