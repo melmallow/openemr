@@ -33,7 +33,7 @@ $embeddedRedirect = rtrim((string) $siteAddr, '/') . '/patient-dashboard/callbac
 $standaloneRedirect = getenv('PATIENT_DASHBOARD_SPA_URL');
 $redirectUri = $embeddedRedirect;
 if (!empty($standaloneRedirect) && is_string($standaloneRedirect)) {
-    $redirectUri .= ' ' . rtrim($standaloneRedirect, '/') . '/callback';
+    $redirectUri .= '|' . rtrim($standaloneRedirect, '/') . '/callback';
 }
 
 $grantTypes = 'authorization_code password';
