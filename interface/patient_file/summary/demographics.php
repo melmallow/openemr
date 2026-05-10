@@ -965,6 +965,15 @@ $oemr_ui = new OemrUI($arrOeUiSettings);
 
         $(window).on('load', function () {
             setMyPatient();
+            <?php
+            $spaSetPid = filter_input(INPUT_GET, 'set_pid', FILTER_VALIDATE_INT);
+            if ($spaSetPid !== null && $spaSetPid !== false) {
+                ?>
+            // After patient is fully set, redirect this iframe to the SPA dashboard.
+            // The iframe now has an established PHP page context (session cookies, etc.)
+            // which allows the SPA's OIDC auth flow to succeed.
+            window.location.replace(<?php echo js_escape(OEGlobalsBag::getInstance()->getString('webroot') . '/patient-dashboard/'); ?> + '?set_pid=' + encodeURIComponent(<?php echo js_escape((string) $spaSetPid); ?>));
+            <?php } ?>
         });
     </script>
 

@@ -47,8 +47,8 @@ def get_langfuse() -> Any:
     return _langfuse
 
 
-def _trace_context(parent_id: str) -> dict[str, str] | None:
-    """Build a TraceContext dict for langfuse v3+ when parent_id is a 32-char hex.
+def _trace_context(parent_id: str, parent_observation_id: str = "") -> dict[str, str] | None:
+    """Build a TraceContext dict for langfuse v3+ with optional parent span.
 
     The PHP orchestrator generates request_id via ``bin2hex(random_bytes(16))``
     which produces exactly the 32-char lowercase hex format that the W3C
@@ -56,13 +56,17 @@ def _trace_context(parent_id: str) -> dict[str, str] | None:
     """
     if not parent_id or len(parent_id) != 32:
         return None
-    return {"trace_id": parent_id}
+    context: dict[str, str] = {"trace_id": parent_id}
+    if parent_observation_id and len(parent_observation_id) == 32:
+        context["parent_span_id"] = parent_observation_id
+    return context
 
 
 @contextmanager
 def trace_span(
     name: str,
     parent_id: str = "",
+    parent_observation_id: str = "",
     metadata: dict[str, Any] | None = None,
 ) -> Generator[dict[str, Any], None, None]:
     """Context manager that records a SPAN observation under ``parent_id``.
@@ -83,7 +87,7 @@ def trace_span(
         with lf.start_as_current_observation(
             name=name,
             as_type="span",
-            trace_context=_trace_context(parent_id),
+            trace_context=_trace_context(parent_id, parent_observation_id),
             metadata=metadata or {},
         ) as span:
             info["span"] = span
@@ -100,6 +104,7 @@ def trace_generation(
     name: str,
     model: str,
     parent_id: str = "",
+    parent_observation_id: str = "",
     input_tokens: int = 0,
     output_tokens: int = 0,
     metadata: dict[str, Any] | None = None,
@@ -129,7 +134,7 @@ def trace_generation(
         with lf.start_as_current_observation(
             name=name,
             as_type="generation",
-            trace_context=_trace_context(parent_id),
+            trace_context=_trace_context(parent_id, parent_observation_id),
             model=model,
             usage_details={"input": input_tokens, "output": output_tokens},
             metadata=metadata or {},

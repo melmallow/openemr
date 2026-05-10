@@ -40,7 +40,7 @@ $grantTypes = 'authorization_code|password';
 $scopes = 'openid fhirUser offline_access api:fhir api:oemr'
     . ' user/Patient.rs user/AllergyIntolerance.rs user/Condition.rs'
     . ' user/MedicationRequest.rs user/CareTeam.rs user/Encounter.rs'
-    . ' user/Practitioner.rs user/Observation.rs';
+    . ' user/Practitioner.rs user/Observation.rs user/history.rs';
 
 // Check if client already exists.
 $existing = sqlQuery("SELECT client_id FROM oauth_clients WHERE client_id = ?", [$clientId]);

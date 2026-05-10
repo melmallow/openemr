@@ -1,5 +1,6 @@
 """Tests for LangGraph graph assembly and supervisor routing."""
 
+from contextlib import contextmanager
 from unittest.mock import patch, MagicMock
 
 from app.graph import run_extraction, run_retrieval, run_orchestration
@@ -222,3 +223,18 @@ class TestSupervisorRouting:
         result = supervisor(state)
         assert len(result["tool_trace"]) == 1
         assert result["tool_trace"][0]["node"] == "supervisor"
+
+    def test_supervisor_propagates_span_id_to_workers(self) -> None:
+        """Supervisor forwards its span_id as parent_observation_id for worker spans."""
+
+        @contextmanager
+        def fake_trace_span(**_kwargs):
+            yield {"span_id": "span-supervisor-123", "span": None}
+
+        state = self._base_state("Should we adjust her Metformin given CKD stage 3?")
+        state["parent_observation_id"] = "sidecar-parent-1"
+
+        with patch("app.nodes.supervisor.trace_span", fake_trace_span):
+            result = supervisor(state)
+
+        assert result["parent_observation_id"] == "span-supervisor-123"

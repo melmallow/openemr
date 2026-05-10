@@ -34,6 +34,7 @@ def intake_extractor(state: CopilotState) -> CopilotState:
     with trace_span(
         name="intake_extractor",
         parent_id=state.get("request_id", ""),
+        parent_observation_id=state.get("parent_observation_id", ""),
         metadata={
             "doc_type": doc_type,
             "media_type": media_type,

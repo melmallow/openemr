@@ -78,6 +78,7 @@ def supervisor(state: CopilotState) -> CopilotState:
     with trace_span(
         name="supervisor",
         parent_id=state.get("request_id", ""),
+        parent_observation_id=state.get("parent_observation_id", ""),
         metadata={
             "has_doc": has_doc,
             "has_extracted": has_extracted,
@@ -127,4 +128,9 @@ def supervisor(state: CopilotState) -> CopilotState:
     tool_trace = list(state.get("tool_trace", []))
     tool_trace.append(trace_entry)
 
-    return {**state, "tool_trace": tool_trace, "_next": decisions}
+    return {
+        **state,
+        "tool_trace": tool_trace,
+        "_next": decisions,
+        "parent_observation_id": span_info.get("span_id", "") or state.get("parent_observation_id", ""),
+    }

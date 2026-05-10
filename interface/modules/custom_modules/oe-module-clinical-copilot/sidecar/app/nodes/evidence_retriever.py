@@ -80,6 +80,7 @@ def evidence_retriever(state: CopilotState) -> CopilotState:
     with trace_span(
         name="evidence_retriever",
         parent_id=state.get("request_id", ""),
+        parent_observation_id=state.get("parent_observation_id", ""),
         metadata={"query_length": len(query)},
     ) as span_info:
         retriever = HybridRetriever(

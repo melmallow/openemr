@@ -80,6 +80,7 @@ def run_extraction(
     doc_type: str,
     patient_uuid: str,
     request_id: str,
+    parent_observation_id: str = "",
     media_type: str = "application/pdf",
 ) -> dict[str, Any]:
     """Run document extraction via the extraction subgraph."""
@@ -98,6 +99,7 @@ def run_extraction(
         "final_answer": None,
         "citations": [],
         "request_id": request_id,
+        "parent_observation_id": parent_observation_id,
         "error": None,
     }
 
@@ -118,6 +120,7 @@ def run_retrieval(
     query: str,
     context: dict,
     request_id: str,
+    parent_observation_id: str = "",
 ) -> dict[str, Any]:
     """Run evidence retrieval via the retrieval subgraph."""
     initial_state: CopilotState = {
@@ -133,6 +136,7 @@ def run_retrieval(
         "final_answer": None,
         "citations": [],
         "request_id": request_id,
+        "parent_observation_id": parent_observation_id,
         "error": None,
     }
 
@@ -159,6 +163,7 @@ def run_orchestration(
     previous_extractions: dict | None = None,
     document_files: dict[str, str] | None = None,
     request_id: str = "",
+    parent_observation_id: str = "",
 ) -> dict[str, Any]:
     """Run the full supervisor flow."""
     doc_file = base64.b64decode(file_b64) if file_b64 else None
@@ -196,6 +201,7 @@ def run_orchestration(
         "patient_context": patient_context,
         "document_references": document_references or [],
         "request_id": request_id,
+        "parent_observation_id": parent_observation_id,
         "error": None,
     }
 

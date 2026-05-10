@@ -55,12 +55,14 @@ class ExtractRequest(BaseModel):
     patient_uuid: str
     media_type: str = "application/pdf"  # MIME type of the file
     request_id: str = ""
+    parent_observation_id: str = ""
 
 
 class RetrieveRequest(BaseModel):
     query: str
     context: dict = {}
     request_id: str = ""
+    parent_observation_id: str = ""
 
 
 class OrchestrateRequest(BaseModel):
@@ -74,20 +76,28 @@ class OrchestrateRequest(BaseModel):
     previous_extractions: dict | None = None
     document_files: dict[str, str] = {}  # doc_id → base64-encoded PDF bytes
     request_id: str = ""
+    parent_observation_id: str = ""
 
 
 @app.post("/extract", status_code=status.HTTP_200_OK)
 def extract(req: ExtractRequest) -> dict:
     """Document extraction endpoint — delegates to intake-extractor."""
     from app.graph import run_extraction
-    return run_extraction(req.file, req.doc_type, req.patient_uuid, req.request_id, req.media_type)
+    return run_extraction(
+        req.file,
+        req.doc_type,
+        req.patient_uuid,
+        req.request_id,
+        req.parent_observation_id,
+        req.media_type,
+    )
 
 
 @app.post("/retrieve", status_code=status.HTTP_200_OK)
 def retrieve(req: RetrieveRequest) -> dict:
     """Evidence retrieval endpoint — delegates to evidence-retriever."""
     from app.graph import run_retrieval
-    return run_retrieval(req.query, req.context, req.request_id)
+    return run_retrieval(req.query, req.context, req.request_id, req.parent_observation_id)
 
 
 @app.post("/orchestrate", status_code=status.HTTP_200_OK)
@@ -105,4 +115,5 @@ def orchestrate(req: OrchestrateRequest) -> dict:
         previous_extractions=req.previous_extractions,
         document_files=req.document_files,
         request_id=req.request_id,
+        parent_observation_id=req.parent_observation_id,
     )

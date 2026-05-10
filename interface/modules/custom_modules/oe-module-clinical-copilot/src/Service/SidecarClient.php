@@ -75,6 +75,7 @@ final readonly class SidecarClient implements SidecarClientInterface
         ?string $fileBase64 = null,
         ?string $docType = null,
         string $requestId = '',
+        string $parentObservationId = '',
         string $patientContext = '',
         array $documentReferences = [],
         array $previousExtractions = [],
@@ -84,6 +85,7 @@ final readonly class SidecarClient implements SidecarClientInterface
             'message' => $message,
             'patient_uuid' => $patientUuid,
             'request_id' => $requestId,
+            'parent_observation_id' => $parentObservationId,
             'patient_context' => $patientContext,
             'document_references' => $documentReferences,
         ];

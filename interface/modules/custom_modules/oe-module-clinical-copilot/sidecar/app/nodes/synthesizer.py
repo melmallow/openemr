@@ -147,6 +147,7 @@ def synthesizer(state: CopilotState) -> CopilotState:
         name="synthesizer_llm",
         model=model_name,
         parent_id=state.get("request_id", ""),
+        parent_observation_id=state.get("parent_observation_id", ""),
         metadata={
             "request_id": state.get("request_id", ""),
             "retrieval_hit_count": state.get("retrieval_hit_count"),
