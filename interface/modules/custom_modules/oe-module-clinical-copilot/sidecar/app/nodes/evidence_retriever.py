@@ -73,6 +73,8 @@ def evidence_retriever(state: CopilotState) -> CopilotState:
         state.get("patient_context", ""),
     )
 
+    retrieval_collection = state.get("retrieval_collection", "guidelines")
+
     # Wrap the retrieval in a LangFuse span so the actual Chroma + BM25 +
     # Cohere rerank work is captured with real wall-clock duration. Metadata
     # that depends on the result (hit count, relevance scores) is attached
@@ -83,12 +85,36 @@ def evidence_retriever(state: CopilotState) -> CopilotState:
         parent_observation_id=state.get("parent_observation_id", ""),
         metadata={"query_length": len(query)},
     ) as span_info:
-        retriever = HybridRetriever(
-            cohere_api_key=settings.cohere_api_key,
-            chroma_persist_dir=settings.chroma_persist_dir,
-        )
-
-        chunks = retriever.retrieve(query, top_k=5)
+        if retrieval_collection == "both":
+            retriever_guidelines = HybridRetriever(
+                cohere_api_key=settings.cohere_api_key,
+                chroma_persist_dir=settings.chroma_persist_dir,
+                collection_name="clinical_guidelines",
+            )
+            retriever_prognosis = HybridRetriever(
+                cohere_api_key=settings.cohere_api_key,
+                chroma_persist_dir=settings.chroma_persist_dir,
+                collection_name="prognosis",
+            )
+            chunks_g = retriever_guidelines.retrieve(query, top_k=5)
+            chunks_p = retriever_prognosis.retrieve(query, top_k=5)
+            # Merge and sort by relevance score, take top 5
+            all_chunks = chunks_g + chunks_p
+            all_chunks.sort(key=lambda c: c.get("relevance_score", 0.0), reverse=True)
+            chunks = all_chunks[:5]
+        elif retrieval_collection == "prognosis":
+            retriever = HybridRetriever(
+                cohere_api_key=settings.cohere_api_key,
+                chroma_persist_dir=settings.chroma_persist_dir,
+                collection_name="prognosis",
+            )
+            chunks = retriever.retrieve(query, top_k=5)
+        else:
+            retriever = HybridRetriever(
+                cohere_api_key=settings.cohere_api_key,
+                chroma_persist_dir=settings.chroma_persist_dir,
+            )
+            chunks = retriever.retrieve(query, top_k=5)
 
         retrieval_hit_count = len(chunks)
         top_k_scores = [float(c.get("relevance_score", 0.0)) for c in chunks]
@@ -102,10 +128,12 @@ def evidence_retriever(state: CopilotState) -> CopilotState:
                     metadata={
                         "retrieval_hit_count": retrieval_hit_count,
                         "top_k_scores": top_k_scores,
+                        "collection_queried": retrieval_collection,
                     },
                     output={
                         "hit_count": retrieval_hit_count,
                         "top_score": top_k_scores[0] if top_k_scores else 0.0,
+                        "collection_queried": retrieval_collection,
                     },
                 )
             except Exception:  # noqa: BLE001 — telemetry must never break the graph
@@ -131,6 +159,7 @@ def evidence_retriever(state: CopilotState) -> CopilotState:
         "reason": f"Retrieved {retrieval_hit_count} chunks",
         "timestamp": datetime.now(timezone.utc).isoformat(),
         "latency_ms": latency_ms,
+        "collection_queried": retrieval_collection,
     }
 
     tool_trace = list(state.get("tool_trace", []))
