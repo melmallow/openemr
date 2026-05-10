@@ -4,9 +4,9 @@
 
 **Goal:** Reimplement the OpenEMR patient dashboard presentation layer as a standalone modern SPA that loads all clinical data from existing OpenEMR **FHIR R4** (and OAuth2/OIDC) APIs—no backend changes, UX aligned with the current demographics dashboard.
 
-**Architecture:** A TypeScript SPA (recommended: **React 19 + Vite 6**) built as static assets, optionally embedded behind a thin PHP “shell” route in a custom module for same-origin deployment during demos. All reads go to `GET /apis/default/fhir/...` with Bearer tokens from SMART/OIDC. Map FHIR JSON to view models that mirror the existing Twig cards under `templates/patient/card/` for visual parity.
+**Architecture:** A TypeScript SPA (recommended: **React 19 + Vite 6**) built as static assets, optionally embedded behind a thin PHP “shell” route in a custom module for same-origin deployment during demos. Data reads go to both `GET /apis/default/fhir/...` (FHIR R4) and `GET /apis/default/api/...` (standard REST) with Bearer tokens from SMART/OIDC. Prefer FHIR endpoints for clinical cards; fall back to the standard REST API where FHIR creates an impedance mismatch (e.g., the medications vs. prescriptions split). Map API JSON to view models that mirror the existing Twig cards under `templates/patient/card/` for visual parity.
 
-**Tech Stack:** Vite, React, TypeScript, `openid-client` or `react-oidc-context` (PKCE), `@tanstack/react-query` for caching, CSS aligned with Bootstrap 4.6 tokens already used in OpenEMR (or duplicate spacing from existing cards).
+**Tech Stack:** Vite, React, TypeScript, `react-oidc-context` / `oidc-client-ts` (PKCE), `@tanstack/react-query` for caching, CSS aligned with Bootstrap 4.6 tokens already used in OpenEMR (or duplicate spacing from existing cards).
 
 ---
 
@@ -14,10 +14,10 @@
 
 | Requirement | Implementation anchor |
 |-------------|----------------------|
-| OAuth2 / OpenID Connect | SMART app registration + Authorization Code + PKCE; see `Documentation/api/AUTHENTICATION.md`, `Documentation/api/SMART_ON_FHIR.md` |
+| OAuth2 / OpenID Connect | SMART app registration + Authorization Code + PKCE; see `Documentation/api/AUTHENTICATION.md`, `Documentation/api/SMART_ON_FHIR.md`. Use `react-oidc-context` / `oidc-client-ts` (browser-compatible); do NOT use `openid-client` (server-side only). |
 | Patient header | `Patient` resource: name, birthDate, gender, identifiers (MRN), `active` |
 | Allergies | `AllergyIntolerance?patient=Patient/{id}` |
-| Problem list | `Condition?patient=Patient/{id}&clinical-status=active` |
+| Problem list | `Condition?patient=Patient/{id}` (filter `clinicalStatus` client-side; server does not support this search param) |
 | Medications | Combine `MedicationRequest` (+ verify list meds coverage in your OpenEMR dataset); align with dashboard’s med vs Rx split |
 | Prescriptions | `MedicationRequest` (and optionally `MedicationDispense` if shown separately in legacy UI) |
 | Care Team | `CareTeam?patient=Patient/{id}` (+ resolve `Practitioner` / `Organization` references) |
@@ -91,13 +91,14 @@ curl -X POST 'https://localhost:9300/oauth2/default/registration' \
 - Create: `patient-dashboard-spa/package.json`, `vite.config.ts`, `tsconfig.json`, `src/main.tsx`, `src/App.tsx`
 
 - [ ] **Step 1:** `npm create vite@latest patient-dashboard-spa -- --template react-ts`
-- [ ] **Step 2:** Add dependencies: `react-router-dom`, `@tanstack/react-query`, `openid-client` (or `react-oidc-context`), `bootstrap` (optional, for parity)
+- [ ] **Step 2:** Add dependencies: `react-router-dom`, `@tanstack/react-query`, `react-oidc-context` (wraps `oidc-client-ts`), `bootstrap` (optional, for parity)
 - [ ] **Step 3:** Add `.env.development`:
 
 ```bash
 VITE_OIDC_ISSUER=https://localhost:9300/oauth2/default
 VITE_OIDC_CLIENT_ID=<from_registration>
 VITE_FHIR_BASE=https://localhost:9300/apis/default/fhir
+VITE_REST_BASE=https://localhost:9300/apis/default/api
 ```
 
 - [ ] **Step 4:** Implement PKCE login: redirect to authorize endpoint, handle `/callback`, store tokens in memory + sessionStorage (avoid localStorage for refresh tokens unless required).
@@ -132,7 +133,7 @@ The legacy dashboard assumes an active `pid` from OpenEMR session; the SPA must 
 
 ---
 
-## Phase 3 — Clinical cards (FHIR only)
+## Phase 3 — Clinical cards (FHIR + REST API)
 
 Use `react-query` with keys like `['allergies', patientId]`.
 
@@ -142,20 +143,20 @@ Use `react-query` with keys like `['allergies', patientId]`.
 
 ### Task 5: Problem list card
 
-- [ ] `GET Condition?patient=Patient/{id}&clinical-status=active` — display `code.text`, onset, recorder.
+- [ ] `GET Condition?patient=Patient/{id}` — display `code.text`, onset, recorder. **Note:** OpenEMR's FHIR Condition endpoint does not support the `clinical-status` search parameter; filter active conditions client-side by checking `resource.clinicalStatus.coding[0].code === 'active'`.
 
 ### Task 6: Medications card
 
 - [ ] `GET MedicationRequest?patient=Patient/{id}&status=active` — dosageInstruction, authoredOn.
-- [ ] Cross-check legacy `templates/patient/card/medication.html.twig` for columns; if OpenEMR splits “list meds” vs “prescriptions”, verify whether both appear under MedicationRequest or if REST standard API is needed—**challenge says FHIR**; document any intentional subset in `PATIENT_DASHBOARD_MIGRATION.md`.
+- [ ] Cross-check legacy `templates/patient/card/medication.html.twig` for columns. OpenEMR splits “list meds” vs “prescriptions” in the legacy UI. If both map to `MedicationRequest` in FHIR and cannot be distinguished, fall back to the **standard REST API**: `GET /api/patient/{pid}/medication` for list meds and `GET /api/patient/{pid}/prescription` for Rx. The requirements PDF explicitly allows both REST and FHIR APIs. Document the approach in `PATIENT_DASHBOARD_MIGRATION.md`.
 
 ### Task 7: Prescriptions card
 
-- [ ] If legacy distinguishes Rx refill workflow, mirror columns from `templates/patient/card/rx.html.twig` using the same MedicationRequest fields (or Dispense if legacy shows pharmacy status).
+- [ ] If legacy distinguishes Rx refill workflow, mirror columns from `templates/patient/card/rx.html.twig`. Prefer the standard REST API endpoint `GET /api/patient/{pid}/prescription` if FHIR `MedicationRequest` conflates list meds and prescriptions. Use `MedicationDispense` only if the legacy UI shows pharmacy/dispense status.
 
 ### Task 8: Care Team card
 
-- [ ] `GET CareTeam?patient=Patient/{id}` — expand participant members; resolve `Practitioner.name` via included `_include` if supported, or secondary GETs.
+- [ ] `GET CareTeam?patient=Patient/{id}` — expand participant members; resolve `Practitioner.name` via secondary GETs per participant reference. **Note:** OpenEMR does not support `_include` on CareTeam; individual `GET Practitioner/{id}` calls are required to resolve names.
 
 ---
 
@@ -163,11 +164,12 @@ Use `react-query` with keys like `['allergies', patientId]`.
 
 | Choice | FHIR endpoint |
 |--------|----------------|
-| Encounter history | `Encounter?patient=Patient/{id}&_sort=-date` |
+| Encounter history | `Encounter?patient=Patient/{id}` (sort client-side by `period.start`; `_sort` is not supported) |
 | Vitals | `Observation?patient=Patient/{id}&category=vital-signs` |
+| Lab results | `Observation?patient=Patient/{id}&category=laboratory` |
 | Immunizations | `Immunization?patient=Patient/{id}` |
 | Appointments | `Appointment?patient=Patient/{id}` |
-| Notes | `DocumentReference?patient=Patient/{id}&category=clinical-note` (verify category coding for your site) |
+| Notes | `DocumentReference?patient=Patient/{id}&category=clinical-notes` (note: plural `clinical-notes`, not `clinical-note`) |
 
 - [ ] Implement one section with loading/error/empty states consistent with other cards.
 
@@ -186,7 +188,7 @@ Must explicitly cover:
 
 1. **Framework choice** — why React+Vite+TS (ecosystem, hiring velocity, FHIR typings, React Query) vs alternatives you rejected (Vue, SvelteKit, Angular).
 2. **What PHP server-render gave you** vs **what SPA gains** — DX, testability, SMART ecosystem alignment, bundle caching.
-3. **Tradeoffs** — SEO irrelevant here; token handling complexity; CORS; duplicate authorization logic; FHIR impedance mismatch vs legacy SQL-shaped Twig data.
+3. **Tradeoffs** — SEO irrelevant here; token handling complexity; CORS; duplicate authorization logic; FHIR impedance mismatch vs legacy SQL-shaped Twig data; rationale for using standard REST API alongside FHIR where parity required it (medications/prescriptions split).
 4. **Security** — PKCE, token storage choice, no PHI in logs.
 
 ### Task 11: Build & handoff
@@ -202,12 +204,12 @@ Must explicitly cover:
 |-----------------|---------------|
 | OAuth2/OIDC | Phase 1 |
 | Patient header | Phase 2 |
-| Five clinical cards via FHIR | Phase 3 |
+| Five clinical cards via FHIR + REST API | Phase 3 |
 | Extra section | Phase 4 |
 | Migration defense doc | Phase 5 |
-| No backend changes | Enforced—HTTP read-only |
+| No backend changes | Enforced—read-only via FHIR + standard REST APIs |
 
-**Gaps to resolve during implementation:** Exact MRN identifier system URI for your OpenEMR site; whether “medications vs prescriptions” duplicate rows when sourced only from FHIR—resolve by comparing legacy queries or document as known limitation.
+**Gaps to resolve during implementation:** Exact MRN identifier system URI for your OpenEMR site. The medications vs. prescriptions split is addressed by allowing the standard REST API (`/api/patient/{pid}/medication` and `/api/patient/{pid}/prescription`) as a fallback when FHIR `MedicationRequest` conflates both.
 
 ---
 

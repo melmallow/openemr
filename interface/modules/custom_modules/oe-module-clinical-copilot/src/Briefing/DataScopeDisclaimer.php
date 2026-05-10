@@ -4,17 +4,16 @@ declare(strict_types=1);
 
 namespace OpenEMR\Modules\ClinicalCopilot\Briefing;
 
-final class DataScopeDisclaimer
+final readonly class DataScopeDisclaimer
 {
-    private const string DISCLAIMER = 'DATA SCOPE NOTICE: This briefing reflects OpenEMR data only. Visits at external facility locations (ER, urgent care, outside specialists) may not be represented.';
+    /** @var string */
+    private const DISCLAIMER = 'DATA SCOPE NOTICE: This briefing reflects OpenEMR data only. Visits at external facility locations (ER, urgent care, outside specialists) may not be represented.';
 
-    private const int STALENESS_THRESHOLD_MONTHS = 6;
+    /** @var int */
+    private const STALENESS_THRESHOLD_MONTHS = 6;
 
-    private \DateTimeImmutable $now;
-
-    public function __construct(\DateTimeImmutable $now)
+    public function __construct(private \DateTimeImmutable $now)
     {
-        $this->now = $now;
     }
 
     /**

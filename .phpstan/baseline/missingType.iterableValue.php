@@ -527,6 +527,76 @@ $ignoreErrors[] = [
     'path' => __DIR__ . '/../../interface/modules/custom_modules/oe-module-claimrev-connect/src/GlobalConfig.php',
 ];
 $ignoreErrors[] = [
+    'message' => '#^Method OpenEMR\\\\Modules\\\\ClinicalCopilot\\\\Observability\\\\LangFuseDatasetUploader\\:\\:createDataset\\(\\) has parameter \\$headers with no value type specified in iterable type array\\.$#',
+    'count' => 1,
+    'path' => __DIR__ . '/../../interface/modules/custom_modules/oe-module-clinical-copilot/src/Observability/LangFuseDatasetUploader.php',
+];
+$ignoreErrors[] = [
+    'message' => '#^Method OpenEMR\\\\Modules\\\\ClinicalCopilot\\\\Observability\\\\LangFuseDatasetUploader\\:\\:createItem\\(\\) has parameter \\$headers with no value type specified in iterable type array\\.$#',
+    'count' => 1,
+    'path' => __DIR__ . '/../../interface/modules/custom_modules/oe-module-clinical-copilot/src/Observability/LangFuseDatasetUploader.php',
+];
+$ignoreErrors[] = [
+    'message' => '#^Method OpenEMR\\\\Modules\\\\ClinicalCopilot\\\\Observability\\\\LangFuseDatasetUploader\\:\\:findDataset\\(\\) has parameter \\$headers with no value type specified in iterable type array\\.$#',
+    'count' => 1,
+    'path' => __DIR__ . '/../../interface/modules/custom_modules/oe-module-clinical-copilot/src/Observability/LangFuseDatasetUploader.php',
+];
+$ignoreErrors[] = [
+    'message' => '#^Method OpenEMR\\\\Modules\\\\ClinicalCopilot\\\\Service\\\\CopilotOrchestrator\\:\\:runVerificationSpan\\(\\) has parameter \\$payload with no value type specified in iterable type array\\.$#',
+    'count' => 1,
+    'path' => __DIR__ . '/../../interface/modules/custom_modules/oe-module-clinical-copilot/src/Service/CopilotOrchestrator.php',
+];
+$ignoreErrors[] = [
+    'message' => '#^Method OpenEMR\\\\Modules\\\\ClinicalCopilot\\\\Service\\\\CopilotOrchestrator\\:\\:runVerificationSpan\\(\\) return type has no value type specified in iterable type array\\.$#',
+    'count' => 1,
+    'path' => __DIR__ . '/../../interface/modules/custom_modules/oe-module-clinical-copilot/src/Service/CopilotOrchestrator.php',
+];
+$ignoreErrors[] = [
+    'message' => '#^Method OpenEMR\\\\Modules\\\\ClinicalCopilot\\\\Service\\\\SidecarClient\\:\\:orchestrate\\(\\) has parameter \\$documentFiles with no value type specified in iterable type array\\.$#',
+    'count' => 1,
+    'path' => __DIR__ . '/../../interface/modules/custom_modules/oe-module-clinical-copilot/src/Service/SidecarClient.php',
+];
+$ignoreErrors[] = [
+    'message' => '#^Method OpenEMR\\\\Modules\\\\ClinicalCopilot\\\\Service\\\\SidecarClient\\:\\:orchestrate\\(\\) has parameter \\$documentReferences with no value type specified in iterable type array\\.$#',
+    'count' => 1,
+    'path' => __DIR__ . '/../../interface/modules/custom_modules/oe-module-clinical-copilot/src/Service/SidecarClient.php',
+];
+$ignoreErrors[] = [
+    'message' => '#^Method OpenEMR\\\\Modules\\\\ClinicalCopilot\\\\Service\\\\SidecarClient\\:\\:orchestrate\\(\\) has parameter \\$previousExtractions with no value type specified in iterable type array\\.$#',
+    'count' => 1,
+    'path' => __DIR__ . '/../../interface/modules/custom_modules/oe-module-clinical-copilot/src/Service/SidecarClient.php',
+];
+$ignoreErrors[] = [
+    'message' => '#^Method OpenEMR\\\\Modules\\\\ClinicalCopilot\\\\Service\\\\SidecarClient\\:\\:post\\(\\) has parameter \\$payload with no value type specified in iterable type array\\.$#',
+    'count' => 1,
+    'path' => __DIR__ . '/../../interface/modules/custom_modules/oe-module-clinical-copilot/src/Service/SidecarClient.php',
+];
+$ignoreErrors[] = [
+    'message' => '#^Method OpenEMR\\\\Modules\\\\ClinicalCopilot\\\\Service\\\\SidecarClient\\:\\:retrieve\\(\\) has parameter \\$context with no value type specified in iterable type array\\.$#',
+    'count' => 1,
+    'path' => __DIR__ . '/../../interface/modules/custom_modules/oe-module-clinical-copilot/src/Service/SidecarClient.php',
+];
+$ignoreErrors[] = [
+    'message' => '#^Method OpenEMR\\\\Modules\\\\ClinicalCopilot\\\\Service\\\\SidecarClientInterface\\:\\:orchestrate\\(\\) has parameter \\$documentFiles with no value type specified in iterable type array\\.$#',
+    'count' => 1,
+    'path' => __DIR__ . '/../../interface/modules/custom_modules/oe-module-clinical-copilot/src/Service/SidecarClientInterface.php',
+];
+$ignoreErrors[] = [
+    'message' => '#^Method OpenEMR\\\\Modules\\\\ClinicalCopilot\\\\Service\\\\SidecarClientInterface\\:\\:orchestrate\\(\\) has parameter \\$documentReferences with no value type specified in iterable type array\\.$#',
+    'count' => 1,
+    'path' => __DIR__ . '/../../interface/modules/custom_modules/oe-module-clinical-copilot/src/Service/SidecarClientInterface.php',
+];
+$ignoreErrors[] = [
+    'message' => '#^Method OpenEMR\\\\Modules\\\\ClinicalCopilot\\\\Service\\\\SidecarClientInterface\\:\\:orchestrate\\(\\) has parameter \\$previousExtractions with no value type specified in iterable type array\\.$#',
+    'count' => 1,
+    'path' => __DIR__ . '/../../interface/modules/custom_modules/oe-module-clinical-copilot/src/Service/SidecarClientInterface.php',
+];
+$ignoreErrors[] = [
+    'message' => '#^Method OpenEMR\\\\Modules\\\\ClinicalCopilot\\\\Service\\\\SidecarClientInterface\\:\\:retrieve\\(\\) has parameter \\$context with no value type specified in iterable type array\\.$#',
+    'count' => 1,
+    'path' => __DIR__ . '/../../interface/modules/custom_modules/oe-module-clinical-copilot/src/Service/SidecarClientInterface.php',
+];
+$ignoreErrors[] = [
     'message' => '#^Property Comlink\\\\OpenEMR\\\\Modules\\\\TeleHealthModule\\\\Bootstrap\\:\\:\\$serviceRegistry type has no value type specified in iterable type array\\.$#',
     'count' => 1,
     'path' => __DIR__ . '/../../interface/modules/custom_modules/oe-module-comlink-telehealth/src/Bootstrap.php',

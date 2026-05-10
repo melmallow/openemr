@@ -540,7 +540,7 @@ var SelectPatient = function (eObj) {
         dlgclose("srchDone", parts[0]);
     <?php } else { ?>
         top.restoreSession();
-        document.location.href = "../../patient_file/summary/demographics.php?set_pid=" + parts[0];
+        document.location.href = (top.webroot_url || '') + "/patient-dashboard/?set_pid=" + parts[0];
     <?php } ?>
 
     return true;

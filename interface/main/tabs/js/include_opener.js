@@ -20,45 +20,41 @@
 
 if (!opener) {
     /* eslint-disable-next-line no-global-assign */
-    opener = top.get_opener(window.name);
+    if (typeof top.get_opener === 'function') {
+        opener = top.get_opener(window.name);
+    } else {
+        // Embedded in a non–OpenEMR top window (e.g. patient dashboard SPA iframe): no tab dialog registry.
+        opener = (window.parent !== window) ? window.parent : window;
+    }
 }
 
-window.close =
-    function (call, args) {
-        var frameName = window.name;
-        var wframe = top;
-        var dialogModal = top.$('div#' + frameName);
-
-        var removeFrame = dialogModal.find("iframe[name='" + frameName + "']");
-        if (removeFrame.length > 0) {
-            removeFrame.remove();
-        }
-
-        if (dialogModal.length > 0) {
-            if(call){
-                wframe.setCallBack(call, args);
+function closeDialogOrNotifyParent(call, args) {
+    if (typeof top.$ !== 'function') {
+        try {
+            if (window.parent && window.parent !== window) {
+                window.parent.postMessage({ type: 'form-saved' }, '*');
             }
-            dialogModal.modal('hide');
+        } catch (ignored) {
         }
+        return;
+    }
+    var frameName = window.name;
+    var wframe = top;
+    var dialogModal = top.$('div#' + frameName);
 
-    };
+    var removeFrame = dialogModal.find("iframe[name='" + frameName + "']");
+    if (removeFrame.length > 0) {
+        removeFrame.remove();
+    }
 
-var dlgclose =
-    function (call, args) {
-        var frameName = window.name;
-        var wframe = top;
-        var dialogModal = top.$('div#' + frameName);
-
-        var removeFrame = dialogModal.find("iframe[name='" + frameName + "']");
-        if (removeFrame.length > 0) {
-            removeFrame.remove();
+    if (dialogModal.length > 0) {
+        if (call && typeof wframe.setCallBack === 'function') {
+            wframe.setCallBack(call, args);
         }
+        dialogModal.modal('hide');
+    }
+}
 
-        if (dialogModal.length > 0) {
-            if(call){
-                wframe.setCallBack(call, args);
-            }
-            dialogModal.modal('hide');
-        }
+window.close = closeDialogOrNotifyParent;
 
-    };
+var dlgclose = closeDialogOrNotifyParent;

@@ -323,7 +323,7 @@ $session = SessionWrapperFactory::getInstance()->getActiveSession();
             }
             else {
                 top.restoreSession();
-                top.RTop.location = "../../patient_file/summary/demographics.php?set_pid=" + encodeURIComponent(newpid);
+                top.RTop.location = (top.webroot_url || '') + "/patient-dashboard/?set_pid=" + encodeURIComponent(newpid);
             }
         });
     });

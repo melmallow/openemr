@@ -753,7 +753,10 @@ if (!empty($checkModulesTableExists)) {
 
 $encounter = empty($session->get('encounter')) ? 0 : $session->get('encounter');
 
-if (!empty($_GET['pid']) && empty($session->get('pid'))) {
+// Apply patient context from the request. GET pid always wins when it is a positive numeric pid so
+// patient-scoped legacy URLs (e.g. calendar opened from the chart) mirror the correct patient even if
+// the PHP session already held another pid — needed for SPA/in-iframe navigation between patients.
+if (!empty($_GET['pid']) && is_numeric($_GET['pid']) && ((int) $_GET['pid']) > 0) {
     SessionUtil::setSession('pid', $_GET['pid']);
 } elseif (!empty($_POST['pid']) && empty($session->get('pid'))) {
     SessionUtil::setSession('pid', $_POST['pid']);

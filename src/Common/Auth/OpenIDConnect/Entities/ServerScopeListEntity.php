@@ -273,6 +273,7 @@ class ServerScopeListEntity
                 ,'employer' => ['s']
                 ,'encounter' => ['c','r','u','s']
                 ,'facility' => ['c', 'r', 'u','s']
+                ,'history' => ['r','s']
                 ,'immunization' => ['r','s']
                 ,'insurance' => ['c','r','u','s']
                 ,'insurance_company' => ['c','r','u','s']

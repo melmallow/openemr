@@ -4,15 +4,13 @@ declare(strict_types=1);
 
 namespace OpenEMR\Modules\ClinicalCopilot\Briefing;
 
-final class EncounterGapChecker
+final readonly class EncounterGapChecker
 {
-    private const int GAP_THRESHOLD_YEARS = 2;
+    /** @var int */
+    private const GAP_THRESHOLD_YEARS = 2;
 
-    private \DateTimeImmutable $now;
-
-    public function __construct(\DateTimeImmutable $now)
+    public function __construct(private \DateTimeImmutable $now)
     {
-        $this->now = $now;
     }
 
     /**
@@ -72,7 +70,7 @@ final class EncounterGapChecker
                     $latest = $date;
                 }
             } catch (\Throwable) {
-                // skip unparseable dates
+                // skip unparsable dates
             }
         }
         return $latest;

@@ -41,9 +41,13 @@ class PatientIssuesService extends BaseService
         return ['uuid', 'reporting_source_uuid'];
     }
 
-    public function getOneById($issueId)
+    public function getOneById(string|int|null $issueId)
     {
-        $results = $this->search(['id' => new TokenSearchField('id', [$issueId])]);
+        if ($issueId === null || $issueId === '') {
+            return null;
+        }
+        // DB drivers return lists.id as int; TokenSearchField requires string tokens.
+        $results = $this->search(['id' => new TokenSearchField('id', [(string) $issueId])]);
         if (!empty($results->getData())) {
             $data_results = $results->getData();
             return array_pop($data_results);
@@ -144,13 +148,13 @@ class PatientIssuesService extends BaseService
             }
             // sync the prescriptions
             // TODO: is this prescription update even used anymore?  Is this something for WENO or NewCrop or is this just legacy
-            if ($endDate != null && $title != null) {
+            if ($endDate != null && is_string($title)) {
                 QueryUtils::sqlStatementThrowException(
                     'UPDATE prescriptions SET '
                     . 'medication = 0 where patient_id = ? '
                     . " and upper(trim(drug)) = ? "
                     . ' and medication = 1',
-                    [$issueRecord['pid'], strtoupper((string) $title)]
+                    [$issueRecord['pid'], strtoupper($title)]
                 );
             }
             $whiteListDict['medication'] = $medication;

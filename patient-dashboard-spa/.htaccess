@@ -1,0 +1,20 @@
+# Prevent browser caching of index.html so new builds are picked up immediately.
+<IfModule mod_headers.c>
+    <FilesMatch "^index\.html$">
+        Header set Cache-Control "no-store, no-cache, must-revalidate"
+    </FilesMatch>
+</IfModule>
+
+# SPA fallback: serve index.html for any request that doesn't match a static file.
+# This enables client-side routing (React Router).
+<IfModule mod_rewrite.c>
+    RewriteEngine On
+    RewriteBase /patient-dashboard/
+
+    # If the request is for an existing file or directory, serve it directly.
+    RewriteCond %{REQUEST_FILENAME} !-f
+    RewriteCond %{REQUEST_FILENAME} !-d
+
+    # Otherwise, serve index.html for client-side routing.
+    RewriteRule ^ index.html [L]
+</IfModule>

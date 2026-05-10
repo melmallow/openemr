@@ -282,7 +282,7 @@ function encounterList()
 
 function loadCurrentPatient()
 {
-    var url=webroot_url+'/interface/patient_file/summary/demographics.php';
+    var url=webroot_url+'/patient-dashboard/';
     navigateTab(url, "pat", function () {
         activateTabByName("pat",true);
     });

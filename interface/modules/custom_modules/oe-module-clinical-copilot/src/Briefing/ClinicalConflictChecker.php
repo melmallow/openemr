@@ -21,7 +21,8 @@ final class ClinicalConflictChecker
      *     description: string
      * }>
      */
-    private const array CONFLICT_RULES = [
+    /** @var list<array{groupA: array{keywords: list<string>, icd10Prefixes: list<string>}, groupB: array{keywords: list<string>, icd10Prefixes: list<string>}, description: string}> */
+    private const CONFLICT_RULES = [
         [
             'groupA' => [
                 'keywords' => ['atrial fibrillation', 'afib', 'a-fib', 'dvt', 'deep vein thrombosis', 'pulmonary embolism', 'PE'],

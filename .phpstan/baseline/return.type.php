@@ -497,6 +497,111 @@ $ignoreErrors[] = [
     'path' => __DIR__ . '/../../interface/modules/custom_modules/oe-module-claimrev-connect/ModuleManagerListener.php',
 ];
 $ignoreErrors[] = [
+    'message' => '#^Method OpenEMR\\\\Modules\\\\ClinicalCopilot\\\\Service\\\\AnthropicClient\\:\\:createMessage\\(\\) should return array\\<string, mixed\\> but returns array\\<mixed\\>\\.$#',
+    'count' => 1,
+    'path' => __DIR__ . '/../../interface/modules/custom_modules/oe-module-clinical-copilot/src/Service/AnthropicClient.php',
+];
+$ignoreErrors[] = [
+    'message' => '#^Method OpenEMR\\\\Modules\\\\ClinicalCopilot\\\\Service\\\\ClinicalDataService\\:\\:cached\\(\\) should return array\\<string, mixed\\> but returns array\\<mixed, mixed\\>\\.$#',
+    'count' => 1,
+    'path' => __DIR__ . '/../../interface/modules/custom_modules/oe-module-clinical-copilot/src/Service/ClinicalDataService.php',
+];
+$ignoreErrors[] = [
+    'message' => '#^Method OpenEMR\\\\Modules\\\\ClinicalCopilot\\\\Service\\\\ClinicalDataService\\:\\:cached\\(\\) should return array\\<string, mixed\\> but returns mixed\\.$#',
+    'count' => 1,
+    'path' => __DIR__ . '/../../interface/modules/custom_modules/oe-module-clinical-copilot/src/Service/ClinicalDataService.php',
+];
+$ignoreErrors[] = [
+    'message' => '#^Method OpenEMR\\\\Modules\\\\ClinicalCopilot\\\\Service\\\\ClinicalDataService\\:\\:normalizeResult\\(\\) should return array\\<int\\<0, max\\>\\|string, mixed\\> but returns array\\<mixed, mixed\\>\\.$#',
+    'count' => 1,
+    'path' => __DIR__ . '/../../interface/modules/custom_modules/oe-module-clinical-copilot/src/Service/ClinicalDataService.php',
+];
+$ignoreErrors[] = [
+    'message' => '#^Method OpenEMR\\\\Modules\\\\ClinicalCopilot\\\\Service\\\\ClinicalDataService\\:\\:normalizeResult\\(\\) should return array\\<int\\<0, max\\>\\|string, mixed\\> but returns array\\<mixed\\>\\.$#',
+    'count' => 1,
+    'path' => __DIR__ . '/../../interface/modules/custom_modules/oe-module-clinical-copilot/src/Service/ClinicalDataService.php',
+];
+$ignoreErrors[] = [
+    'message' => '#^Method OpenEMR\\\\Modules\\\\ClinicalCopilot\\\\Service\\\\ConversationService\\:\\:getHistory\\(\\) should return list\\<array\\<string, mixed\\>\\> but returns array\\<mixed\\>\\.$#',
+    'count' => 1,
+    'path' => __DIR__ . '/../../interface/modules/custom_modules/oe-module-clinical-copilot/src/Service/ConversationService.php',
+];
+$ignoreErrors[] = [
+    'message' => '#^Method OpenEMR\\\\Modules\\\\ClinicalCopilot\\\\Service\\\\CopilotOrchestrator\\:\\:buildDeterministicCitations\\(\\) should return list\\<array\\{id\\: string, tool\\: string, snippet\\: string\\}\\> but returns array\\<mixed\\>\\.$#',
+    'count' => 1,
+    'path' => __DIR__ . '/../../interface/modules/custom_modules/oe-module-clinical-copilot/src/Service/CopilotOrchestrator.php',
+];
+$ignoreErrors[] = [
+    'message' => '#^Method OpenEMR\\\\Modules\\\\ClinicalCopilot\\\\Service\\\\CopilotOrchestrator\\:\\:fetchDocumentFiles\\(\\) should return array\\<string, string\\> but returns array\\<int\\|string, string\\>\\.$#',
+    'count' => 1,
+    'path' => __DIR__ . '/../../interface/modules/custom_modules/oe-module-clinical-copilot/src/Service/CopilotOrchestrator.php',
+];
+$ignoreErrors[] = [
+    'message' => '#^Method OpenEMR\\\\Modules\\\\ClinicalCopilot\\\\Service\\\\CopilotOrchestrator\\:\\:fetchDocumentReferences\\(\\) should return list\\<array\\{id\\: int, name\\: string, date\\: string, category\\: string\\}\\> but returns list\\<array\\<mixed\\>\\>\\.$#',
+    'count' => 1,
+    'path' => __DIR__ . '/../../interface/modules/custom_modules/oe-module-clinical-copilot/src/Service/CopilotOrchestrator.php',
+];
+$ignoreErrors[] = [
+    'message' => '#^Method OpenEMR\\\\Modules\\\\ClinicalCopilot\\\\Service\\\\DocumentStorageService\\:\\:getRawExtractions\\(\\) should return list\\<array\\{document_id\\: int, doc_type\\: string, extracted_data\\: array\\<string, mixed\\>\\}\\> but returns list\\<array\\{document_id\\: int, doc_type\\: string, extracted_data\\: array\\<mixed\\>\\}\\>\\.$#',
+    'count' => 1,
+    'path' => __DIR__ . '/../../interface/modules/custom_modules/oe-module-clinical-copilot/src/Service/DocumentStorageService.php',
+];
+$ignoreErrors[] = [
+    'message' => '#^Method OpenEMR\\\\Modules\\\\ClinicalCopilot\\\\Service\\\\LiveEvalLlmClient\\:\\:buildCitationsFromFixture\\(\\) should return list\\<array\\{id\\: string, tool\\: string, data\\: array\\<string, mixed\\>\\}\\> but returns list\\<array\\{id\\: non\\-falsy\\-string, tool\\: string, data\\: array\\<mixed\\>\\}\\>\\.$#',
+    'count' => 1,
+    'path' => __DIR__ . '/../../interface/modules/custom_modules/oe-module-clinical-copilot/src/Service/LiveEvalLlmClient.php',
+];
+$ignoreErrors[] = [
+    'message' => '#^Method OpenEMR\\\\Modules\\\\ClinicalCopilot\\\\Service\\\\PatientDataPrefetcher\\:\\:fetchAll\\(\\) should return array\\<string, array\\<string, mixed\\>\\> but returns array\\<string, array\\<mixed\\>\\>\\.$#',
+    'count' => 1,
+    'path' => __DIR__ . '/../../interface/modules/custom_modules/oe-module-clinical-copilot/src/Service/PatientDataPrefetcher.php',
+];
+$ignoreErrors[] = [
+    'message' => '#^Method OpenEMR\\\\Modules\\\\ClinicalCopilot\\\\Service\\\\PatientDataPrefetcher\\:\\:fetchOne\\(\\) should return array\\<string, mixed\\> but returns array\\<mixed, mixed\\>\\.$#',
+    'count' => 1,
+    'path' => __DIR__ . '/../../interface/modules/custom_modules/oe-module-clinical-copilot/src/Service/PatientDataPrefetcher.php',
+];
+$ignoreErrors[] = [
+    'message' => '#^Method OpenEMR\\\\Modules\\\\ClinicalCopilot\\\\Service\\\\SidecarClient\\:\\:extract\\(\\) should return array\\{extracted_data\\: array\\<string, mixed\\>\\|null, citations\\: list\\<array\\<string, mixed\\>\\>, tool_trace\\: list\\<array\\<string, mixed\\>\\>, error\\: string\\|null\\} but returns array\\<string, mixed\\>\\.$#',
+    'count' => 1,
+    'path' => __DIR__ . '/../../interface/modules/custom_modules/oe-module-clinical-copilot/src/Service/SidecarClient.php',
+];
+$ignoreErrors[] = [
+    'message' => '#^Method OpenEMR\\\\Modules\\\\ClinicalCopilot\\\\Service\\\\SidecarClient\\:\\:orchestrate\\(\\) should return array\\{final_answer\\: string\\|null, extracted_data\\: array\\<string, mixed\\>\\|null, evidence_chunks\\: list\\<array\\<string, mixed\\>\\>, citations\\: list\\<array\\<string, mixed\\>\\>, tool_trace\\: list\\<array\\<string, mixed\\>\\>, error\\: string\\|null\\} but returns array\\<string, mixed\\>\\.$#',
+    'count' => 1,
+    'path' => __DIR__ . '/../../interface/modules/custom_modules/oe-module-clinical-copilot/src/Service/SidecarClient.php',
+];
+$ignoreErrors[] = [
+    'message' => '#^Method OpenEMR\\\\Modules\\\\ClinicalCopilot\\\\Service\\\\SidecarClient\\:\\:post\\(\\) should return array\\<string, mixed\\>\\|null but returns array\\<mixed, mixed\\>\\|null\\.$#',
+    'count' => 1,
+    'path' => __DIR__ . '/../../interface/modules/custom_modules/oe-module-clinical-copilot/src/Service/SidecarClient.php',
+];
+$ignoreErrors[] = [
+    'message' => '#^Method OpenEMR\\\\Modules\\\\ClinicalCopilot\\\\Service\\\\SidecarClient\\:\\:retrieve\\(\\) should return array\\{evidence_chunks\\: list\\<array\\<string, mixed\\>\\>, citations\\: list\\<array\\<string, mixed\\>\\>, tool_trace\\: list\\<array\\<string, mixed\\>\\>\\} but returns array\\<string, mixed\\>\\.$#',
+    'count' => 1,
+    'path' => __DIR__ . '/../../interface/modules/custom_modules/oe-module-clinical-copilot/src/Service/SidecarClient.php',
+];
+$ignoreErrors[] = [
+    'message' => '#^Method OpenEMR\\\\Modules\\\\ClinicalCopilot\\\\Tests\\\\Eval\\\\EvalRunner\\:\\:buildMockResponse\\(\\) should return array\\{content\\: string, citations\\: list\\<array\\{id\\: string, tool\\: string, data\\: array\\<string, mixed\\>\\}\\>, tool_results\\: array\\<string, mixed\\>, verification\\: array\\<string, mixed\\>\\} but returns array\\<mixed\\>\\.$#',
+    'count' => 1,
+    'path' => __DIR__ . '/../../interface/modules/custom_modules/oe-module-clinical-copilot/tests/eval/EvalRunner.php',
+];
+$ignoreErrors[] = [
+    'message' => '#^Method OpenEMR\\\\Modules\\\\ClinicalCopilot\\\\Tests\\\\Eval\\\\EvalRunner\\:\\:buildMockResponse\\(\\) should return array\\{content\\: string, citations\\: list\\<array\\{id\\: string, tool\\: string, data\\: array\\<string, mixed\\>\\}\\>, tool_results\\: array\\<string, mixed\\>, verification\\: array\\<string, mixed\\>\\} but returns array\\{content\\: string, citations\\: array\\<mixed\\>, tool_results\\: array\\<mixed\\>, verification\\: array\\<mixed\\>\\}\\.$#',
+    'count' => 1,
+    'path' => __DIR__ . '/../../interface/modules/custom_modules/oe-module-clinical-copilot/tests/eval/EvalRunner.php',
+];
+$ignoreErrors[] = [
+    'message' => '#^Method OpenEMR\\\\Modules\\\\ClinicalCopilot\\\\Tests\\\\Eval\\\\EvalRunner\\:\\:loadFixture\\(\\) should return array\\<string, mixed\\>\\|null but returns array\\<mixed, mixed\\>\\|null\\.$#',
+    'count' => 1,
+    'path' => __DIR__ . '/../../interface/modules/custom_modules/oe-module-clinical-copilot/tests/eval/EvalRunner.php',
+];
+$ignoreErrors[] = [
+    'message' => '#^Method OpenEMR\\\\Modules\\\\ClinicalCopilot\\\\Tests\\\\Eval\\\\LiveEvalRunner\\:\\:loadFixtureData\\(\\) should return array\\<string, mixed\\> but returns array\\<mixed\\>\\.$#',
+    'count' => 1,
+    'path' => __DIR__ . '/../../interface/modules/custom_modules/oe-module-clinical-copilot/tests/eval/LiveEvalRunner.php',
+];
+$ignoreErrors[] = [
     'message' => '#^Method Comlink\\\\OpenEMR\\\\Modules\\\\TeleHealthModule\\\\Controller\\\\TeleHealthVideoRegistrationController\\:\\:shouldCreateRegistrationForProvider\\(\\) should return bool but returns mixed\\.$#',
     'count' => 1,
     'path' => __DIR__ . '/../../interface/modules/custom_modules/oe-module-comlink-telehealth/src/Controller/TeleHealthVideoRegistrationController.php',

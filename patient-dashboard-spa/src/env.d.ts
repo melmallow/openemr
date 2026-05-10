@@ -1,0 +1,12 @@
+/// <reference types="vite/client" />
+
+interface ImportMetaEnv {
+  readonly VITE_OIDC_ISSUER: string;
+  readonly VITE_OIDC_CLIENT_ID: string;
+  readonly VITE_FHIR_BASE: string;
+  readonly VITE_REST_BASE: string;
+}
+
+interface ImportMeta {
+  readonly env: ImportMetaEnv;
+}

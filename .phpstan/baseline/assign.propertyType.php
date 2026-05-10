@@ -107,6 +107,51 @@ $ignoreErrors[] = [
     'path' => __DIR__ . '/../../interface/main/calendar/modules/PostCalendar/pnuser.php',
 ];
 $ignoreErrors[] = [
+    'message' => '#^Property OpenEMR\\\\Modules\\\\ClinicalCopilot\\\\Observability\\\\LangFuseTracer\\:\\:\\$batch \\(list\\<array\\{id\\: string, type\\: string, timestamp\\: string, body\\: array\\<string, mixed\\>\\}\\>\\) does not accept non\\-empty\\-list\\<array\\{id\\: string, type\\: string, timestamp\\: string, body\\: mixed\\}\\>\\.$#',
+    'count' => 1,
+    'path' => __DIR__ . '/../../interface/modules/custom_modules/oe-module-clinical-copilot/src/Observability/LangFuseTracer.php',
+];
+$ignoreErrors[] = [
+    'message' => '#^Property OpenEMR\\\\Modules\\\\ClinicalCopilot\\\\Tests\\\\Unit\\\\EvalRunnerLangSmithTest\\:\\:\\$history \\(array\\<int, array\\<string, mixed\\>\\>\\) does not accept array\\|ArrayAccess\\<int, array\\>\\.$#',
+    'count' => 1,
+    'path' => __DIR__ . '/../../interface/modules/custom_modules/oe-module-clinical-copilot/tests/unit/EvalRunnerLangSmithTest.php',
+];
+$ignoreErrors[] = [
+    'message' => '#^Property OpenEMR\\\\Modules\\\\ClinicalCopilot\\\\Tests\\\\Unit\\\\LangFuseDatasetUploaderTest\\:\\:\\$history \\(array\\<int, array\\<string, mixed\\>\\>\\) does not accept array\\|ArrayAccess\\<int, array\\>\\.$#',
+    'count' => 1,
+    'path' => __DIR__ . '/../../interface/modules/custom_modules/oe-module-clinical-copilot/tests/unit/LangFuseDatasetUploaderTest.php',
+];
+$ignoreErrors[] = [
+    'message' => '#^Property OpenEMR\\\\Modules\\\\ClinicalCopilot\\\\Tests\\\\Unit\\\\LangFuseEvalReporterTest\\:\\:\\$history \\(array\\<int, array\\<string, mixed\\>\\>\\) does not accept array\\|ArrayAccess\\<int, array\\>\\.$#',
+    'count' => 1,
+    'path' => __DIR__ . '/../../interface/modules/custom_modules/oe-module-clinical-copilot/tests/unit/LangFuseEvalReporterTest.php',
+];
+$ignoreErrors[] = [
+    'message' => '#^Property OpenEMR\\\\Modules\\\\ClinicalCopilot\\\\Tests\\\\Unit\\\\LangFuseTracerTest\\:\\:\\$history \\(array\\<int, array\\<string, mixed\\>\\>\\) does not accept array\\|ArrayAccess\\<int, array\\>\\.$#',
+    'count' => 2,
+    'path' => __DIR__ . '/../../interface/modules/custom_modules/oe-module-clinical-copilot/tests/unit/LangFuseTracerTest.php',
+];
+$ignoreErrors[] = [
+    'message' => '#^Property OpenEMR\\\\Modules\\\\ClinicalCopilot\\\\Tests\\\\Unit\\\\LangSmithDatasetUploaderTest\\:\\:\\$history \\(array\\<int, array\\<string, mixed\\>\\>\\) does not accept array\\|ArrayAccess\\<int, array\\>\\.$#',
+    'count' => 1,
+    'path' => __DIR__ . '/../../interface/modules/custom_modules/oe-module-clinical-copilot/tests/unit/LangSmithDatasetUploaderTest.php',
+];
+$ignoreErrors[] = [
+    'message' => '#^Property OpenEMR\\\\Modules\\\\ClinicalCopilot\\\\Tests\\\\Unit\\\\LangSmithEvalReporterTest\\:\\:\\$history \\(array\\<int, array\\<string, mixed\\>\\>\\) does not accept array\\|ArrayAccess\\<int, array\\>\\.$#',
+    'count' => 1,
+    'path' => __DIR__ . '/../../interface/modules/custom_modules/oe-module-clinical-copilot/tests/unit/LangSmithEvalReporterTest.php',
+];
+$ignoreErrors[] = [
+    'message' => '#^Property OpenEMR\\\\Modules\\\\ClinicalCopilot\\\\Tests\\\\Unit\\\\LangSmithTracerTest\\:\\:\\$history \\(array\\<int, array\\<string, mixed\\>\\>\\) does not accept array\\|ArrayAccess\\<int, array\\>\\.$#',
+    'count' => 2,
+    'path' => __DIR__ . '/../../interface/modules/custom_modules/oe-module-clinical-copilot/tests/unit/LangSmithTracerTest.php',
+];
+$ignoreErrors[] = [
+    'message' => '#^Property OpenEMR\\\\Modules\\\\ClinicalCopilot\\\\Tests\\\\Unit\\\\LiveEvalLlmClientTest\\:\\:\\$history \\(array\\<int, array\\<string, mixed\\>\\>\\) does not accept array\\|ArrayAccess\\<int, array\\>\\.$#',
+    'count' => 1,
+    'path' => __DIR__ . '/../../interface/modules/custom_modules/oe-module-clinical-copilot/tests/unit/LiveEvalLlmClientTest.php',
+];
+$ignoreErrors[] = [
     'message' => '#^Property Comlink\\\\OpenEMR\\\\Modules\\\\TeleHealthModule\\\\Events\\\\TelehealthNotificationSendEvent\\:\\:\\$pid \\(int\\) does not accept mixed\\.$#',
     'count' => 1,
     'path' => __DIR__ . '/../../interface/modules/custom_modules/oe-module-comlink-telehealth/src/Events/TelehealthNotificationSendEvent.php',
