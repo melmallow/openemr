@@ -146,14 +146,21 @@ if (!isset($token)) {
 
             /** @var list<string> $scopeIdentifiers */
             $scopeIdentifiers = $client->getScopes();
-            $scopes = array_map(static fn(string $id): ScopeEntity => ScopeEntity::createFromString($id), $scopeIdentifiers);
+            $scopes = array_map(ScopeEntity::createFromString(...), $scopeIdentifiers);
 
             $oeSiteDir = OEGlobalsBag::getInstance()->getString('OE_SITE_DIR');
             $oauth2KeyConfig = new OAuth2KeyConfig($oeSiteDir);
             $oauth2KeyConfig->configKeyPairs();
+            $keyPath = $oauth2KeyConfig->getPrivateKeyLocation();
+            $passPhrase = $oauth2KeyConfig->getPassPhrase();
+            if (!is_string($keyPath)) {
+                http_response_code(500);
+                echo json_encode(['error' => 'OAuth2 private key not configured']);
+                exit;
+            }
             $privateKey = new CryptKey(
-                (string) $oauth2KeyConfig->getPrivateKeyLocation(),
-                $oauth2KeyConfig->getPassPhrase() !== null ? (string) $oauth2KeyConfig->getPassPhrase() : null
+                $keyPath,
+                is_string($passPhrase) ? $passPhrase : null
             );
 
             $serverConfig = new ServerConfig();
@@ -184,11 +191,13 @@ if (!isset($token)) {
                 }
             }
 
-            /** @var list<string> */
-            $scopeStrings = array_map(
-                static fn(ScopeEntity $s): string => (string) $s->getIdentifier(),
-                $scopes
-            );
+            $scopeStrings = [];
+            foreach ($scopes as $s) {
+                $id = $s->getIdentifier();
+                if (is_string($id)) {
+                    $scopeStrings[] = $id;
+                }
+            }
             $trustedUserService = new TrustedUserService();
             $trustedUserService->saveTrustedUser(
                 $clientId,
