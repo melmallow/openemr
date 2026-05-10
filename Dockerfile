@@ -9,8 +9,8 @@ COPY patient-dashboard-spa/ .
 ARG VITE_FHIR_BASE=/apis/default/fhir
 ARG VITE_REST_BASE=/apis/default/api
 ARG VITE_OIDC_ISSUER=
-ARG VITE_OIDC_CLIENT_ID
-ARG VITE_OIDC_EMBEDDED_CLIENT_ID
+ARG VITE_OIDC_CLIENT_ID=patient-dashboard-spa-prod
+ARG VITE_OIDC_EMBEDDED_CLIENT_ID=patient-dashboard-spa-prod
 ARG VITE_BASE_PATH=/patient-dashboard/
 
 ENV VITE_FHIR_BASE=${VITE_FHIR_BASE}
@@ -30,14 +30,11 @@ COPY interface/modules/custom_modules/oe-module-clinical-copilot \
      /var/www/localhost/htdocs/openemr/interface/modules/custom_modules/oe-module-clinical-copilot
 
 # Overlay customized OpenEMR files onto the base image
-COPY interface/main/tabs/js/tabs_view_model.js /var/www/localhost/htdocs/openemr/interface/main/tabs/js/tabs_view_model.js
+COPY interface/main/tabs/ /var/www/localhost/htdocs/openemr/interface/main/tabs/
 COPY interface/main/main_screen.php /var/www/localhost/htdocs/openemr/interface/main/main_screen.php
 COPY interface/session_bridge.php /var/www/localhost/htdocs/openemr/interface/session_bridge.php
-COPY interface/new/new_comprehensive.php /var/www/localhost/htdocs/openemr/interface/new/new_comprehensive.php
-COPY interface/new/new_comprehensive_save.php /var/www/localhost/htdocs/openemr/interface/new/new_comprehensive_save.php
-COPY interface/new/new_patient_save.php /var/www/localhost/htdocs/openemr/interface/new/new_patient_save.php
-COPY interface/new/new_search_popup.php /var/www/localhost/htdocs/openemr/interface/new/new_search_popup.php
-COPY templates/patient_finder/finder.html.twig /var/www/localhost/htdocs/openemr/templates/patient_finder/finder.html.twig
+COPY interface/new/ /var/www/localhost/htdocs/openemr/interface/new/
+COPY templates/patient_finder/ /var/www/localhost/htdocs/openemr/templates/patient_finder/
 
 # Copy the Patient Dashboard SPA into the webroot
 COPY --from=spa-build /spa/dist/ /var/www/localhost/htdocs/openemr/patient-dashboard/
