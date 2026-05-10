@@ -39,3 +39,4 @@ class CopilotState(TypedDict, total=False):
     # Keys: citation_present, no_phi_in_response, schema_valid,
     #       missing_data_acknowledged, passed, failures.
     eval_outcome: dict | None
+    retrieval_collection: str  # "guidelines" | "prognosis" | "both"

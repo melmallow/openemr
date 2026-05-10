@@ -100,6 +100,43 @@ class TestHybridRetriever:
         # All 3 unique chunks should be present
         assert len(fused) == 3
 
+    def test_collection_name_parameter_used(self) -> None:
+        """Retriever uses the provided collection_name for Chroma queries."""
+        mock_collection = MagicMock()
+        mock_collection.query.return_value = {
+            "ids": [["chunk_001"]],
+            "documents": [["Prognosis data..."]],
+            "metadatas": [[{"guideline": "SEER", "source_file": "seer.txt", "chunk_index": 0}]],
+            "distances": [[0.1]],
+        }
+
+        mock_rerank_result = MagicMock()
+        mock_rerank_result.results = [
+            MagicMock(index=0, relevance_score=0.9),
+        ]
+
+        with patch("app.rag.retriever.cohere.ClientV2") as mock_cohere_cls:
+            mock_co = MagicMock()
+            mock_embed_response = MagicMock()
+            mock_embed_response.embeddings.float_ = [[0.1] * 1024]
+            mock_co.embed.return_value = mock_embed_response
+            mock_co.rerank.return_value = mock_rerank_result
+            mock_cohere_cls.return_value = mock_co
+
+            with patch("app.rag.retriever.chromadb.PersistentClient") as mock_chroma_cls:
+                mock_client = MagicMock()
+                mock_client.get_collection.return_value = mock_collection
+                mock_chroma_cls.return_value = mock_client
+
+                retriever = HybridRetriever(
+                    cohere_api_key="test",
+                    chroma_persist_dir="/tmp/test",
+                    collection_name="prognosis",
+                )
+                retriever.retrieve("survival rate", top_k=1)
+
+        mock_client.get_collection.assert_called_with("prognosis")
+
     def test_sparse_search_returns_results(self) -> None:
         """BM25 sparse search returns matching chunks."""
         import json

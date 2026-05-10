@@ -37,6 +37,10 @@ final class UseCaseClassifier
             return 'preventive_care';
         }
 
+        if (str_contains($n, 'prognosis') || str_contains($n, 'prognostic') || str_contains($n, 'survival rate') || str_contains($n, 'life expectancy') || str_contains($n, 'staging') || str_contains($n, 'mortality') || str_contains($n, 'nyha') || str_contains($n, 'charlson') || str_contains($n, 'meld') || str_contains($n, 'gold stag')) {
+            return 'prognosis';
+        }
+
         return 'general';
     }
 }

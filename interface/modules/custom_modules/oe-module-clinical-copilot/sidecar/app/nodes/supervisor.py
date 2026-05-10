@@ -56,6 +56,37 @@ def _needs_guideline_evidence(message: str) -> bool:
     return any(p.search(message) for p in _GUIDELINE_PATTERNS)
 
 
+# ---------------------------------------------------------------------------
+# Prognostic-intent classifier
+# ---------------------------------------------------------------------------
+_PROGNOSTIC_PATTERNS: list[re.Pattern[str]] = [
+    re.compile(p, re.IGNORECASE)
+    for p in [
+        r"\bprogno(?:sis|stic)\b",
+        r"\bsurvival\s+rate\b",
+        r"\blife\s+expectancy\b",
+        r"\bmortality\b",
+        r"\bstaging\b",
+        r"\bNYHA\b",
+        r"\bCharlson\b",
+        r"\bMELD\b",
+        r"\bChild.Pugh\b",
+        r"\bGOLD\s+stage\b",
+        r"\bAPACHE\b",
+        r"\bFramingham\b",
+        r"\bASCVD\b",
+        r"\b(?:5|10|five|ten).year\s+survival\b",
+        r"\bmedian\s+survival\b",
+        r"\bexpected\s+(?:outcome|course)\b",
+    ]
+]
+
+
+def _needs_prognostic_evidence(message: str) -> bool:
+    """Return True when the user's message signals a request for prognostic information."""
+    return any(p.search(message) for p in _PROGNOSTIC_PATTERNS)
+
+
 def supervisor(state: CopilotState) -> CopilotState:
     """Route to the next worker based on pipeline state and question intent.
 
@@ -84,6 +115,7 @@ def supervisor(state: CopilotState) -> CopilotState:
             "has_extracted": has_extracted,
             "has_evidence": has_evidence,
             "message_length": len(message),
+            "prognostic_intent_detected": _needs_prognostic_evidence(message),
         },
     ) as span_info:
         decisions: list[str] = []
@@ -94,10 +126,27 @@ def supervisor(state: CopilotState) -> CopilotState:
             decisions.append("intake_extractor")
             reasons.append("Document present, extraction needed")
 
-        # Step 2: Retrieve guideline evidence only when the question asks for it
-        if not has_evidence and _needs_guideline_evidence(message):
+        # Step 2: Retrieve evidence when the question asks for guidelines or prognosis
+        needs_guideline = not has_evidence and _needs_guideline_evidence(message)
+        needs_prognostic = _needs_prognostic_evidence(message)
+
+        if needs_guideline:
             decisions.append("evidence_retriever")
             reasons.append("Guideline intent detected")
+
+        if needs_prognostic and "evidence_retriever" not in decisions:
+            decisions.append("evidence_retriever")
+            reasons.append("Prognostic intent detected")
+        elif needs_prognostic:
+            reasons.append("Prognostic intent detected")
+
+        # Determine retrieval collection
+        if needs_guideline and needs_prognostic:
+            retrieval_collection = "both"
+        elif needs_prognostic:
+            retrieval_collection = "prognosis"
+        else:
+            retrieval_collection = "guidelines"
 
         # Step 3: No workers needed — go straight to synthesizer for data lookups
         if not decisions:
@@ -132,5 +181,6 @@ def supervisor(state: CopilotState) -> CopilotState:
         **state,
         "tool_trace": tool_trace,
         "_next": decisions,
+        "retrieval_collection": retrieval_collection,
         "parent_observation_id": span_info.get("span_id", "") or state.get("parent_observation_id", ""),
     }

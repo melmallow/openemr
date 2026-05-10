@@ -1,0 +1,71 @@
+GOLD COPD CLASSIFICATION AND PROGNOSIS
+========================================
+
+Source: Global Initiative for Chronic Obstructive Lung Disease (GOLD) 2024 Report
+
+DIAGNOSIS
+----------
+COPD is confirmed by post-bronchodilator spirometry showing FEV1/FVC < 0.70.
+Severity is then classified by both airflow limitation and clinical assessment.
+
+SPIROMETRIC CLASSIFICATION (AIRFLOW LIMITATION SEVERITY)
+---------------------------------------------------------
+Based on post-bronchodilator FEV1 (% predicted):
+
+  Grade  | Severity      | FEV1 (% predicted)
+  -------|---------------|---------------------
+  GOLD 1 | Mild          | >= 80%
+  GOLD 2 | Moderate      | 50-79%
+  GOLD 3 | Severe        | 30-49%
+  GOLD 4 | Very Severe   | < 30%
+
+ABE ASSESSMENT GROUPS (GOLD 2024)
+----------------------------------
+The 2024 revision replaced the former ABCD groups with ABE grouping:
+
+  Group | Exacerbations (past year)         | Symptoms (mMRC/CAT)
+  ------|-----------------------------------|---------------------
+  A     | 0-1 (not leading to hospital)     | Low (mMRC 0-1, CAT <10)
+  B     | 0-1 (not leading to hospital)     | High (mMRC >= 2, CAT >= 10)
+  E     | >= 2, or >= 1 leading to hospital | Any symptom level
+
+- Group E ("Exacerbator") replaces former groups C and D
+- Group E patients are at highest risk and warrant intensified therapy
+- Initial treatment for Group E: LABA+LAMA; consider LABA+LAMA+ICS if
+  eosinophils >= 300 cells/uL
+
+PROGNOSTIC DATA
+----------------
+Survival by GOLD spirometric grade (approximate):
+
+  GOLD Grade | Median Survival  | 5-Year Survival
+  -----------|------------------|------------------
+  GOLD 1     | > 10 years       | ~80%
+  GOLD 2     | ~8-10 years      | ~60-70%
+  GOLD 3     | ~5-7 years       | ~40-55%
+  GOLD 4     | ~3-4 years       | ~20-30%
+
+Key prognostic factors:
+- FEV1 < 30% predicted: significantly reduced survival
+- Frequent exacerbations (>= 2/year): increased mortality risk
+- Low BMI (< 21 kg/m2): independent predictor of mortality
+- Exercise capacity (6-minute walk distance < 350m): poor prognosis
+- BODE Index (BMI, Obstruction, Dyspnea, Exercise) is the best validated
+  multidimensional prognostic tool for COPD
+
+BODE INDEX SCORING
+-------------------
+  BODE Score | 4-Year Mortality
+  -----------|-----------------
+  0-2        | ~15%
+  3-4        | ~30%
+  5-6        | ~40%
+  7-10       | ~80%
+
+COMORBIDITIES AFFECTING PROGNOSIS
+----------------------------------
+- Cardiovascular disease (most common cause of death in mild-moderate COPD)
+- Lung cancer
+- Osteoporosis
+- Depression and anxiety
+- Diabetes mellitus

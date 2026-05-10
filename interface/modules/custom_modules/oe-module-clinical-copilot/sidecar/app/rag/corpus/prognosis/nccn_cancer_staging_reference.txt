@@ -1,0 +1,71 @@
+NCCN CANCER STAGING REFERENCE — TNM SYSTEM
+============================================
+
+Source: AJCC Cancer Staging Manual, 8th Edition (2018)
+Used by: NCCN Clinical Practice Guidelines
+
+TNM STAGING COMPONENTS
+-----------------------
+The TNM system is the most widely used cancer staging framework worldwide.
+
+T — Primary Tumor:
+  TX: Primary tumor cannot be assessed
+  T0: No evidence of primary tumor
+  Tis: Carcinoma in situ (pre-invasive)
+  T1: Small tumor, limited invasion
+  T2: Larger tumor or greater local invasion
+  T3: Tumor extends into adjacent structures
+  T4: Tumor invades adjacent organs or major structures
+
+N — Regional Lymph Nodes:
+  NX: Regional lymph nodes cannot be assessed
+  N0: No regional lymph node metastasis
+  N1: Metastasis in 1-3 regional lymph nodes
+  N2: Metastasis in 4-9 regional lymph nodes
+  N3: Metastasis in 10 or more regional lymph nodes
+
+M — Distant Metastasis:
+  M0: No distant metastasis
+  M1: Distant metastasis present (subdivided by site in some cancers)
+
+Note: Exact T, N size/number criteria vary by cancer type.
+
+STAGE GROUPINGS AND GENERAL PROGNOSIS
+---------------------------------------
+
+  Stage  | General TNM       | Prognostic Implication
+  -------|-------------------|----------------------------------------------
+  0      | Tis, N0, M0       | Pre-invasive; excellent prognosis, often curable
+  I      | T1-T2, N0, M0     | Early-stage; high cure rates with surgery alone
+  II     | T2-T3, N0-N1, M0  | Locally advanced; curative intent treatment
+  III    | T3-T4, N1-N2, M0  | Regionally advanced; multimodal therapy needed
+  IV     | Any T, Any N, M1  | Metastatic; generally incurable, palliative intent
+
+STAGING MODIFIERS
+------------------
+- c (clinical): Based on physical exam, imaging, biopsy
+- p (pathological): Based on surgical resection and pathology
+- y: After neoadjuvant therapy
+- r: Recurrent tumor after disease-free interval
+
+PROGNOSTIC FACTORS BEYOND TNM
+------------------------------
+Modern staging increasingly incorporates:
+- Tumor grade (differentiation)
+- Biomarkers (ER/PR/HER2 in breast, EGFR/ALK in lung)
+- Genomic assays (Oncotype DX, MammaPrint)
+- Performance status (ECOG/Karnofsky)
+- Age and comorbidities
+
+GENERAL 5-YEAR SURVIVAL BY STAGE (APPROXIMATE)
+------------------------------------------------
+These vary significantly by cancer type but illustrate the pattern:
+
+  Stage I:   80-95%
+  Stage II:  60-85%
+  Stage III: 30-60%
+  Stage IV:  5-25%
+
+Higher-stage disease at diagnosis is associated with lower survival across
+virtually all solid tumor types. Early detection through screening improves
+stage distribution and population-level survival.

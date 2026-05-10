@@ -1,0 +1,77 @@
+NYHA HEART FAILURE FUNCTIONAL CLASSIFICATION
+===============================================
+
+Source: New York Heart Association (NYHA); ACC/AHA Heart Failure Guidelines 2022
+
+OVERVIEW
+---------
+The NYHA classification categorizes heart failure patients by their functional
+capacity — the degree to which symptoms (dyspnea, fatigue, palpitations,
+angina) limit physical activity. It is subjective, assessed by the clinician,
+and can change over time with treatment or disease progression.
+
+NYHA FUNCTIONAL CLASSES
+-------------------------
+
+Class I — No Limitation
+  - No symptoms with ordinary physical activity
+  - Patients can perform all usual activities without fatigue, dyspnea,
+    or palpitations
+  - Heart disease is present but asymptomatic
+
+Class II — Slight Limitation
+  - Comfortable at rest
+  - Ordinary physical activity (walking uphill, climbing stairs, housework)
+    results in fatigue, dyspnea, or palpitations
+  - Mild symptoms with moderate exertion
+
+Class III — Marked Limitation
+  - Comfortable only at rest
+  - Less than ordinary activity (walking on level ground, minimal exertion)
+    causes fatigue, dyspnea, or palpitations
+  - Significant functional impairment
+
+Class IV — Unable to Carry On Any Physical Activity
+  - Symptoms of heart failure present at rest
+  - Any physical activity causes increased discomfort
+  - May be bedbound or chair-bound
+  - Symptoms worsen with any exertion
+
+PROGNOSTIC DATA BY NYHA CLASS
+-------------------------------
+
+  NYHA Class | 1-Year Mortality | 5-Year Mortality
+  -----------|------------------|------------------
+  I          | 5-10%            | 15-20%
+  II         | 10-15%           | 25-35%
+  III        | 15-25%           | 50-60%
+  IV         | 30-50%           | 70-80%
+
+- NYHA class is an independent predictor of mortality
+- Patients can move between classes with treatment
+- Improvement from Class III/IV to Class II with medical therapy is
+  associated with significant survival benefit
+
+ACC/AHA HEART FAILURE STAGES
+------------------------------
+The ACC/AHA staging system complements NYHA and is NOT interchangeable:
+
+  Stage | Description                                  | NYHA Overlap
+  ------|----------------------------------------------|-------------
+  A     | At risk, no structural disease or symptoms   | None
+  B     | Structural disease, never symptomatic        | Class I
+  C     | Structural disease with current/prior symptoms| Class I-IV
+  D     | Refractory HF requiring specialized care     | Class IV
+
+Key difference: ACC/AHA stages only progress forward (A to D), while NYHA
+classes can improve or worsen with therapy.
+
+KEY PROGNOSTIC FACTORS IN HEART FAILURE
+-----------------------------------------
+- Ejection fraction: HFrEF (EF <= 40%) vs HFpEF (EF >= 50%)
+- BNP/NT-proBNP levels (higher = worse prognosis)
+- Peak VO2 on cardiopulmonary exercise testing
+- Renal function (cardiorenal syndrome worsens prognosis)
+- Age, diabetes, anemia, hyponatremia
+- Response to guideline-directed medical therapy (GDMT)
+- ICD/CRT eligibility and implantation

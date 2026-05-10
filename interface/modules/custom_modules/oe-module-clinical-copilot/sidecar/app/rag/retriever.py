@@ -26,14 +26,17 @@ class HybridRetriever:
         chroma_persist_dir: str,
         dense_top_k: int = 20,
         sparse_top_k: int = 20,
+        collection_name: str = COLLECTION_NAME,
     ) -> None:
         self._co = cohere.ClientV2(api_key=cohere_api_key)
         self._chroma = chromadb.PersistentClient(path=chroma_persist_dir)
+        self._collection_name = collection_name
         self._dense_top_k = dense_top_k
         self._sparse_top_k = sparse_top_k
 
         # Load BM25 index
-        bm25_path = Path(chroma_persist_dir) / BM25_INDEX_FILE
+        bm25_filename = f"bm25_index_{collection_name}.json" if collection_name != COLLECTION_NAME else BM25_INDEX_FILE
+        bm25_path = Path(chroma_persist_dir) / bm25_filename
         if bm25_path.exists():
             data = json.loads(bm25_path.read_text(encoding="utf-8"))
             self._bm25_docs: list[str] = data["documents"]
@@ -91,7 +94,7 @@ class HybridRetriever:
     def _dense_search(self, query: str) -> list[dict[str, Any]]:
         """Embed query and retrieve nearest neighbors from ChromaDB."""
         try:
-            collection = self._chroma.get_collection(COLLECTION_NAME)
+            collection = self._chroma.get_collection(self._collection_name)
         except (ValueError, Exception) as e:
             logger.warning("ChromaDB collection not found: %s", e)
             return []

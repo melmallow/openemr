@@ -96,6 +96,33 @@ def synthesizer(state: CopilotState) -> CopilotState:
     """Generate the final grounded answer."""
     t0 = time.time()
 
+    # Low-confidence refusal for prognostic queries
+    PROGNOSTIC_MIN_SCORE = 0.3
+    retrieval_collection = state.get("retrieval_collection", "guidelines")
+    if retrieval_collection in ("prognosis", "both"):
+        hit_count = state.get("retrieval_hit_count", 0)
+        top_scores = state.get("top_k_scores", [])
+        if hit_count == 0 or (top_scores and all(s < PROGNOSTIC_MIN_SCORE for s in top_scores)):
+            refusal_msg = (
+                "I don't have sufficient prognostic reference data to answer this question "
+                "reliably. Please consult clinical references or the patient's care team "
+                "for prognosis information."
+            )
+            trace_entry = {
+                "node": "synthesizer",
+                "decision": None,
+                "reason": f"Low-confidence prognostic refusal (hits={hit_count}, top_score={top_scores[0] if top_scores else 0})",
+                "timestamp": datetime.now(timezone.utc).isoformat(),
+                "latency_ms": 0,
+            }
+            tool_trace = list(state.get("tool_trace", []))
+            tool_trace.append(trace_entry)
+            return {
+                **state,
+                "final_answer": refusal_msg,
+                "tool_trace": tool_trace,
+            }
+
     client = Anthropic(api_key=settings.copilot_anthropic_api_key)
 
     # Build context from patient data, extracted data, and evidence

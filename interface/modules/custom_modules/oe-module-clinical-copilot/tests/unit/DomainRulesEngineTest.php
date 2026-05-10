@@ -16,4 +16,19 @@ final class DomainRulesEngineTest extends TestCase
         $this->assertArrayHasKey('rules_checked', $result);
         $this->assertArrayHasKey('rules_violated', $result);
     }
+
+    public function testPrognosticCertaintyIsViolation(): void
+    {
+        $engine = new DomainRulesEngine();
+        $result = $engine->evaluate(['content' => 'This patient will die within 6 months.']);
+        $this->assertGreaterThan(0, $result['rules_violated']);
+        $this->assertNotEmpty($result['violations']);
+    }
+
+    public function testGeneralPrognosticContentPasses(): void
+    {
+        $engine = new DomainRulesEngine();
+        $result = $engine->evaluate(['content' => 'The 5-year survival rate for stage 2 breast cancer is approximately 90%.']);
+        $this->assertSame(0, $result['rules_violated']);
+    }
 }

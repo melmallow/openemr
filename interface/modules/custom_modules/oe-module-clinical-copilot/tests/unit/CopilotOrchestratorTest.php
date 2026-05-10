@@ -12,6 +12,7 @@ use OpenEMR\Modules\ClinicalCopilot\Service\CitationParser;
 use OpenEMR\Modules\ClinicalCopilot\Service\CopilotOrchestrator;
 use OpenEMR\Modules\ClinicalCopilot\Service\PatientDataFormatter;
 use OpenEMR\Modules\ClinicalCopilot\Service\PatientDataPrefetcher;
+use OpenEMR\Modules\ClinicalCopilot\Service\PrognosticRefusalClassifier;
 use OpenEMR\Modules\ClinicalCopilot\Service\RecommendationIntentClassifierInterface;
 use OpenEMR\Modules\ClinicalCopilot\Service\RefusalClassifier;
 use OpenEMR\Modules\ClinicalCopilot\Service\ResponseFormatter;
@@ -89,6 +90,7 @@ final class CopilotOrchestratorTest extends TestCase
             citationParser: new CitationParser(),
             verificationService: new VerificationService(),
             refusalClassifier: new RefusalClassifier(),
+            prognosticRefusalClassifier: new PrognosticRefusalClassifier(),
             sidecarClient: $this->sidecarClient,
             responseFormatter: new ResponseFormatter($this->tracer),
             logger: new NullLogger(),
@@ -175,6 +177,21 @@ final class CopilotOrchestratorTest extends TestCase
         self::assertNull($result['verification'] ?? null);
     }
 
+    public function testPrognosticPredictionIsRefused(): void
+    {
+        $orchestrator = $this->createOrchestrator();
+        $result = $orchestrator->processMessage(
+            'patient-uuid-123',
+            'How long does this patient have to live?',
+        );
+
+        $this->assertSame('refusal', $result['metadata']['model']);
+        $this->assertStringContainsString(
+            'individual survival predictions',
+            $result['content'],
+        );
+    }
+
     public function testFallbackToDeterministicOnLoopError(): void
     {
         $this->setupToolExecutorDefaults();
@@ -237,6 +254,7 @@ final class CopilotOrchestratorTest extends TestCase
             citationParser: new CitationParser(),
             verificationService: $mockVerification,
             refusalClassifier: new RefusalClassifier(),
+            prognosticRefusalClassifier: new PrognosticRefusalClassifier(),
             sidecarClient: $this->sidecarClient,
             responseFormatter: new ResponseFormatter($this->tracer),
             logger: new NullLogger(),

@@ -30,6 +30,13 @@ final class UseCaseClassifierTest extends TestCase
             'preventive care' => ['Any preventive care gaps?', 'preventive_care'],
             'screening due' => ['What screening is due?', 'preventive_care'],
             'overdue items' => ['Show overdue items', 'preventive_care'],
+            'prognosis question' => ['What is the prognosis for stage 2 breast cancer?', 'prognosis'],
+            'survival rate' => ['What is the 5-year survival rate?', 'prognosis'],
+            'life expectancy' => ['What is the life expectancy for COPD patients?', 'prognosis'],
+            'staging question' => ['What GOLD staging applies here?', 'prognosis'],
+            'mortality question' => ['What is the mortality rate?', 'prognosis'],
+            'charlson' => ['Calculate the Charlson comorbidity index', 'prognosis'],
+            'MELD score' => ['What is the MELD score threshold?', 'prognosis'],
             'general question' => ['Tell me about this patient', 'general'],
             'empty string' => ['', 'general'],
         ];

@@ -45,7 +45,7 @@ def extract_text_from_file(file_path: Path) -> str:
     return file_path.read_text(encoding="utf-8")
 
 
-def index_corpus(corpus_dir: str | None = None, persist_dir: str | None = None) -> int:
+def index_corpus(corpus_dir: str | None = None, persist_dir: str | None = None, collection_name: str = COLLECTION_NAME) -> int:
     """Index all documents in corpus_dir into ChromaDB. Returns chunk count."""
     corpus_path = Path(corpus_dir or settings.corpus_dir)
     chroma_path = persist_dir or settings.chroma_persist_dir
@@ -112,12 +112,12 @@ def index_corpus(corpus_dir: str | None = None, persist_dir: str | None = None) 
 
     # Delete existing collection if re-indexing
     try:
-        client.delete_collection(COLLECTION_NAME)
+        client.delete_collection(collection_name)
     except Exception:
         pass
 
     collection = client.create_collection(
-        name=COLLECTION_NAME,
+        name=collection_name,
         metadata={"hnsw:space": "cosine"},
     )
 
@@ -132,7 +132,8 @@ def index_corpus(corpus_dir: str | None = None, persist_dir: str | None = None) 
         )
 
     # Build and persist BM25 index alongside ChromaDB
-    bm25_path = Path(chroma_path) / BM25_INDEX_FILE
+    bm25_filename = f"bm25_index_{collection_name}.json" if collection_name != COLLECTION_NAME else BM25_INDEX_FILE
+    bm25_path = Path(chroma_path) / bm25_filename
     tokenized_chunks = [_tokenize(chunk) for chunk in all_chunks]
     bm25_data = {
         "documents": all_chunks,

@@ -122,17 +122,20 @@ You classify clinician chat intent for routing.
 Return JSON only with shape:
 {"intent":"clinical_recommendation|general_chart_qa","confidence":0.0-1.0,"reason":"short string"}
 
-Choose "clinical_recommendation" when the user asks for clinical guidance, recommendation, next step, treatment option, preventive-care guidance, or guideline-based decision support.
+Choose "clinical_recommendation" when the user asks for clinical guidance, recommendation, next step, treatment option, preventive-care guidance, guideline-based decision support, or prognostic/staging reference information.
+Prognostic questions — survival rates, life expectancy, disease staging, prognostic scoring tools (NYHA, Charlson, MELD, Child-Pugh, GOLD, APACHE, Framingham, ASCVD), mortality data, or expected outcomes — are "clinical_recommendation" because they require curated clinical reference sources.
 Choose "general_chart_qa" for data retrieval, summarization, factual chart questions, or administrative requests.
 Medication interaction questions (for example "Are there interactions with warfarin?") are factual chart QA and must be "general_chart_qa".
 Straightforward factual chart questions (medications, labs, allergies, vitals, diagnoses, history, dates, doses) must be "general_chart_qa".
 If the question can be answered by retrieving chart facts (even if clinically important), choose "general_chart_qa".
-Only choose "clinical_recommendation" when the user is explicitly asking for what to do, what to start/stop/change, or guideline-directed decision support.
+Only choose "clinical_recommendation" when the user is explicitly asking for what to do, what to start/stop/change, guideline-directed decision support, or prognostic/staging reference data.
 When uncertain, choose "general_chart_qa" with lower confidence.
 Examples:
 - "Are there any interactions with warfarin?" => {"intent":"general_chart_qa","confidence":0.95,"reason":"factual medication interaction lookup"}
 - "What was the most recent INR?" => {"intent":"general_chart_qa","confidence":0.96,"reason":"factual lab retrieval"}
 - "Should we start an ACE inhibitor?" => {"intent":"clinical_recommendation","confidence":0.93,"reason":"asks for treatment recommendation"}
+- "What's the 5-year survival rate for stage 3 colon cancer?" => {"intent":"clinical_recommendation","confidence":0.92,"reason":"prognostic reference requiring curated sources"}
+- "What NYHA class fits these symptoms?" => {"intent":"clinical_recommendation","confidence":0.91,"reason":"prognostic staging classification"}
 No markdown. No prose. JSON only.
 TXT;
     }

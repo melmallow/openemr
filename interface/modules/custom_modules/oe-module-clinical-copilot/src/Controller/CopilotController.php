@@ -701,9 +701,9 @@ final readonly class CopilotController
             if (!d.getElementById("beta-dashboard-banner")) {
                 var b = d.createElement("div");
                 b.id = "beta-dashboard-banner";
-                b.style.cssText = "background:linear-gradient(135deg,#d4edda,#c3e6cb);border-bottom:1px solid #28a745;padding:10px 16px;font-family:system-ui,sans-serif;font-size:13px;color:#155724;";
+                b.style.cssText = "background:linear-gradient(135deg,#f3edf8,#ebe4f4);border-bottom:1px solid #d4c6e8;padding:10px 16px;font-family:system-ui,sans-serif;font-size:13px;color:#4a2d6b;";
                 b.innerHTML = '<div style="display:flex;align-items:center;gap:8px;">'
-                    + '<span style="background:#28a745;color:white;padding:2px 8px;border-radius:10px;font-weight:600;font-size:10px;letter-spacing:0.5px;flex-shrink:0;">BETA</span>'
+                    + '<span style="background:#7b1fa2;color:white;padding:2px 8px;border-radius:10px;font-weight:600;font-size:10px;letter-spacing:0.5px;flex-shrink:0;">BETA</span>'
                     + '<span><strong>New Patient Dashboard</strong> \u2014 Now with a Vitals card with trend indicators, plus drag-and-drop customizable layouts.</span>'
                     + '</div>'
                     + '<div style="margin-top:4px;font-size:12px;opacity:0.75;">'

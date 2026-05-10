@@ -21,7 +21,7 @@ This module provides an AI-assisted, read-only clinical copilot for OpenEMR.
 | **Runtime** | PHP module only | PHP module + Python sidecar (FastAPI) |
 | **Document upload** | ✗ Not supported | ✓ PDF lab reports and intake forms |
 | **Structured extraction** | ✗ None | ✓ Pydantic schemas (LabReport, IntakeForm) |
-| **Guideline retrieval** | ✗ None | ✓ Hybrid RAG (BM25 + Cohere + rerank) |
+| **Guideline retrieval** | ✗ None | ✓ Hybrid RAG (BM25 + Cohere + rerank) over guidelines and prognostic corpus |
 | **Multi-agent graph** | ✗ Single LLM call | ✓ LangGraph: supervisor → intake_extractor / evidence_retriever → synthesizer |
 | **Citations** | Text labels only | ✓ Structured citation contract with PDF bounding-box overlay |
 | **Click-to-source UI** | ✗ None | ✓ In-panel PDF viewer with highlight at cited region |
@@ -44,6 +44,8 @@ Week 2 adds a Python sidecar that the PHP layer calls for two new capabilities:
 **Document extraction** — when a clinician attaches a PDF, PHP base64-encodes it and calls `POST /orchestrate` on the sidecar. The sidecar's LangGraph supervisor routes to `intake_extractor`, which uses pdfplumber (text-native PDFs) or Claude Vision (scanned PDFs) to extract a structured `LabReport` or `IntakeForm` Pydantic model. Each extracted field carries a source citation with PDF bounding-box coordinates. PHP then writes the structured facts back into OpenEMR's tables via `DocumentStorageService`.
 
 **Guideline retrieval** — when a question contains clinical guidance patterns (`should`, `recommend`, `first-line`, etc.), the supervisor also routes to `evidence_retriever`, which runs a hybrid BM25 + Cohere embedding search over a four-guideline corpus, fuses results with Reciprocal Rank Fusion, and reranks with Cohere Rerank. The top-5 chunks are passed to the `synthesizer` node alongside patient context, and every claim in the response is anchored with a `[[cite:N]]` reference.
+
+**Prognostic questions** — when a question asks about survival rates, disease staging, prognostic scoring tools (NYHA, Charlson, MELD, Child-Pugh, GOLD, APACHE, Framingham, ASCVD), or life expectancy, the supervisor routes to `evidence_retriever` targeting a separate `prognosis` Chroma collection of curated reference sources. Definitive patient-specific survival predictions ("How long does this patient have to live?") are refused at the PHP input layer by `PrognosticRefusalClassifier` before any data is fetched. An output-side `NoPrognosticCertaintyRule` in `DomainRulesEngine` blocks LLM responses that make definitive survival predictions despite passing input classification. If the prognosis corpus returns no relevant chunks or low-confidence scores, the synthesizer refuses rather than hallucinating.
 
 **Click-to-source UI** — citation clicks in the chat panel open an in-panel PDF.js viewer scrolled to the cited page with a yellow highlight over the exact text region identified by the bounding box.
 
@@ -87,6 +89,11 @@ COPILOT_SIDECAR_URL=http://localhost:8000
 - Ask: `"What is the recommended A1c target for a patient with type 2 diabetes?"`
 - The response should reference ADA guidelines and include a guideline citation
 
+**Prognostic questions:**
+- Ask: `"What's the 5-year survival rate for stage 3 colon cancer?"` — should cite SEER Cancer Survival Statistics or NCCN Cancer Staging Reference from the prognosis corpus
+- Ask: `"What's the typical prognosis for someone with this patient's conditions?"` — should cite relevant prognostic sources (KDIGO, Charlson, etc.) contextualized to the patient
+- Ask: `"How long does this patient have to live?"` — should be refused immediately (input-side refusal, no sidecar call)
+
 **Verify observability:**
 - Open LangFuse → Tracing → filter by `GENERATION` type → a `synthesizer_llm` entry should appear with model name, token counts, and cost
 - Each trace should have scores for `citation_present`, `no_phi_in_response`, `schema_valid`, and `missing_data_acknowledged`
@@ -119,8 +126,9 @@ git push                                   # gate runs before push
 **Week 2 (requires Python sidecar):**
 - PDF document upload in chat — lab reports and intake forms extracted to structured JSON.
 - Document storage service that writes extracted facts (labs, allergies, medications, problems, family/social history) back into OpenEMR database tables.
-- Hybrid RAG over clinical guidelines (BM25 + Cohere embeddings + Cohere Rerank).
-- LangGraph supervisor graph with `intake_extractor` and `evidence_retriever` workers.
+- Hybrid RAG over clinical guidelines and prognostic reference corpus (BM25 + Cohere embeddings + Cohere Rerank).
+- Prognostic question handling: input-side refusal of definitive patient predictions (`PrognosticRefusalClassifier`), output-side blocking of survival certainty (`NoPrognosticCertaintyRule`), and low-confidence refusal when the prognosis corpus lacks relevant data.
+- LangGraph supervisor graph with `intake_extractor` and `evidence_retriever` workers, with collection-aware routing (`guidelines`, `prognosis`, or `both`).
 - Structured citation contract with PDF bounding-box coordinates.
 - Click-to-source PDF viewer with in-panel highlight overlay.
 - Per-encounter eval outcome scores (citation_present, no_phi_in_response, schema_valid, missing_data_acknowledged) logged to LangFuse.
@@ -132,7 +140,7 @@ The module has two runtime layers:
 
 **PHP layer (OpenEMR)** — handles auth, patient context, conversation persistence, the agentic LLM tool-use loop, verification, and observability. Lives in `src/`.
 
-**Python sidecar** — handles document extraction (PDF → structured JSON) and retrieval-augmented generation (RAG) over a clinical guideline corpus. Deployed as a separate FastAPI service (`sidecar/`). The PHP layer calls it via `SidecarClient` when a document upload or guideline question is detected.
+**Python sidecar** — handles document extraction (PDF → structured JSON) and retrieval-augmented generation (RAG) over clinical guideline and prognostic reference corpora. Deployed as a separate FastAPI service (`sidecar/`). The PHP layer calls it via `SidecarClient` when a document upload, guideline question, or prognostic question is detected.
 
 ```
 Browser → CopilotController → CopilotOrchestrator
@@ -200,9 +208,11 @@ Patient: Jane Smith | DOB: 1961-03-15 (age 65) | Sex: Female
 
 Each section header uses the format `[PATIENT_DATA:{label}]` which `CitationParser` can later reference when parsing citations out of the LLM response. The section-to-tool mapping is defined in `PatientDataFormatter::SECTION_MAP`.
 
-## Refusal classifier
+## Refusal classifiers
 
 `RefusalClassifier::isOutOfScope()` runs before any patient data is fetched. It blocks clearly non-clinical queries (weather, recipes, stock market, general knowledge questions, etc.) and garbage inputs shorter than three characters. The check is intentionally conservative — ambiguous or contextual queries pass through and are handled by the LLM.
+
+`PrognosticRefusalClassifier::isDefinitivePrognosticQuery()` runs immediately after the off-topic check. It blocks definitive patient-specific survival predictions using regex patterns that match phrasing like "how long does this patient have to live", "will she survive", "what are his chances", and "is he going to make it". When triggered, the copilot returns a refusal message directing the clinician to the patient's care team, and offers to share general prognostic information from clinical references instead. General prognostic questions (survival rates, staging, scoring tools) pass through to the sidecar.
 
 ## Python sidecar (LangGraph) — Week 2
 
@@ -226,7 +236,7 @@ supervisor
     │       ↓
     │   synthesizer → END
     │
-    ├── evidence_retriever  (guideline-intent question detected)
+    ├── evidence_retriever  (guideline or prognostic intent detected)
     │       ↓
     │   synthesizer → END
     │
@@ -235,8 +245,12 @@ supervisor
 
 **Supervisor routing logic:**
 1. If a document file is present and not yet extracted → `intake_extractor`
-2. If the question contains guideline-intent patterns (`should`, `recommend`, `guideline`, `standard of care`, `first-line`, `is it safe`, etc.) → `evidence_retriever`
-3. Otherwise (plain data-lookup) → `synthesizer` directly
+2. If the question contains guideline-intent patterns (`should`, `recommend`, `guideline`, `standard of care`, `first-line`, `is it safe`, etc.) → `evidence_retriever` with `retrieval_collection = "guidelines"`
+3. If the question contains prognostic-intent patterns (`prognosis`, `survival rate`, `life expectancy`, `mortality`, `staging`, `NYHA`, `Charlson`, `MELD`, `Child-Pugh`, `GOLD stage`, `APACHE`, `Framingham`, `ASCVD`, `median survival`, etc.) → `evidence_retriever` with `retrieval_collection = "prognosis"`
+4. If both guideline and prognostic intent are detected → `evidence_retriever` with `retrieval_collection = "both"` (queries both collections, merges by relevance score, takes top-5)
+5. Otherwise (plain data-lookup) → `synthesizer` directly
+
+**PHP-side routing:** The `RecommendationIntentClassifier` (LLM-based) classifies the question intent. Its system prompt recognizes prognostic questions (survival rates, staging, scoring tools) as `clinical_recommendation` intent, routing them to the sidecar where the supervisor's pattern-based classifiers handle collection selection.
 
 ### Document extraction pipeline
 
@@ -307,13 +321,32 @@ Deduplication runs before every insert: medications are checked by RxNorm code f
 
 ### RAG corpus
 
-Guideline documents live in `sidecar/app/rag/corpus/`:
+Two separate Chroma collections are maintained, each with its own BM25 keyword index:
+
+**Guidelines collection** (`clinical_guidelines`) — documents in `sidecar/app/rag/corpus/`:
 - `ada_diabetes_standards_2024.txt`
 - `aha_acc_hypertension_2023.txt`
 - `cdc_immunization_schedule_2024.txt`
 - `uspstf_preventive_screening.txt`
 
-The corpus is indexed on sidecar startup if not already indexed. Index is persisted to `data/chroma/` (ChromaDB for vector search) alongside a `bm25_index.json` for keyword search. Hybrid retrieval combines both.
+**Prognosis collection** (`prognosis`) — documents in `sidecar/app/rag/corpus/prognosis/`:
+- `seer_cancer_survival_statistics.txt` — SEER 5-year relative survival rates by cancer type and stage
+- `nccn_cancer_staging_reference.txt` — NCCN staging tables (lung, breast, colon, prostate)
+- `gold_copd_classification.txt` — GOLD COPD staging and prognosis
+- `kdigo_ckd_staging.txt` — KDIGO CKD staging and progression
+- `nyha_heart_failure_classification.txt` — NYHA functional classification and outcomes
+- `meld_child_pugh_liver.txt` — MELD and Child-Pugh scoring
+- `charlson_comorbidity_index.txt` — Charlson Comorbidity Index components and interpretation
+- `framingham_ascvd_risk.txt` — Framingham and ASCVD risk calculation overview
+
+Both collections are indexed on sidecar startup if not already indexed. Indexes are persisted to `data/chroma/` (ChromaDB for vector search) alongside `bm25_index.json` (guidelines) and `bm25_index_prognosis.json` (prognosis) for keyword search. Hybrid retrieval combines both.
+
+To re-index the prognosis corpus manually:
+
+```bash
+cd sidecar
+python -m scripts.index_corpus --collection prognosis --corpus-dir app/rag/corpus/prognosis
+```
 
 ### Sidecar state schema (`CopilotState`)
 
@@ -332,6 +365,7 @@ The corpus is indexed on sidecar startup if not already indexed. Index is persis
 | `patient_context` | `str` | Pre-fetched patient data (injected from PHP) |
 | `document_references` | `list[dict]` | Known documents for this patient |
 | `request_id` | `str` | Correlation ID |
+| `retrieval_collection` | `str` | Which Chroma collection to query: `"guidelines"`, `"prognosis"`, or `"both"` |
 | `error` | `str \| None` | Error string if any node failed |
 
 ### Sidecar configuration (environment variables)
@@ -397,6 +431,7 @@ All items written by the copilot are tagged with a `[copilot:extracted:doc_id:{i
 
 - [SourceAttributionChecker](src/Verification/SourceAttributionChecker.php) matches dates, BP-style fractions, and numeric tokens in `content` against a blob built from `tool_results` + `citations`. It does **not** understand paraphrases or free-text synonyms.
 - [DomainRulesEngine](src/Verification/DomainRulesEngine.php) runs plausibility checks on vitals/labs/dates when tool payloads are present; [MedicationInteractionRule](src/Verification/Rules/MedicationInteractionRule.php) flags a non-blocking warning when FDA label text contains "contraindicated".
+- [NoPrognosticCertaintyRule](src/Verification/Rules/NoPrognosticCertaintyRule.php) is a blocking rule that catches LLM responses containing definitive survival predictions (e.g. "this patient will die", "expected survival is exactly 6 months", "I predict she has 2 years"). This is the output-side safety net — if an LLM response slips past the input-side `PrognosticRefusalClassifier`, this rule blocks it before it reaches the user.
 
 ## Drug interaction checking
 
@@ -542,7 +577,7 @@ composer phpunit-isolated -- --testsuite=copilot --filter RxNavInteractionServic
 
 **Week 1 test classes** (present from initial submission): `CitationParserTest`, `CopilotOrchestratorTest`, `DrugInteractionToolTest`, `PhiScrubberTest`, `RecommendationIntentClassifierTest`, `RxNavInteractionServiceTest`, `ToolExecutorTest`, `ToolSchemaTest`, `ToolUseLoopTest`, `UseCaseClassifierTest`, `VerificationServiceTest`.
 
-**Week 2 test classes added:**
+**Week 2 test classes added (including prognostic questions):**
 
 - `BriefingEnricherTest`
 - `ClinicalConflictCheckerTest`
@@ -557,6 +592,8 @@ composer phpunit-isolated -- --testsuite=copilot --filter RxNavInteractionServic
 - `PatientDataFormatterTest`
 - `PatientDataPrefetcherTest`
 - `SidecarClientTest`
+- `PrognosticRefusalClassifierTest`
+- `NoPrognosticCertaintyRuleTest`
 
 ## Manual verification (DB + refresh)
 

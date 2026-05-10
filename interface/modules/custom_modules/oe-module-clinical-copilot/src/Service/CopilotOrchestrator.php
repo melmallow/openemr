@@ -63,6 +63,7 @@ final readonly class CopilotOrchestrator
         private CitationParser $citationParser = new CitationParser(),
         private VerificationServiceInterface $verificationService = new VerificationService(),
         private RefusalClassifier $refusalClassifier = new RefusalClassifier(),
+        private PrognosticRefusalClassifier $prognosticRefusalClassifier = new PrognosticRefusalClassifier(),
         private SidecarClientInterface $sidecarClient = new SidecarClient(),
         private DocumentStorageServiceInterface $documentStorage = new DocumentStorageService(),
         private RecommendationIntentClassifierInterface $recommendationIntentClassifier = new RecommendationIntentClassifier(),
@@ -156,6 +157,29 @@ final readonly class CopilotOrchestrator
                 'tool_results' => [],
                 'tool_calls'   => [],
                 // No chart verification ran — omit status so the UI does not show "Verified".
+                'verification' => null,
+                'metadata'     => [
+                    'model'      => 'refusal',
+                    'tool_count' => 0,
+                    'latency_ms' => $latencyMs,
+                ],
+                'request_id'   => $parentRunId,
+            ];
+        }
+
+        // ── Prognostic refusal classifier ────────────────────────────────
+        if (!$forceDeterministic && $this->prognosticRefusalClassifier->isDefinitivePrognosticQuery($message)) {
+            $latencyMs = (int) round((microtime(true) - $t0) * 1000);
+            $this->tracer->endRun($parentRunId, [
+                'outcome'    => 'refused_prognostic_prediction',
+                'use_case'   => $useCase,
+                'latency_ms' => $latencyMs,
+            ]);
+            return [
+                'content'      => "I'm not able to make individual survival predictions. For patient-specific prognosis discussions, please consult the patient's care team. I can share general prognostic information from clinical references if that would be helpful.",
+                'citations'    => [],
+                'tool_results' => [],
+                'tool_calls'   => [],
                 'verification' => null,
                 'metadata'     => [
                     'model'      => 'refusal',
