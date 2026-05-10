@@ -19,7 +19,7 @@ REST APIs.
 | Data fetching      | `@tanstack/react-query` v5                                   |
 | Routing            | `react-router-dom` v7                                        |
 | Styling            | Bootstrap 5.3                                                |
-| APIs consumed      | FHIR R4 (`/apis/default/fhir/`) and REST (`/apis/default/api/`) |
+| APIs consumed      | FHIR R4 (`/apis/default/fhir/`) primary; REST (`/apis/default/api/`) for patient history |
 
 ### Application Structure
 
@@ -36,18 +36,18 @@ patient-dashboard-spa/
     api/
       client.ts                       # Shared fetch wrapper (token injection)
       fhir.ts                         # FHIR resource types + fetch functions
-      rest.ts                         # REST API types + fetch functions
+      history.ts                      # REST API types + fetch for patient history
     context/
       PatientContext.tsx              # Patient context provider
     pages/
       PatientSearchPage.tsx           # FHIR Patient search interface
       PatientDashboardPage.tsx        # Dashboard layout (6 cards in 2-column grid)
     components/
-      PatientHeader.tsx               # Sticky header (name, DOB, sex, MRN, status)
+      PatientHeader.tsx               # Sticky header (name, DOB, age, sex, MRN, active status)
       AllergiesCard.tsx               # FHIR AllergyIntolerance
       ProblemListCard.tsx             # FHIR Condition (client-side active filter)
-      MedicationsCard.tsx             # REST /patient/{pid}/medication
-      PrescriptionsCard.tsx           # REST /patient/{pid}/prescription
+      MedicationsCard.tsx             # FHIR MedicationRequest (intent != 'order')
+      PrescriptionsCard.tsx           # FHIR MedicationRequest (intent == 'order')
       CareTeamCard.tsx                # FHIR CareTeam + Practitioner resolution
       EncounterHistoryCard.tsx        # FHIR Encounter (client-side sort)
   vite.config.ts                      # Dev server proxy for /apis and /oauth2
@@ -143,8 +143,8 @@ Query is the original, most mature, and best-documented implementation.
 TypeScript is not optional in this project. Every file in `patient-dashboard-
 spa/src/` is `.ts` or `.tsx`. The FHIR resource types in `api/fhir.ts` (e.g.,
 `FhirPatient`, `FhirAllergyIntolerance`, `FhirCondition`, `FhirBundle<T>`) and
-the REST API types in `api/rest.ts` (e.g., `Medication`, `Prescription`,
-`RestApiResponse<T>`) provide compile-time safety for API responses.
+the REST API types in `api/history.ts` (e.g., `PatientHistory`) provide
+compile-time safety for API responses.
 
 Vite 6 was chosen over alternatives (webpack, Parcel, Turbopack) for its
 near-instant dev server startup via native ES modules, sub-second hot module
@@ -394,38 +394,34 @@ For example:
 This impedance mismatch adds code to the frontend. It is the cost of using a
 standard API rather than a bespoke one.
 
+### Medications and Prescriptions via FHIR MedicationRequest
+
+The legacy OpenEMR UI separates medications (ongoing drug regimens managed in
+the medical issues list) from prescriptions (specific orders with dosage,
+quantity, and refill counts). In FHIR R4, both concepts map to a single
+`MedicationRequest` resource. The distinction is encoded in
+`MedicationRequest.intent`:
+
+- `intent = 'plan'` --- medication list entries (shown in the Medications card)
+- `intent = 'order'` --- pharmacy prescriptions (shown in the Prescriptions card)
+
+Both cards fetch from the same FHIR endpoint
+(`/MedicationRequest?patient={id}`) and filter client-side by `intent`. The
+Medications card also deduplicates by name to handle cases where seed data
+creates near-duplicate entries across the prescriptions and issues tables.
+
 ### Rationale for Using the REST API Alongside FHIR
 
-The dashboard uses FHIR for most cards (Patient, AllergyIntolerance, Condition,
-CareTeam, Encounter) but falls back to OpenEMR's standard REST API for two
-cards: Medications and Prescriptions.
+The dashboard uses FHIR for all clinical cards (Patient, AllergyIntolerance,
+Condition, MedicationRequest, CareTeam, Encounter). The REST API is used only
+for patient history (`/api/patient/{pid}/history`), which surfaces social
+history and family history fields that are not yet exposed through OpenEMR's
+FHIR implementation.
 
-The reason is data model fidelity. The legacy OpenEMR UI separates medications
-(ongoing drug regimens managed in the medical issues list) from prescriptions
-(specific orders with dosage, quantity, and refill counts). These are stored in
-different database tables and served by different REST endpoints:
-
-- `/api/patient/{pid}/medication` --- returns `Medication` objects with
-  `title`, `drug_dosage_instructions`, `begdate`, `enddate`
-- `/api/patient/{pid}/prescription` --- returns `Prescription` objects with
-  `drug`, `dosage`, `quantity`, `refills`, `date_added`
-
-In FHIR R4, both concepts map to a single `MedicationRequest` resource. The
-distinction between a medication list entry and a pharmacy prescription is
-encoded in `MedicationRequest.intent` (`plan` vs. `order`), but OpenEMR's FHIR
-implementation does not reliably populate this field for all legacy data.
-
-Using the REST API for these two cards preserved feature parity with the
-legacy PHP dashboard without requiring backend changes to the FHIR
-serialization layer. The types are defined in `api/rest.ts`, and the fetch
-functions (`fetchMedications`, `fetchPrescriptions`) use the shared
-`restFetch` client from `api/client.ts`, which attaches the same Bearer token
-used for FHIR requests.
-
-This is a pragmatic compromise. If OpenEMR's FHIR layer improves its
-`MedicationRequest` mapping in the future, these two cards could be migrated
-to FHIR with no architectural changes --- only the fetch functions and type
-definitions would change.
+The REST API fetch functions use the same shared `restFetch` client from
+`api/client.ts`, which attaches the same Bearer token used for FHIR requests.
+If OpenEMR adds FHIR coverage for social and family history in the future,
+the History page can be migrated to FHIR with no architectural changes.
 
 ### Additional JavaScript Bundle Weight
 
@@ -628,12 +624,12 @@ Key files referenced in this document:
 | `patient-dashboard-spa/src/auth/ProtectedRoute.tsx` | Authentication guard |
 | `patient-dashboard-spa/src/api/client.ts` | Shared fetch wrapper, token injection |
 | `patient-dashboard-spa/src/api/fhir.ts` | FHIR types and fetch functions |
-| `patient-dashboard-spa/src/api/rest.ts` | REST API types and fetch functions |
+| `patient-dashboard-spa/src/api/history.ts` | REST API types and fetch for patient history |
 | `patient-dashboard-spa/src/pages/PatientDashboardPage.tsx` | Dashboard layout |
 | `patient-dashboard-spa/src/components/PatientHeader.tsx` | Sticky patient header |
 | `patient-dashboard-spa/src/components/AllergiesCard.tsx` | Allergies (FHIR) |
 | `patient-dashboard-spa/src/components/ProblemListCard.tsx` | Problem list (FHIR) |
-| `patient-dashboard-spa/src/components/MedicationsCard.tsx` | Medications (REST) |
-| `patient-dashboard-spa/src/components/PrescriptionsCard.tsx` | Prescriptions (REST) |
+| `patient-dashboard-spa/src/components/MedicationsCard.tsx` | Medications (FHIR MedicationRequest, intent != order) |
+| `patient-dashboard-spa/src/components/PrescriptionsCard.tsx` | Prescriptions (FHIR MedicationRequest, intent = order) |
 | `patient-dashboard-spa/src/components/CareTeamCard.tsx` | Care team (FHIR) |
 | `patient-dashboard-spa/src/components/EncounterHistoryCard.tsx` | Encounters (FHIR) |

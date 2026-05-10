@@ -1,4 +1,4 @@
-import { fhirFetch } from './client';
+import { ApiRequestError, fhirFetch } from './client';
 
 /** Minimal FHIR types used by the dashboard. */
 
@@ -76,6 +76,39 @@ export async function searchPatients(
     `/Patient?name=${encodeURIComponent(name)}`,
   );
   return response.json() as Promise<FhirBundle<FhirPatient>>;
+}
+
+/** Max patients to load in one request for the directory list (FHIR `_count`). */
+export const PATIENT_LIST_PAGE_SIZE = 500;
+
+/**
+ * Paged patient directory: OpenEMR allows `GET /Patient` with only `_count` / `_offset` / `_sort`
+ * (no `name` filter required).
+ */
+export async function fetchPatientsList(options?: {
+  count?: number;
+  offset?: number;
+  sort?: string;
+}): Promise<FhirBundle<FhirPatient>> {
+  const count = options?.count ?? PATIENT_LIST_PAGE_SIZE;
+  const offset = options?.offset ?? 0;
+  const sort = options?.sort ?? 'family';
+  const params = new URLSearchParams({
+    _count: String(count),
+    _offset: String(offset),
+    _sort: sort,
+  });
+  try {
+    const response = await fhirFetch(`/Patient?${params.toString()}`);
+    return response.json() as Promise<FhirBundle<FhirPatient>>;
+  } catch (e) {
+    if (e instanceof ApiRequestError && e.status === 400) {
+      params.delete('_sort');
+      const response = await fhirFetch(`/Patient?${params.toString()}`);
+      return response.json() as Promise<FhirBundle<FhirPatient>>;
+    }
+    throw e;
+  }
 }
 
 export async function fetchAllergyIntolerances(
@@ -164,6 +197,42 @@ export async function fetchMedicationRequests(
 ): Promise<FhirBundle<FhirMedicationRequest>> {
   const response = await fhirFetch(`/MedicationRequest?patient=${patientId}`);
   return response.json() as Promise<FhirBundle<FhirMedicationRequest>>;
+}
+
+export interface FhirObservation {
+  resourceType: 'Observation';
+  id: string;
+  status?: string;
+  code?: { text?: string; coding?: Array<{ system?: string; code?: string; display?: string }> };
+  effectiveDateTime?: string;
+  effectivePeriod?: { start?: string; end?: string };
+  valueQuantity?: { value?: number; unit?: string };
+  valueString?: string;
+  /** Panel observation that only links other Observation resources via hasMember */
+  hasMember?: Array<{ reference?: string; display?: string }>;
+  component?: Array<{
+    code?: { text?: string; coding?: Array<{ code?: string; display?: string }> };
+    valueQuantity?: { value?: number; unit?: string };
+  }>;
+}
+
+export async function fetchVitals(
+  patientId: string,
+): Promise<FhirBundle<FhirObservation>> {
+  const patient = encodeURIComponent(patientId);
+  const withSort = `/Observation?patient=${patient}&category=vital-signs&_sort=-date&_count=100`;
+  const withoutSort = `/Observation?patient=${patient}&category=vital-signs&_count=100`;
+
+  try {
+    const response = await fhirFetch(withSort);
+    return response.json() as Promise<FhirBundle<FhirObservation>>;
+  } catch (e) {
+    if (e instanceof ApiRequestError && e.status === 400) {
+      const response = await fhirFetch(withoutSort);
+      return response.json() as Promise<FhirBundle<FhirObservation>>;
+    }
+    throw e;
+  }
 }
 
 // ---- Display helpers ----

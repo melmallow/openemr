@@ -46,9 +46,10 @@ function NavDropdown({ label, items, openMenu, setOpenMenu }: NavDropdownProps) 
   return (
     <li className="nav-item dropdown" ref={ref}>
       <a
-        className="nav-link dropdown-toggle"
+        className="nav-link"
         href="#"
         role="button"
+        style={{ padding: '4px 8px', color: '#000', fontWeight: 700, fontSize: '1rem', lineHeight: '22px' }}
         onClick={(e) => {
           e.preventDefault();
           setOpenMenu(isOpen ? null : label);
@@ -230,42 +231,59 @@ function Navbar() {
   };
 
   return (
-    <nav className="navbar navbar-expand navbar-dark bg-primary py-1" ref={navRef}>
-      <div className="container-fluid">
-        <Link className="navbar-brand py-0" to="/patients" style={{ fontSize: '0.95rem' }}>
-          <strong>OpenEMR</strong>
-        </Link>
-        <ul className="navbar-nav me-auto" style={{ fontSize: '0.9rem' }}>
-          {menuConfig.map((menu) => (
-            <NavDropdown
-              key={menu.label}
-              label={menu.label}
-              items={menu.items}
-              openMenu={openMenu}
-              setOpenMenu={setOpenMenu}
-            />
-          ))}
-        </ul>
-        <form className="d-flex me-3" onSubmit={handleSearch}>
-          <input
-            className="form-control form-control-sm"
-            type="search"
-            placeholder="Search by any demographics..."
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            style={{ width: '220px', fontSize: '0.85rem' }}
+    <nav
+      className="navbar navbar-expand"
+      ref={navRef}
+      style={{ background: '#fff', padding: '14px 24px 0 8px', borderBottom: 'none', boxShadow: 'none' }}
+    >
+      {/* OpenEMR logo on the far left, matching the original */}
+      <Link to="/patients" className="me-1 d-flex align-items-center" style={{ lineHeight: 1 }}>
+        <img
+          src="/public/images/logos/core/menu/primary/logo.svg"
+          alt="Main Menu Logo"
+          height="16"
+          className="d-inline-block align-middle"
+        />
+      </Link>
+
+      <ul className="navbar-nav me-auto">
+        {menuConfig.map((menu) => (
+          <NavDropdown
+            key={menu.label}
+            label={menu.label}
+            items={menu.items}
+            openMenu={openMenu}
+            setOpenMenu={setOpenMenu}
           />
-        </form>
-        <span className="navbar-text text-light me-3" style={{ fontSize: '0.85rem' }}>
-          {auth.user?.profile?.name ?? 'User'}
-        </span>
-        <button
-          className="btn btn-outline-light btn-sm"
-          onClick={() => auth.signoutRedirect()}
+        ))}
+      </ul>
+
+      {/* Search with icon button */}
+      <form className="input-group input-group-sm me-3" style={{ width: '260px' }} onSubmit={handleSearch}>
+        <input
+          className="form-control"
+          type="search"
+          placeholder="Search by any demographics..."
+          value={searchQuery}
+          onChange={(e) => setSearchQuery(e.target.value)}
           style={{ fontSize: '0.85rem' }}
+        />
+        <button
+          type="submit"
+          className="btn btn-outline-secondary"
+          style={{ padding: '0 8px' }}
         >
-          Sign Out
+          <i className="fas fa-search" style={{ fontSize: '0.8rem' }} />
         </button>
+      </form>
+
+      {/* User avatar icon + dropdown chevron */}
+      <div className="d-flex align-items-center" style={{ gap: '3px', cursor: 'pointer' }}
+        onClick={() => auth.signoutRedirect()}
+        title={`Sign out (${auth.user?.profile?.name ?? 'User'})`}
+      >
+        <i className="far fa-user-circle" style={{ fontSize: '2rem', color: '#666' }} />
+        <i className="fas fa-caret-down" style={{ fontSize: '0.65rem', color: '#666' }} />
       </div>
     </nav>
   );

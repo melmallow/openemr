@@ -61,16 +61,18 @@ export function IssuesPage() {
   }
 
   function openEdit(issue: Issue) {
+    const pid = encodeURIComponent(patientId!);
     setModalSrc({
-      src: `/interface/patient_file/summary/add_edit_issue.php?issue=${issue.id}&type=${issue.type}`,
+      src: `/interface/patient_file/summary/add_edit_issue.php?issue=${encodeURIComponent(issue.id)}&thistype=${encodeURIComponent(issue.type)}&thispid=${pid}&spa_embed=1`,
       title: `Edit Issue: ${issue.title}`,
     });
   }
 
   function openAdd() {
     const type = category === 'all' ? 'medical_problem' : category;
+    const pid = encodeURIComponent(patientId!);
     setModalSrc({
-      src: `/interface/patient_file/summary/add_edit_issue.php?issue=0&type=${type}`,
+      src: `/interface/patient_file/summary/add_edit_issue.php?issue=0&thistype=${encodeURIComponent(type)}&thispid=${pid}&spa_embed=1`,
       title: 'Add Issue',
     });
   }

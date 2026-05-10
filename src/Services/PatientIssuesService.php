@@ -43,7 +43,11 @@ class PatientIssuesService extends BaseService
 
     public function getOneById($issueId)
     {
-        $results = $this->search(['id' => new TokenSearchField('id', [$issueId])]);
+        if ($issueId === null || $issueId === '') {
+            return null;
+        }
+        // DB drivers return lists.id as int; TokenSearchField requires string tokens.
+        $results = $this->search(['id' => new TokenSearchField('id', [(string) $issueId])]);
         if (!empty($results->getData())) {
             $data_results = $results->getData();
             return array_pop($data_results);

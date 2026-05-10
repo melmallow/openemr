@@ -25,6 +25,7 @@ use OpenEMR\Common\Acl\AccessDeniedHelper;
 use OpenEMR\Common\Acl\AclMain;
 use OpenEMR\Common\Csrf\CsrfUtils;
 use OpenEMR\Common\Session\SessionWrapperFactory;
+use OpenEMR\Common\Uuid\UuidRegistry;
 use OpenEMR\Core\Header;
 use OpenEMR\Core\OEGlobalsBag;
 use OpenEMR\MedicalDevice\MedicalDevice;
@@ -32,14 +33,10 @@ use OpenEMR\Services\PatientIssuesService;
 use OpenEMR\Services\Utils\DateFormatterUtils;
 
 $session = SessionWrapperFactory::getInstance()->getActiveSession();
+// Patient dashboard SPA (iframe): skip include_opener.js — it expects OpenEMR tab UI (top.get_opener / jQuery dialogs).
+$spaEmbed = isset($_REQUEST['spa_embed']) && ($_REQUEST['spa_embed'] === '1' || $_REQUEST['spa_embed'] === 'true' || $_REQUEST['spa_embed'] === 'yes');
 
 // TBD - Resolve functional issues if opener is included in Header
-?>
-<script src="<?php echo $webroot ?>/interface/main/tabs/js/include_opener.js?v=<?php echo $v_js_includes; ?>"></script>
-<script>
-    <?php require OEGlobalsBag::getInstance()->getSrcDir() . '/formatting_DateToYYYYMMDD_js.js.php'; ?>
-</script>
-<?php
 
 if (!empty($_POST['form_save'])) {
     CsrfUtils::checkCsrfInput(INPUT_POST, dieOnFail: true);
@@ -51,7 +48,31 @@ if (!empty($_POST['form_save'])) {
     $thisenc = $_POST['thisenc'];
 } else {
     $issue = $_REQUEST['issue'] ?? null;
-    $thispid = (int) (empty($_REQUEST['thispid']) ? $pid : $_REQUEST['thispid']);
+    // If $issue is a UUID string, resolve it to the numeric lists.id
+    if ($issue !== null && !is_numeric($issue) && UuidRegistry::isValidStringUUID((string) $issue)) {
+        try {
+            $uuidRow = sqlQuery("SELECT id FROM lists WHERE uuid = ?", [UuidRegistry::uuidToBytes((string) $issue)]);
+            $issue = $uuidRow['id'] ?? null;
+        } catch (Throwable $e) {
+            $issue = null;
+        }
+    }
+    $thispidParam = $_REQUEST['thispid'] ?? ($_REQUEST['pid'] ?? null);
+    $thispid = (int) (empty($thispidParam) ? $pid : $thispidParam);
+    // Patient dashboard SPA passes FHIR Patient.id (patient UUID); legacy pages expect numeric pid.
+    if ($thispid <= 0 && $thispidParam !== null && $thispidParam !== '') {
+        $thispidRaw = trim((string) $thispidParam);
+        if (UuidRegistry::isValidStringUUID($thispidRaw)) {
+            try {
+                $pidRow = sqlQuery('SELECT pid FROM patient_data WHERE uuid = ?', [UuidRegistry::uuidToBytes($thispidRaw)]);
+                if (!empty($pidRow['pid'])) {
+                    $thispid = (int) $pidRow['pid'];
+                }
+            } catch (Throwable $e) {
+                // Invalid UUID encoding; leave thispid unset for check below.
+            }
+        }
+    }
     // A nonempty thisenc means we are to link the issue to the encounter.
     $thisenc = 0 + (empty($_REQUEST['thisenc']) ? 0 : $_REQUEST['thisenc']);
 }
@@ -72,8 +93,12 @@ if ($thistype && !$issue && !AclMain::aclCheckIssue($thistype, '', ['write', 'ad
     AccessDeniedHelper::deny('Not authorized to add issue of this type');
 }
 
+if ($thispid <= 0) {
+    AccessDeniedHelper::deny('add_edit_issue: missing or invalid patient (thispid); pass FHIR Patient UUID or numeric pid');
+}
+
 $tmp = getPatientData($thispid, "squad");
-if ($tmp['squad'] && !AclMain::aclCheckCore('squads', $tmp['squad'])) {
+if (is_array($tmp) && !empty($tmp['squad']) && !AclMain::aclCheckCore('squads', $tmp['squad'])) {
     AccessDeniedHelper::deny('Not authorized for squad: ' . $tmp['squad']);
 }
 
@@ -307,8 +332,14 @@ $irow = [];
 if ($issue) {
     $patientIssuesService = new PatientIssuesService();
     $irow = $patientIssuesService->getOneById($issue);
+    if (empty($irow) || !is_array($irow)) {
+        die(xlt("Issue not found!"));
+    }
     if (!AclMain::aclCheckIssue($irow['type'], '', 'write')) {
         die(xlt("Edit is not authorized!"));
+    }
+    if (isset($irow['pid']) && (int) $irow['pid'] !== (int) $thispid) {
+        die(xlt("Issue does not belong to this patient!"));
     }
 } elseif ($thistype) {
     $irow['type'] = $thistype;
@@ -348,6 +379,49 @@ function getCodeText($code)
 ?>
 <html>
 <head>
+<?php if (!$spaEmbed) { ?>
+<script src="<?php echo $webroot ?>/interface/main/tabs/js/include_opener.js?v=<?php echo $v_js_includes; ?>"></script>
+<?php } else { ?>
+<script>
+(function () {
+    <?php
+    $spaWebRoot = OEGlobalsBag::getInstance()->getWebRoot();
+    $spaLangDir = $session->get('language_direction');
+    if (!is_string($spaLangDir) || $spaLangDir === '') {
+        $spaLangDir = 'ltr';
+    }
+    ?>
+    // Parent window is the React SPA, not OpenEMR main.php — autoloaded dialog.js / utility.js expect top.webroot_url.
+    var __rw = <?php echo json_encode($spaWebRoot, JSON_THROW_ON_ERROR); ?>;
+    var __ld = <?php echo json_encode($spaLangDir, JSON_THROW_ON_ERROR); ?>;
+    if (typeof window.webroot_url === 'undefined') {
+        window.webroot_url = __rw;
+    }
+    try {
+        if (typeof top !== 'undefined' && top !== window) {
+            if (typeof top.webroot_url === 'undefined') {
+                top.webroot_url = __rw;
+            }
+            if (typeof top.jsLanguageDirection === 'undefined') {
+                top.jsLanguageDirection = __ld;
+            }
+        }
+    } catch (e) { /* ignore cross-origin */ }
+
+    window.close = function () {
+        try {
+            if (window.parent && window.parent !== window) {
+                window.parent.postMessage({ type: 'form-saved' }, '*');
+            }
+        } catch (e) { /* ignore */ }
+    };
+    var dlgclose = window.close;
+})();
+</script>
+<?php } ?>
+<script>
+    <?php require OEGlobalsBag::getInstance()->getSrcDir() . '/formatting_DateToYYYYMMDD_js.js.php'; ?>
+</script>
 <?php Header::setupHeader(['common', 'datetime-picker', 'select2']); ?>
 <title><?php echo ($issue) ? xlt('Edit Issue') : xlt('Add New Issue'); ?></title>
 
@@ -362,6 +436,12 @@ function getCodeText($code)
     ul.tabNav li.current a {
         background: var(--white);
     }
+<?php if ($spaEmbed) { ?>
+    /* Parent is patient-dashboard SPA, not OpenEMR tabs — ensure tab panel is not left display:none */
+    div.tabContainer > div.tab.current {
+        display: block !important;
+    }
+<?php } ?>
 </style>
 
 <script>
@@ -919,7 +999,7 @@ function getCodeText($code)
                                     <label for="form_subtype"><?php echo xlt('Classification Type'); ?>:</label>
                                     <?php
                                     // health concerns uses the Observation_Types list which comes from the https://www.hl7.org/fhir/us/core/ValueSet-us-core-simple-observation-category.html
-                                    $subTypeListId = $irow['type'] == 'health_concern' ? 'Observation_Types' : 'issue_subtypes';
+                                    $subTypeListId = (($irow['type'] ?? '') == 'health_concern') ? 'Observation_Types' : 'issue_subtypes';
                                     echo generate_select_list('form_subtype', $subTypeListId, ($irow['subtype'] ?? null), '', 'NA', '', '');
                                     ?>
                                     <div class="form-group" id='row_classification'>
@@ -1012,11 +1092,11 @@ function getCodeText($code)
                         <div class="row">
                             <?php
                             if (!empty($ISSUE_TYPES['ippf_gcac'])) {
-                                if (empty($issue) || $irow['type'] == 'ippf_gcac') {
+                                if (empty($issue) || (($irow['type'] ?? '') == 'ippf_gcac')) {
                                     issue_ippf_gcac_form($issue, $thispid);
                                 }
 
-                                if (empty($issue) || $irow['type'] == 'contraceptive') {
+                                if (empty($issue) || (($irow['type'] ?? '') == 'contraceptive')) {
                                     issue_ippf_con_form($issue, $thispid);
                                 }
                             }

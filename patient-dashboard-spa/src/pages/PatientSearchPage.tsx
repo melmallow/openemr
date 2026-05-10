@@ -2,6 +2,8 @@ import { useState, useEffect } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import {
+  fetchPatientsList,
+  PATIENT_LIST_PAGE_SIZE,
   searchPatients,
   formatPatientName,
   extractMrn,
@@ -26,27 +28,41 @@ export function PatientSearchPage() {
   const debouncedSearch = useDebounce(search, 300);
   const navigate = useNavigate();
 
-  const {
-    data: bundle,
-    isLoading,
-    isError,
-    error,
-  } = useQuery({
-    queryKey: ['patient-search', debouncedSearch],
-    queryFn: () => searchPatients(debouncedSearch),
-    enabled: debouncedSearch.length >= 2,
+  const searching = debouncedSearch.trim().length >= 2;
+
+  const listQuery = useQuery({
+    queryKey: ['patient-list', PATIENT_LIST_PAGE_SIZE],
+    queryFn: () => fetchPatientsList({ count: PATIENT_LIST_PAGE_SIZE, offset: 0 }),
+    enabled: !searching,
   });
 
+  const searchQuery = useQuery({
+    queryKey: ['patient-search', debouncedSearch.trim()],
+    queryFn: () => searchPatients(debouncedSearch.trim()),
+    enabled: searching,
+  });
+
+  const activeQuery = searching ? searchQuery : listQuery;
+
   const patients: FhirPatient[] =
-    bundle?.entry?.map((e) => e.resource) ?? [];
+    activeQuery.data?.entry?.map((e) => e.resource).filter((r) => r.resourceType === 'Patient') ?? [];
 
   function handleSelect(patient: FhirPatient) {
     navigate(`/patient/${patient.id}`);
   }
 
+  const isLoading = activeQuery.isLoading;
+  const isError = activeQuery.isError;
+  const error = activeQuery.error;
+
   return (
-    <div className="container mt-4" style={{ maxWidth: 720 }}>
-      <h2 className="mb-3">Patient Search</h2>
+    <div className="container-fluid mt-4 px-4" style={{ maxWidth: 960 }}>
+      <h2 className="mb-2">Patients</h2>
+      <p className="text-muted mb-3">
+        {searching
+          ? `Results for "${debouncedSearch.trim()}". Clear the box to see the directory list again.`
+          : `Directory (up to ${PATIENT_LIST_PAGE_SIZE} patients, sorted by last name). Type at least two letters to search by name.`}
+      </p>
 
       <input
         type="text"
@@ -56,12 +72,6 @@ export function PatientSearchPage() {
         onChange={(e) => setSearch(e.target.value)}
         autoFocus
       />
-
-      {debouncedSearch.length < 2 && (
-        <p className="text-muted">
-          Type at least 2 characters to search.
-        </p>
-      )}
 
       {isLoading && (
         <div className="text-center py-4">
@@ -73,12 +83,17 @@ export function PatientSearchPage() {
 
       {isError && (
         <div className="alert alert-danger" role="alert">
-          Search failed: {error instanceof Error ? error.message : 'Unknown error'}
+          {searching ? 'Search failed' : 'Could not load patient list'}:{' '}
+          {error instanceof Error ? error.message : 'Unknown error'}
         </div>
       )}
 
-      {!isLoading && debouncedSearch.length >= 2 && patients.length === 0 && !isError && (
+      {!isLoading && !isError && patients.length === 0 && searching && (
         <p className="text-muted">No patients found.</p>
+      )}
+
+      {!isLoading && !isError && patients.length === 0 && !searching && (
+        <p className="text-muted">No patients returned.</p>
       )}
 
       {patients.length > 0 && (
@@ -95,22 +110,14 @@ export function PatientSearchPage() {
                 <div>
                   <strong>{formatPatientName(patient)}</strong>
                   {patient.birthDate && (
-                    <span className="text-muted ms-2">
-                      DOB: {patient.birthDate}
-                    </span>
+                    <span className="text-muted ms-2">DOB: {patient.birthDate}</span>
                   )}
                 </div>
                 <div className="text-end">
                   {patient.gender && (
-                    <span className="badge bg-secondary me-2">
-                      {patient.gender}
-                    </span>
+                    <span className="badge bg-secondary me-2">{patient.gender}</span>
                   )}
-                  {mrn && (
-                    <span className="badge bg-info text-dark">
-                      MRN: {mrn}
-                    </span>
-                  )}
+                  {mrn && <span className="badge bg-info text-dark">MRN: {mrn}</span>}
                 </div>
               </button>
             );

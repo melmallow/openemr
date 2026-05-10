@@ -10,6 +10,7 @@ import { MedicationsCard } from '../components/MedicationsCard';
 import { PrescriptionsCard } from '../components/PrescriptionsCard';
 import { CareTeamCard } from '../components/CareTeamCard';
 import { EncounterHistoryCard } from '../components/EncounterHistoryCard';
+import { VitalsCard } from '../components/VitalsCard';
 import { LegacyFrameModal } from '../components/LegacyFrameModal';
 
 const ResponsiveGridLayout = WidthProvider(Responsive);
@@ -20,16 +21,17 @@ const COLLAPSED_KEY = 'patient-dashboard-collapsed';
 type GridLayouts = ResponsiveLayouts<string>;
 
 // Height (in grid rows) to use when a card is collapsed — just enough for the title bar.
-const COLLAPSED_H = 2;
+const COLLAPSED_H = 4;
 
 const DEFAULT_LAYOUTS: GridLayouts = {
   lg: [
-    { i: 'allergies',     x: 0, y: 0,  w: 4, h: 7,  minW: 2, minH: 3 },
-    { i: 'problems',      x: 4, y: 0,  w: 4, h: 7,  minW: 2, minH: 3 },
-    { i: 'medications',   x: 8, y: 0,  w: 4, h: 7,  minW: 2, minH: 3 },
-    { i: 'prescriptions', x: 0, y: 7,  w: 8, h: 12, minW: 4, minH: 4 },
-    { i: 'encounters',    x: 8, y: 7,  w: 4, h: 12, minW: 2, minH: 4 },
-    { i: 'careteam',      x: 0, y: 19, w: 4, h: 7,  minW: 2, minH: 3 },
+    { i: 'allergies',     x: 0, y: 0,  w: 4, h: 14, minW: 2, minH: 6 },
+    { i: 'problems',      x: 4, y: 0,  w: 4, h: 14, minW: 2, minH: 6 },
+    { i: 'vitals',        x: 8, y: 0,  w: 4, h: 14, minW: 2, minH: 6 },
+    { i: 'prescriptions', x: 0, y: 14, w: 8, h: 24, minW: 3, minH: 8 },
+    { i: 'medications',   x: 8, y: 14, w: 4, h: 24, minW: 2, minH: 8 },
+    { i: 'encounters',    x: 0, y: 38, w: 6, h: 24, minW: 2, minH: 8 },
+    { i: 'careteam',      x: 6, y: 38, w: 6, h: 14, minW: 2, minH: 6 },
   ],
 };
 
@@ -75,8 +77,12 @@ export function PatientDashboardPage() {
   }
 
   function closeModal() {
+    const refreshedTitle = modalSrc?.title;
     setModalSrc(null);
     queryClient.invalidateQueries({ queryKey: ['patient', patientId] });
+    if (refreshedTitle === 'Vitals') {
+      queryClient.invalidateQueries({ queryKey: ['vitals', patientId] });
+    }
   }
 
   function toggleCollapse(cardId: string) {
@@ -124,7 +130,7 @@ export function PatientDashboardPage() {
         layouts={layouts}
         breakpoints={{ lg: 1200, md: 996, sm: 768, xs: 480, xxs: 0 }}
         cols={{ lg: 12, md: 12, sm: 6, xs: 4, xxs: 2 }}
-        rowHeight={30}
+        rowHeight={15}
         margin={[12, 12]}
         containerPadding={[0, 0]}
         onLayoutChange={handleLayoutChange}
@@ -143,6 +149,9 @@ export function PatientDashboardPage() {
         </div>
         <div key="prescriptions" style={{ overflow: 'hidden' }}>
           <PrescriptionsCard patientId={patientId} collapsed={collapsed.has('prescriptions')} onToggleCollapse={() => toggleCollapse('prescriptions')} onEdit={() => openModal(`/interface/patient_file/summary/rx_frameset.php?pid=${patientId}`, 'Prescriptions')} />
+        </div>
+        <div key="vitals" style={{ overflow: 'hidden' }}>
+          <VitalsCard patientId={patientId} collapsed={collapsed.has('vitals')} onToggleCollapse={() => toggleCollapse('vitals')} onEdit={() => openModal(`/interface/patient_file/summary/vitals.php?pid=${patientId}`, 'Vitals')} />
         </div>
         <div key="encounters" style={{ overflow: 'hidden' }}>
           <EncounterHistoryCard patientId={patientId} collapsed={collapsed.has('encounters')} onToggleCollapse={() => toggleCollapse('encounters')} onEdit={() => openModal(`/interface/patient_file/encounter/encounter_top.php?set_pid=${patientId}`, 'Encounters')} />

@@ -22,8 +22,8 @@ export function SubNav() {
   ];
 
   return (
-    <div className="bg-white border-bottom px-3 py-1">
-      <nav style={{ fontSize: '0.9rem' }}>
+    <div className="bg-white px-3 py-1">
+      <nav style={{ fontSize: '1rem' }}>
         {items.map((item, i) => (
           <NavLink
             key={item.label}
@@ -31,9 +31,13 @@ export function SubNav() {
             end={item.to === base}
             style={({ isActive }) => ({
               textDecoration: 'none',
-              marginRight: i < items.length - 1 ? '16px' : 0,
-              color: isActive ? '#212529' : '#6c757d',
+              marginRight: i < items.length - 1 ? '4px' : 0,
+              color: isActive ? '#fff' : '#6c757d',
               fontWeight: isActive ? 600 : 400,
+              backgroundColor: isActive ? '#1d4ed8' : 'transparent',
+              padding: '3px 12px',
+              borderRadius: '999px',
+              display: 'inline-block',
             })}
           >
             {item.label}

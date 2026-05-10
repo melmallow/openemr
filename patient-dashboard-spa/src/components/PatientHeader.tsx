@@ -52,7 +52,7 @@ export function PatientHeader({ patientId }: PatientHeaderProps) {
   const mrn = extractMrn(patient);
 
   return (
-    <div className="bg-white border-bottom sticky-top" style={{ padding: '6px 12px' }}>
+    <div className="bg-white sticky-top" style={{ padding: '14px 24px 14px 12px' }}>
       <div className="d-flex align-items-start justify-content-between">
 
         {/* Left: avatar + name + demographics */}
@@ -95,12 +95,16 @@ export function PatientHeader({ patientId }: PatientHeaderProps) {
             <div style={{ fontSize: '1rem', color: '#111827' }}>
               DOB: {patient.birthDate ?? 'Unknown'}
               {patient.birthDate && <> Age: {calcAge(patient.birthDate)}</>}
+              {' | '}Sex: {patient.gender ? patient.gender.charAt(0).toUpperCase() + patient.gender.slice(1) : 'Unknown'}
+              {' | '}Status: <span style={{ color: patient.active === false ? '#dc3545' : '#198754', fontWeight: 500 }}>
+                {patient.active === false ? 'Inactive' : 'Active'}
+              </span>
             </div>
           </div>
         </div>
 
         {/* Right: encounter controls */}
-        <div className="d-flex flex-column align-items-end gap-1" style={{ fontSize: '0.85rem' }}>
+        <div className="d-flex flex-column align-items-end gap-1" style={{ fontSize: '0.85rem', marginTop: '16px' }}>
           <div className="d-flex gap-1">
             <button
               className="btn btn-sm btn-outline-secondary d-flex align-items-center gap-1"
