@@ -47,7 +47,7 @@ $existing = sqlQuery("SELECT client_id FROM oauth_clients WHERE client_id = ?", 
 if (!empty($existing['client_id'])) {
     // Update redirect_uri, grant_types, scope, and public client flags to ensure they stay current.
     sqlStatement(
-        "UPDATE oauth_clients SET redirect_uri = ?, grant_types = ?, scope = ?, is_confidential = 0, is_enabled = 1 WHERE client_id = ?",
+        "UPDATE oauth_clients SET redirect_uri = ?, grant_types = ?, scope = ?, is_confidential = 0, is_enabled = 1, skip_ehr_launch_authorization_flow = 1 WHERE client_id = ?",
         [$redirectUri, $grantTypes, $scopes, $clientId]
     );
     echo "register-embedded-oauth-client: updated client_id={$clientId}, redirect_uri={$redirectUri}\n";
