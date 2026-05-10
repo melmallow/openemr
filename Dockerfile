@@ -29,6 +29,16 @@ FROM openemr/openemr:flex
 COPY interface/modules/custom_modules/oe-module-clinical-copilot \
      /var/www/localhost/htdocs/openemr/interface/modules/custom_modules/oe-module-clinical-copilot
 
+# Overlay customized OpenEMR files onto the base image
+COPY interface/main/tabs/js/tabs_view_model.js /var/www/localhost/htdocs/openemr/interface/main/tabs/js/tabs_view_model.js
+COPY interface/main/main_screen.php /var/www/localhost/htdocs/openemr/interface/main/main_screen.php
+COPY interface/session_bridge.php /var/www/localhost/htdocs/openemr/interface/session_bridge.php
+COPY interface/new/new_comprehensive.php /var/www/localhost/htdocs/openemr/interface/new/new_comprehensive.php
+COPY interface/new/new_comprehensive_save.php /var/www/localhost/htdocs/openemr/interface/new/new_comprehensive_save.php
+COPY interface/new/new_patient_save.php /var/www/localhost/htdocs/openemr/interface/new/new_patient_save.php
+COPY interface/new/new_search_popup.php /var/www/localhost/htdocs/openemr/interface/new/new_search_popup.php
+COPY templates/patient_finder/finder.html.twig /var/www/localhost/htdocs/openemr/templates/patient_finder/finder.html.twig
+
 # Copy the Patient Dashboard SPA into the webroot
 COPY --from=spa-build /spa/dist/ /var/www/localhost/htdocs/openemr/patient-dashboard/
 COPY patient-dashboard-spa/.htaccess /var/www/localhost/htdocs/openemr/patient-dashboard/.htaccess
