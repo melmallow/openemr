@@ -191,7 +191,7 @@ if (!isset($token)) {
                 $scopeStrings,
                 1,
                 '',
-                json_encode($session->all()),
+                json_encode(['grant' => 'session_token', 'authUser' => $authUser, 'time' => time()]),
                 'session_token'
             );
 
