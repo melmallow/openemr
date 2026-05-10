@@ -7,6 +7,7 @@ import { CallbackPage } from './auth/CallbackPage';
 import { LoginPage } from './auth/LoginPage';
 import { ProtectedRoute } from './auth/ProtectedRoute';
 import { setTokenAccessor } from './api/client';
+import { fetchSessionBridgeOnce } from './auth/sessionBridgeFlight';
 import { PatientSearchPage } from './pages/PatientSearchPage';
 import { PatientDashboardPage } from './pages/PatientDashboardPage';
 import { PatientLayout } from './layouts/PatientLayout';
@@ -296,10 +297,36 @@ function Navbar() {
 
 function AppRoutes() {
   const auth = useAuth();
+  const navigate = useNavigate();
+  const location = useLocation();
+  const resolvedPatient = useRef(false);
 
   useEffect(() => {
     setTokenAccessor(() => auth.user?.access_token);
   }, [auth.user]);
+
+  useEffect(() => {
+    if (!isEmbeddedMode()) return;
+    if (!auth.isAuthenticated || !auth.user?.access_token) return;
+    if (resolvedPatient.current) return;
+
+    const isRootPath = location.pathname === '/' || location.pathname === '/patient-dashboard/';
+    if (!isRootPath) return;
+
+    resolvedPatient.current = true;
+
+    fetchSessionBridgeOnce(auth.user.access_token)
+      .then((result) => {
+        if (result.ok && result.patientUuid) {
+          navigate(`/patient/${result.patientUuid}`, { replace: true });
+        } else {
+          console.error('[AppRoutes] Session bridge failed or missing patientUuid', result);
+        }
+      })
+      .catch((err) => {
+        console.error('[AppRoutes] Error resolving patient from session bridge', err);
+      });
+  }, [auth.isAuthenticated, auth.user?.access_token, location.pathname, navigate]);
 
   return (
     <>

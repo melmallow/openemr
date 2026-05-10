@@ -4,7 +4,7 @@
  * which can stress legacy session/bootstrap code paths.
  */
 
-type BridgeResult = { ok: boolean; status: number; bridgeError?: string };
+type BridgeResult = { ok: boolean; status: number; bridgeError?: string; patientUuid?: string; pid?: string };
 
 const inflightByToken = new Map<string, Promise<BridgeResult>>();
 
@@ -17,9 +17,9 @@ function buildSessionBridgeUrl(): string {
   return `${path}?site=${encodeURIComponent(site)}`;
 }
 
-function parseBridgeResponse(text: string): { status?: string; error?: string } | null {
+function parseBridgeResponse(text: string): { status?: string; error?: string; patient_uuid?: string; pid?: string } | null {
   try {
-    return JSON.parse(text) as { status?: string; error?: string };
+    return JSON.parse(text) as { status?: string; error?: string; patient_uuid?: string; pid?: string };
   } catch {
     return null;
   }
@@ -54,7 +54,7 @@ export function fetchSessionBridgeOnce(accessToken: string): Promise<BridgeResul
 
       // Static hosts often serve index.html (200) for unknown paths — do not treat as success.
       if (body?.status === 'ok') {
-        return { ok: true, status: res.status };
+        return { ok: true, status: res.status, patientUuid: body.patient_uuid, pid: body.pid };
       }
 
       return {
