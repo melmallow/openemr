@@ -254,7 +254,7 @@ $simpleSearch = $_GET['simple_search'] ?? null;
         <?php
         // The layout loads just the demographics frame here, which in turn
         // will set the pid and load all the other frames.
-        $newPage = OEGlobalsBag::getInstance()->getString('webroot') . "/patient-dashboard/?set_pid=";
+        $newPage = OEGlobalsBag::getInstance()->getString('webroot') . "/interface/patient_file/summary/demographics.php?set_pid=";
         $target = "document";
         ?>
         objID = eObj.id;
