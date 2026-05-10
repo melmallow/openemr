@@ -16,6 +16,8 @@ $ignoreAuth = true;
 $sessionAllowWrite = true;
 require_once __DIR__ . '/globals.php';
 
+use League\OAuth2\Server\CryptKey;
+use League\OAuth2\Server\Exception\UniqueTokenIdentifierConstraintViolationException;
 use OpenEMR\Common\Auth\AuthUtils;
 use OpenEMR\Common\Auth\OAuth2KeyConfig;
 use OpenEMR\Common\Auth\OpenIDConnect\Entities\ScopeEntity;
@@ -28,8 +30,6 @@ use OpenEMR\Common\Session\SessionWrapperFactory;
 use OpenEMR\Core\OEGlobalsBag;
 use OpenEMR\FHIR\Config\ServerConfig;
 use OpenEMR\Services\TrustedUserService;
-use League\OAuth2\Server\CryptKey;
-use League\OAuth2\Server\Exception\UniqueTokenIdentifierConstraintViolationException;
 
 $session = SessionWrapperFactory::getInstance()->getActiveSession();
 
@@ -109,6 +109,9 @@ if (!isset($token)) {
             $clientId = filter_input(INPUT_POST, 'client_id', FILTER_DEFAULT)
                 ?? filter_input(INPUT_GET, 'client_id', FILTER_DEFAULT)
                 ?? '';
+            if (!is_string($clientId)) {
+                $clientId = '';
+            }
             if ($clientId === '') {
                 http_response_code(400);
                 echo json_encode(['error' => 'client_id is required for session_token grant']);
@@ -126,7 +129,7 @@ if (!isset($token)) {
                 "SELECT uuid FROM users WHERE id = ?",
                 [(int) $authUserID]
             );
-            if (!is_array($userRow) || empty($userRow['uuid'])) {
+            if (!is_array($userRow) || !isset($userRow['uuid']) || $userRow['uuid'] === '') {
                 http_response_code(401);
                 echo json_encode(['error' => 'User not found']);
                 exit;
@@ -135,21 +138,22 @@ if (!isset($token)) {
 
             $clientRepository = new ClientRepository();
             $client = $clientRepository->getClientEntity($clientId);
-            if (empty($client) || !$client->isEnabled()) {
+            if ($client === false || !$client->isEnabled()) {
                 http_response_code(400);
                 echo json_encode(['error' => 'OAuth client not found or disabled']);
                 exit;
             }
 
+            /** @var list<string> $scopeIdentifiers */
             $scopeIdentifiers = $client->getScopes();
-            $scopes = array_map(ScopeEntity::createFromString(...), $scopeIdentifiers);
+            $scopes = array_map(static fn(string $id): ScopeEntity => ScopeEntity::createFromString($id), $scopeIdentifiers);
 
             $oeSiteDir = OEGlobalsBag::getInstance()->getString('OE_SITE_DIR');
             $oauth2KeyConfig = new OAuth2KeyConfig($oeSiteDir);
             $oauth2KeyConfig->configKeyPairs();
             $privateKey = new CryptKey(
-                $oauth2KeyConfig->getPrivateKeyLocation(),
-                $oauth2KeyConfig->getPassPhrase()
+                (string) $oauth2KeyConfig->getPrivateKeyLocation(),
+                $oauth2KeyConfig->getPassPhrase() !== null ? (string) $oauth2KeyConfig->getPassPhrase() : null
             );
 
             $serverConfig = new ServerConfig();
@@ -180,8 +184,9 @@ if (!isset($token)) {
                 }
             }
 
+            /** @var list<string> */
             $scopeStrings = array_map(
-                static fn(ScopeEntity $s): string => $s->getIdentifier(),
+                static fn(ScopeEntity $s): string => (string) $s->getIdentifier(),
                 $scopes
             );
             $trustedUserService = new TrustedUserService();
