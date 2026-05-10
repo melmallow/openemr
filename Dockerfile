@@ -35,6 +35,9 @@ COPY interface/main/finder/dynamic_finder.php /var/www/localhost/htdocs/openemr/
 COPY interface/patient_file/summary/demographics.php /var/www/localhost/htdocs/openemr/interface/patient_file/summary/demographics.php
 COPY interface/main/main_screen.php /var/www/localhost/htdocs/openemr/interface/main/main_screen.php
 COPY interface/session_bridge.php /var/www/localhost/htdocs/openemr/interface/session_bridge.php
+COPY interface/spa_legacy_pid.php /var/www/localhost/htdocs/openemr/interface/spa_legacy_pid.php
+COPY apis/routes/_rest_routes_standard.inc.php /var/www/localhost/htdocs/openemr/apis/routes/_rest_routes_standard.inc.php
+COPY src/Common/Auth/OpenIDConnect/Entities/ServerScopeListEntity.php /var/www/localhost/htdocs/openemr/src/Common/Auth/OpenIDConnect/Entities/ServerScopeListEntity.php
 COPY interface/new/ /var/www/localhost/htdocs/openemr/interface/new/
 COPY templates/patient_finder/ /var/www/localhost/htdocs/openemr/templates/patient_finder/
 
