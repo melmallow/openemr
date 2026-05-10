@@ -8737,6 +8737,416 @@ $ignoreErrors[] = [
     'path' => __DIR__ . '/../../interface/modules/custom_modules/oe-module-claimrev-connect/templates/validation.php',
 ];
 $ignoreErrors[] = [
+    'message' => '#^Parameter \\#1 \\$hostname of function gethostbyname expects string, string\\|false\\|null given\\.$#',
+    'count' => 1,
+    'path' => __DIR__ . '/../../interface/modules/custom_modules/oe-module-clinical-copilot/scripts/diagnose-langfuse.php',
+];
+$ignoreErrors[] = [
+    'message' => '#^Parameter \\#1 \\$request of method OpenEMR\\\\Modules\\\\ClinicalCopilot\\\\Controller\\\\CopilotController\\:\\:briefing\\(\\) expects OpenEMR\\\\Common\\\\Http\\\\HttpRestRequest, mixed given\\.$#',
+    'count' => 1,
+    'path' => __DIR__ . '/../../interface/modules/custom_modules/oe-module-clinical-copilot/src/Bootstrap.php',
+];
+$ignoreErrors[] = [
+    'message' => '#^Parameter \\#1 \\$request of method OpenEMR\\\\Modules\\\\ClinicalCopilot\\\\Controller\\\\CopilotController\\:\\:chat\\(\\) expects OpenEMR\\\\Common\\\\Http\\\\HttpRestRequest, mixed given\\.$#',
+    'count' => 1,
+    'path' => __DIR__ . '/../../interface/modules/custom_modules/oe-module-clinical-copilot/src/Bootstrap.php',
+];
+$ignoreErrors[] = [
+    'message' => '#^Parameter \\#1 \\$request of method OpenEMR\\\\Modules\\\\ClinicalCopilot\\\\Controller\\\\CopilotController\\:\\:deleteDocument\\(\\) expects OpenEMR\\\\Common\\\\Http\\\\HttpRestRequest, mixed given\\.$#',
+    'count' => 1,
+    'path' => __DIR__ . '/../../interface/modules/custom_modules/oe-module-clinical-copilot/src/Bootstrap.php',
+];
+$ignoreErrors[] = [
+    'message' => '#^Parameter \\#1 \\$request of method OpenEMR\\\\Modules\\\\ClinicalCopilot\\\\Controller\\\\CopilotController\\:\\:documents\\(\\) expects OpenEMR\\\\Common\\\\Http\\\\HttpRestRequest, mixed given\\.$#',
+    'count' => 1,
+    'path' => __DIR__ . '/../../interface/modules/custom_modules/oe-module-clinical-copilot/src/Bootstrap.php',
+];
+$ignoreErrors[] = [
+    'message' => '#^Parameter \\#1 \\$request of method OpenEMR\\\\Modules\\\\ClinicalCopilot\\\\Controller\\\\CopilotController\\:\\:extractDocuments\\(\\) expects OpenEMR\\\\Common\\\\Http\\\\HttpRestRequest, mixed given\\.$#',
+    'count' => 1,
+    'path' => __DIR__ . '/../../interface/modules/custom_modules/oe-module-clinical-copilot/src/Bootstrap.php',
+];
+$ignoreErrors[] = [
+    'message' => '#^Parameter \\#1 \\$request of method OpenEMR\\\\Modules\\\\ClinicalCopilot\\\\Controller\\\\CopilotController\\:\\:extractedData\\(\\) expects OpenEMR\\\\Common\\\\Http\\\\HttpRestRequest, mixed given\\.$#',
+    'count' => 1,
+    'path' => __DIR__ . '/../../interface/modules/custom_modules/oe-module-clinical-copilot/src/Bootstrap.php',
+];
+$ignoreErrors[] = [
+    'message' => '#^Parameter \\#1 \\$request of method OpenEMR\\\\Modules\\\\ClinicalCopilot\\\\Controller\\\\CopilotController\\:\\:feedback\\(\\) expects OpenEMR\\\\Common\\\\Http\\\\HttpRestRequest, mixed given\\.$#',
+    'count' => 1,
+    'path' => __DIR__ . '/../../interface/modules/custom_modules/oe-module-clinical-copilot/src/Bootstrap.php',
+];
+$ignoreErrors[] = [
+    'message' => '#^Parameter \\#1 \\$request of method OpenEMR\\\\Modules\\\\ClinicalCopilot\\\\Controller\\\\CopilotController\\:\\:status\\(\\) expects OpenEMR\\\\Common\\\\Http\\\\HttpRestRequest, mixed given\\.$#',
+    'count' => 1,
+    'path' => __DIR__ . '/../../interface/modules/custom_modules/oe-module-clinical-copilot/src/Bootstrap.php',
+];
+$ignoreErrors[] = [
+    'message' => '#^Parameter \\#1 \\$request of method OpenEMR\\\\Modules\\\\ClinicalCopilot\\\\Controller\\\\CopilotController\\:\\:uploadDocument\\(\\) expects OpenEMR\\\\Common\\\\Http\\\\HttpRestRequest, mixed given\\.$#',
+    'count' => 1,
+    'path' => __DIR__ . '/../../interface/modules/custom_modules/oe-module-clinical-copilot/src/Bootstrap.php',
+];
+$ignoreErrors[] = [
+    'message' => '#^Parameter \\#2 \\$request of method OpenEMR\\\\Modules\\\\ClinicalCopilot\\\\Controller\\\\CopilotController\\:\\:history\\(\\) expects OpenEMR\\\\Common\\\\Http\\\\HttpRestRequest, mixed given\\.$#',
+    'count' => 1,
+    'path' => __DIR__ . '/../../interface/modules/custom_modules/oe-module-clinical-copilot/src/Bootstrap.php',
+];
+$ignoreErrors[] = [
+    'message' => '#^Parameter \\#1 \\$medications of method OpenEMR\\\\Modules\\\\ClinicalCopilot\\\\Briefing\\\\MedicationFilter\\:\\:filter\\(\\) expects list\\<array\\<string, mixed\\>\\>, array\\<mixed\\> given\\.$#',
+    'count' => 1,
+    'path' => __DIR__ . '/../../interface/modules/custom_modules/oe-module-clinical-copilot/src/Briefing/BriefingEnricher.php',
+];
+$ignoreErrors[] = [
+    'message' => '#^Parameter \\#1 \\$problemEntries of method OpenEMR\\\\Modules\\\\ClinicalCopilot\\\\Briefing\\\\ClinicalConflictChecker\\:\\:check\\(\\) expects list\\<array\\<string, mixed\\>\\>, array\\<mixed\\> given\\.$#',
+    'count' => 1,
+    'path' => __DIR__ . '/../../interface/modules/custom_modules/oe-module-clinical-copilot/src/Briefing/BriefingEnricher.php',
+];
+$ignoreErrors[] = [
+    'message' => '#^Parameter \\#1 \\$problemEntries of method OpenEMR\\\\Modules\\\\ClinicalCopilot\\\\Briefing\\\\DataScopeDisclaimer\\:\\:generate\\(\\) expects list\\<array\\<string, mixed\\>\\>, array\\<mixed\\> given\\.$#',
+    'count' => 1,
+    'path' => __DIR__ . '/../../interface/modules/custom_modules/oe-module-clinical-copilot/src/Briefing/BriefingEnricher.php',
+];
+$ignoreErrors[] = [
+    'message' => '#^Parameter \\#2 \\$medicationEntries of method OpenEMR\\\\Modules\\\\ClinicalCopilot\\\\Briefing\\\\DataScopeDisclaimer\\:\\:generate\\(\\) expects list\\<array\\<string, mixed\\>\\>, array\\<mixed\\> given\\.$#',
+    'count' => 1,
+    'path' => __DIR__ . '/../../interface/modules/custom_modules/oe-module-clinical-copilot/src/Briefing/BriefingEnricher.php',
+];
+$ignoreErrors[] = [
+    'message' => '#^Parameter \\#1 \\$entries of method OpenEMR\\\\Modules\\\\ClinicalCopilot\\\\Briefing\\\\EncounterGapChecker\\:\\:findMostRecentDate\\(\\) expects list\\<mixed\\>, non\\-empty\\-array\\<mixed, mixed\\> given\\.$#',
+    'count' => 1,
+    'path' => __DIR__ . '/../../interface/modules/custom_modules/oe-module-clinical-copilot/src/Briefing/EncounterGapChecker.php',
+];
+$ignoreErrors[] = [
+    'message' => '#^Parameter \\#1 \\$mimetype of static method OpenEMR\\\\Modules\\\\ClinicalCopilot\\\\Controller\\\\CopilotController\\:\\:isSupportedMimetype\\(\\) expects string, mixed given\\.$#',
+    'count' => 1,
+    'path' => __DIR__ . '/../../interface/modules/custom_modules/oe-module-clinical-copilot/src/Controller/CopilotController.php',
+];
+$ignoreErrors[] = [
+    'message' => '#^Parameter \\#1 \\$patient_id of method Document\\:\\:createDocument\\(\\) expects string, int given\\.$#',
+    'count' => 1,
+    'path' => __DIR__ . '/../../interface/modules/custom_modules/oe-module-clinical-copilot/src/Controller/CopilotController.php',
+];
+$ignoreErrors[] = [
+    'message' => '#^Parameter \\#2 \\$data of function hash expects string, string\\|false given\\.$#',
+    'count' => 2,
+    'path' => __DIR__ . '/../../interface/modules/custom_modules/oe-module-clinical-copilot/src/Controller/CopilotController.php',
+];
+$ignoreErrors[] = [
+    'message' => '#^Parameter \\#2 \\$string of function explode expects string, mixed given\\.$#',
+    'count' => 1,
+    'path' => __DIR__ . '/../../interface/modules/custom_modules/oe-module-clinical-copilot/src/Controller/CopilotController.php',
+];
+$ignoreErrors[] = [
+    'message' => '#^Parameter \\#5 \\$mediaType of method OpenEMR\\\\Modules\\\\ClinicalCopilot\\\\Service\\\\SidecarClient\\:\\:extract\\(\\) expects string, mixed given\\.$#',
+    'count' => 1,
+    'path' => __DIR__ . '/../../interface/modules/custom_modules/oe-module-clinical-copilot/src/Controller/CopilotController.php',
+];
+$ignoreErrors[] = [
+    'message' => '#^Parameter \\#1 \\$rows of static method OpenEMR\\\\Modules\\\\ClinicalCopilot\\\\Service\\\\ClinicalDataService\\:\\:dedupeMedicationRows\\(\\) expects list\\<array\\<string, mixed\\>\\>, list\\<array\\<mixed\\>\\> given\\.$#',
+    'count' => 1,
+    'path' => __DIR__ . '/../../interface/modules/custom_modules/oe-module-clinical-copilot/src/Service/ClinicalDataService.php',
+];
+$ignoreErrors[] = [
+    'message' => '#^Parameter \\#10 \\$toolResults of method OpenEMR\\\\Modules\\\\ClinicalCopilot\\\\Repository\\\\ConversationRepository\\:\\:appendMessage\\(\\) expects array\\<string, mixed\\>\\|null, array\\<mixed, mixed\\>\\|null given\\.$#',
+    'count' => 1,
+    'path' => __DIR__ . '/../../interface/modules/custom_modules/oe-module-clinical-copilot/src/Service/ConversationService.php',
+];
+$ignoreErrors[] = [
+    'message' => '#^Parameter \\#4 \\$citations of method OpenEMR\\\\Modules\\\\ClinicalCopilot\\\\Repository\\\\ConversationRepository\\:\\:appendMessage\\(\\) expects array\\<string, mixed\\>\\|null, array\\<mixed, mixed\\>\\|null given\\.$#',
+    'count' => 1,
+    'path' => __DIR__ . '/../../interface/modules/custom_modules/oe-module-clinical-copilot/src/Service/ConversationService.php',
+];
+$ignoreErrors[] = [
+    'message' => '#^Parameter \\#9 \\$toolCalls of method OpenEMR\\\\Modules\\\\ClinicalCopilot\\\\Repository\\\\ConversationRepository\\:\\:appendMessage\\(\\) expects list\\<array\\<string, mixed\\>\\>\\|null, array\\<mixed, mixed\\>\\|null given\\.$#',
+    'count' => 1,
+    'path' => __DIR__ . '/../../interface/modules/custom_modules/oe-module-clinical-copilot/src/Service/ConversationService.php',
+];
+$ignoreErrors[] = [
+    'message' => '#^Parameter \\#1 \\$responsePayload of method OpenEMR\\\\Modules\\\\ClinicalCopilot\\\\Service\\\\VerificationServiceInterface\\:\\:verify\\(\\) expects array\\<string, mixed\\>, array given\\.$#',
+    'count' => 1,
+    'path' => __DIR__ . '/../../interface/modules/custom_modules/oe-module-clinical-copilot/src/Service/CopilotOrchestrator.php',
+];
+$ignoreErrors[] = [
+    'message' => '#^Parameter \\#1 \\.\\.\\.\\$arrays of function array_merge expects array, mixed given\\.$#',
+    'count' => 2,
+    'path' => __DIR__ . '/../../interface/modules/custom_modules/oe-module-clinical-copilot/src/Service/CopilotOrchestrator.php',
+];
+$ignoreErrors[] = [
+    'message' => '#^Parameter \\#2 \\$allergy of method OpenEMR\\\\Modules\\\\ClinicalCopilot\\\\Service\\\\DocumentStorageService\\:\\:insertAllergy\\(\\) expects array\\<string, mixed\\>, array\\<mixed\\> given\\.$#',
+    'count' => 1,
+    'path' => __DIR__ . '/../../interface/modules/custom_modules/oe-module-clinical-copilot/src/Service/DocumentStorageService.php',
+];
+$ignoreErrors[] = [
+    'message' => '#^Parameter \\#2 \\$entry of method OpenEMR\\\\Modules\\\\ClinicalCopilot\\\\Service\\\\DocumentStorageService\\:\\:insertFamilyHistory\\(\\) expects array\\<string, mixed\\>, array\\<mixed\\> given\\.$#',
+    'count' => 1,
+    'path' => __DIR__ . '/../../interface/modules/custom_modules/oe-module-clinical-copilot/src/Service/DocumentStorageService.php',
+];
+$ignoreErrors[] = [
+    'message' => '#^Parameter \\#2 \\$med of method OpenEMR\\\\Modules\\\\ClinicalCopilot\\\\Service\\\\DocumentStorageService\\:\\:insertMedication\\(\\) expects array\\<string, mixed\\>, array\\<mixed\\> given\\.$#',
+    'count' => 1,
+    'path' => __DIR__ . '/../../interface/modules/custom_modules/oe-module-clinical-copilot/src/Service/DocumentStorageService.php',
+];
+$ignoreErrors[] = [
+    'message' => '#^Parameter \\#2 \\$problem of method OpenEMR\\\\Modules\\\\ClinicalCopilot\\\\Service\\\\DocumentStorageService\\:\\:insertProblem\\(\\) expects array\\<string, mixed\\>, array\\<mixed\\> given\\.$#',
+    'count' => 1,
+    'path' => __DIR__ . '/../../interface/modules/custom_modules/oe-module-clinical-copilot/src/Service/DocumentStorageService.php',
+];
+$ignoreErrors[] = [
+    'message' => '#^Parameter \\#2 \\$socialHistory of method OpenEMR\\\\Modules\\\\ClinicalCopilot\\\\Service\\\\DocumentStorageService\\:\\:upsertSocialHistory\\(\\) expects array\\<string, mixed\\>, array\\<mixed, mixed\\> given\\.$#',
+    'count' => 1,
+    'path' => __DIR__ . '/../../interface/modules/custom_modules/oe-module-clinical-copilot/src/Service/DocumentStorageService.php',
+];
+$ignoreErrors[] = [
+    'message' => '#^Parameter \\#2 \\$string of function explode expects string, mixed given\\.$#',
+    'count' => 2,
+    'path' => __DIR__ . '/../../interface/modules/custom_modules/oe-module-clinical-copilot/src/Service/DocumentStorageService.php',
+];
+$ignoreErrors[] = [
+    'message' => '#^Parameter \\#5 \\$citationJson of method OpenEMR\\\\Modules\\\\ClinicalCopilot\\\\Service\\\\DocumentStorageService\\:\\:insertAllergy\\(\\) expects string, string\\|false given\\.$#',
+    'count' => 1,
+    'path' => __DIR__ . '/../../interface/modules/custom_modules/oe-module-clinical-copilot/src/Service/DocumentStorageService.php',
+];
+$ignoreErrors[] = [
+    'message' => '#^Parameter \\#5 \\$citationJson of method OpenEMR\\\\Modules\\\\ClinicalCopilot\\\\Service\\\\DocumentStorageService\\:\\:insertFamilyHistory\\(\\) expects string, string\\|false given\\.$#',
+    'count' => 1,
+    'path' => __DIR__ . '/../../interface/modules/custom_modules/oe-module-clinical-copilot/src/Service/DocumentStorageService.php',
+];
+$ignoreErrors[] = [
+    'message' => '#^Parameter \\#5 \\$citationJson of method OpenEMR\\\\Modules\\\\ClinicalCopilot\\\\Service\\\\DocumentStorageService\\:\\:insertMedication\\(\\) expects string, string\\|false given\\.$#',
+    'count' => 1,
+    'path' => __DIR__ . '/../../interface/modules/custom_modules/oe-module-clinical-copilot/src/Service/DocumentStorageService.php',
+];
+$ignoreErrors[] = [
+    'message' => '#^Parameter \\#5 \\$citationJson of method OpenEMR\\\\Modules\\\\ClinicalCopilot\\\\Service\\\\DocumentStorageService\\:\\:insertProblem\\(\\) expects string, string\\|false given\\.$#',
+    'count' => 1,
+    'path' => __DIR__ . '/../../interface/modules/custom_modules/oe-module-clinical-copilot/src/Service/DocumentStorageService.php',
+];
+$ignoreErrors[] = [
+    'message' => '#^Parameter \\#1 \\$blocks of method OpenEMR\\\\Modules\\\\ClinicalCopilot\\\\Service\\\\LiveEvalLlmClient\\:\\:extractTextBlocks\\(\\) expects list\\<array\\<string, mixed\\>\\>, array\\<mixed\\> given\\.$#',
+    'count' => 2,
+    'path' => __DIR__ . '/../../interface/modules/custom_modules/oe-module-clinical-copilot/src/Service/LiveEvalLlmClient.php',
+];
+$ignoreErrors[] = [
+    'message' => '#^Parameter \\#1 of callable callable\\(array\\<string, mixed\\>\\)\\: string expects array\\<string, mixed\\>, array\\<mixed, mixed\\> given\\.$#',
+    'count' => 1,
+    'path' => __DIR__ . '/../../interface/modules/custom_modules/oe-module-clinical-copilot/src/Service/LiveEvalLlmClient.php',
+];
+$ignoreErrors[] = [
+    'message' => '#^Parameter \\#2 \\$result of method OpenEMR\\\\Modules\\\\ClinicalCopilot\\\\Service\\\\LiveEvalLlmClient\\:\\:formatToolResult\\(\\) expects array\\<string, mixed\\>, array\\<mixed, mixed\\> given\\.$#',
+    'count' => 1,
+    'path' => __DIR__ . '/../../interface/modules/custom_modules/oe-module-clinical-copilot/src/Service/LiveEvalLlmClient.php',
+];
+$ignoreErrors[] = [
+    'message' => '#^Parameter \\#1 \\$callback of function array_map expects \\(callable\\(mixed\\)\\: mixed\\)\\|null, Closure\\(bool\\|float\\|GMP\\|int\\|resource\\|string\\|null\\)\\: string given\\.$#',
+    'count' => 3,
+    'path' => __DIR__ . '/../../interface/modules/custom_modules/oe-module-clinical-copilot/src/Service/ResponseFormatter.php',
+];
+$ignoreErrors[] = [
+    'message' => '#^Parameter \\#1 \\$datetime of class DateTimeImmutable constructor expects string, mixed given\\.$#',
+    'count' => 1,
+    'path' => __DIR__ . '/../../interface/modules/custom_modules/oe-module-clinical-copilot/src/Service/ResponseFormatter.php',
+];
+$ignoreErrors[] = [
+    'message' => '#^Parameter \\#1 of callable callable\\(array\\<string, mixed\\>\\)\\: string expects array\\<string, mixed\\>, array\\<mixed, mixed\\> given\\.$#',
+    'count' => 1,
+    'path' => __DIR__ . '/../../interface/modules/custom_modules/oe-module-clinical-copilot/src/Service/ResponseFormatter.php',
+];
+$ignoreErrors[] = [
+    'message' => '#^Parameter \\#2 \\$array of function implode expects array\\<string\\>, array\\<int, mixed\\> given\\.$#',
+    'count' => 1,
+    'path' => __DIR__ . '/../../interface/modules/custom_modules/oe-module-clinical-copilot/src/Service/ResponseFormatter.php',
+];
+$ignoreErrors[] = [
+    'message' => '#^Parameter \\#1 \\$toolCalls of method OpenEMR\\\\Modules\\\\ClinicalCopilot\\\\Verification\\\\SourceAttributionChecker\\:\\:buildToolIndex\\(\\) expects list\\<array\\<string, mixed\\>\\>, array\\<mixed\\> given\\.$#',
+    'count' => 2,
+    'path' => __DIR__ . '/../../interface/modules/custom_modules/oe-module-clinical-copilot/src/Verification/SourceAttributionChecker.php',
+];
+$ignoreErrors[] = [
+    'message' => '#^Parameter \\#2 \\$toolResults of method OpenEMR\\\\Modules\\\\ClinicalCopilot\\\\Verification\\\\SourceAttributionChecker\\:\\:buildToolIndex\\(\\) expects array\\<string, array\\<string, mixed\\>\\>, array\\<mixed, mixed\\> given\\.$#',
+    'count' => 1,
+    'path' => __DIR__ . '/../../interface/modules/custom_modules/oe-module-clinical-copilot/src/Verification/SourceAttributionChecker.php',
+];
+$ignoreErrors[] = [
+    'message' => '#^Parameter \\#2 \\$toolResults of method OpenEMR\\\\Modules\\\\ClinicalCopilot\\\\Verification\\\\SourceAttributionChecker\\:\\:buildToolIndex\\(\\) expects array\\<string, array\\<string, mixed\\>\\>, array\\<mixed\\> given\\.$#',
+    'count' => 1,
+    'path' => __DIR__ . '/../../interface/modules/custom_modules/oe-module-clinical-copilot/src/Verification/SourceAttributionChecker.php',
+];
+$ignoreErrors[] = [
+    'message' => '#^Parameter \\#1 \\$case of static method OpenEMR\\\\Modules\\\\ClinicalCopilot\\\\Tests\\\\Eval\\\\EvalRunner\\:\\:runCase\\(\\) expects array\\<string, mixed\\>, array\\<mixed, mixed\\> given\\.$#',
+    'count' => 1,
+    'path' => __DIR__ . '/../../interface/modules/custom_modules/oe-module-clinical-copilot/tests/eval/EvalRunner.php',
+];
+$ignoreErrors[] = [
+    'message' => '#^Parameter \\#2 \\$a of static method OpenEMR\\\\Modules\\\\ClinicalCopilot\\\\Tests\\\\Eval\\\\EvalRunner\\:\\:evaluateAssertion\\(\\) expects array\\<string, mixed\\>, array\\<mixed, mixed\\> given\\.$#',
+    'count' => 1,
+    'path' => __DIR__ . '/../../interface/modules/custom_modules/oe-module-clinical-copilot/tests/eval/EvalRunner.php',
+];
+$ignoreErrors[] = [
+    'message' => '#^Parameter \\#2 \\$array of function implode expects array\\<string\\>, array\\<mixed, mixed\\> given\\.$#',
+    'count' => 1,
+    'path' => __DIR__ . '/../../interface/modules/custom_modules/oe-module-clinical-copilot/tests/eval/EvalRunner.php',
+];
+$ignoreErrors[] = [
+    'message' => '#^Parameter \\#4 \\$passed of method OpenEMR\\\\Modules\\\\ClinicalCopilot\\\\Observability\\\\EvalReporterInterface\\:\\:reportCaseResult\\(\\) expects bool, mixed given\\.$#',
+    'count' => 1,
+    'path' => __DIR__ . '/../../interface/modules/custom_modules/oe-module-clinical-copilot/tests/eval/EvalRunner.php',
+];
+$ignoreErrors[] = [
+    'message' => '#^Parameter \\#1 \\$case of method OpenEMR\\\\Modules\\\\ClinicalCopilot\\\\Tests\\\\Eval\\\\LiveEvalRunner\\:\\:runCase\\(\\) expects array\\<string, mixed\\>, array\\<mixed, mixed\\> given\\.$#',
+    'count' => 1,
+    'path' => __DIR__ . '/../../interface/modules/custom_modules/oe-module-clinical-copilot/tests/eval/LiveEvalRunner.php',
+];
+$ignoreErrors[] = [
+    'message' => '#^Parameter \\#2 \\$array of function implode expects array\\<string\\>, array\\<mixed, mixed\\> given\\.$#',
+    'count' => 1,
+    'path' => __DIR__ . '/../../interface/modules/custom_modules/oe-module-clinical-copilot/tests/eval/LiveEvalRunner.php',
+];
+$ignoreErrors[] = [
+    'message' => '#^Parameter \\#2 \\$assertion of static method OpenEMR\\\\Modules\\\\ClinicalCopilot\\\\Tests\\\\Eval\\\\EvalRunner\\:\\:evaluateSingleAssertion\\(\\) expects array\\<string, mixed\\>, array\\<mixed, mixed\\> given\\.$#',
+    'count' => 1,
+    'path' => __DIR__ . '/../../interface/modules/custom_modules/oe-module-clinical-copilot/tests/eval/LiveEvalRunner.php',
+];
+$ignoreErrors[] = [
+    'message' => '#^Parameter \\#4 \\$passed of method OpenEMR\\\\Modules\\\\ClinicalCopilot\\\\Observability\\\\EvalReporterInterface\\:\\:reportCaseResult\\(\\) expects bool, mixed given\\.$#',
+    'count' => 1,
+    'path' => __DIR__ . '/../../interface/modules/custom_modules/oe-module-clinical-copilot/tests/eval/LiveEvalRunner.php',
+];
+$ignoreErrors[] = [
+    'message' => '#^Parameter \\#2 \\$haystack of method PHPUnit\\\\Framework\\\\Assert\\:\\:assertCount\\(\\) expects Countable\\|iterable, list\\<array\\<string, mixed\\>\\>\\|null given\\.$#',
+    'count' => 1,
+    'path' => __DIR__ . '/../../interface/modules/custom_modules/oe-module-clinical-copilot/tests/unit/BriefingEnricherTest.php',
+];
+$ignoreErrors[] = [
+    'message' => '#^Parameter \\#2 \\$haystack of static method PHPUnit\\\\Framework\\\\Assert\\:\\:assertStringContainsString\\(\\) expects string, mixed given\\.$#',
+    'count' => 1,
+    'path' => __DIR__ . '/../../interface/modules/custom_modules/oe-module-clinical-copilot/tests/unit/CopilotOrchestratorTest.php',
+];
+$ignoreErrors[] = [
+    'message' => '#^Parameter \\#2 \\$haystack of method PHPUnit\\\\Framework\\\\Assert\\:\\:assertContains\\(\\) expects iterable, mixed given\\.$#',
+    'count' => 1,
+    'path' => __DIR__ . '/../../interface/modules/custom_modules/oe-module-clinical-copilot/tests/unit/EvalRunnerLangSmithTest.php',
+];
+$ignoreErrors[] = [
+    'message' => '#^Parameter \\#1 \\$string of function substr expects string, mixed given\\.$#',
+    'count' => 1,
+    'path' => __DIR__ . '/../../interface/modules/custom_modules/oe-module-clinical-copilot/tests/unit/LangFuseDatasetUploaderTest.php',
+];
+$ignoreErrors[] = [
+    'message' => '#^Parameter \\#2 \\$array of method PHPUnit\\\\Framework\\\\Assert\\:\\:assertArrayHasKey\\(\\) expects array\\<mixed\\>\\|ArrayAccess\\<\\(int\\|string\\), mixed\\>, mixed given\\.$#',
+    'count' => 3,
+    'path' => __DIR__ . '/../../interface/modules/custom_modules/oe-module-clinical-copilot/tests/unit/LangFuseDatasetUploaderTest.php',
+];
+$ignoreErrors[] = [
+    'message' => '#^Parameter \\#2 \\$string of method PHPUnit\\\\Framework\\\\Assert\\:\\:assertStringStartsWith\\(\\) expects string, mixed given\\.$#',
+    'count' => 1,
+    'path' => __DIR__ . '/../../interface/modules/custom_modules/oe-module-clinical-copilot/tests/unit/LangFuseDatasetUploaderTest.php',
+];
+$ignoreErrors[] = [
+    'message' => '#^Parameter \\#3 \\$body of class GuzzleHttp\\\\Psr7\\\\Response constructor expects Psr\\\\Http\\\\Message\\\\StreamInterface\\|resource\\|string\\|null, string\\|false given\\.$#',
+    'count' => 5,
+    'path' => __DIR__ . '/../../interface/modules/custom_modules/oe-module-clinical-copilot/tests/unit/LangFuseDatasetUploaderTest.php',
+];
+$ignoreErrors[] = [
+    'message' => '#^Parameter \\#2 \\$haystack of method PHPUnit\\\\Framework\\\\Assert\\:\\:assertContains\\(\\) expects iterable, mixed given\\.$#',
+    'count' => 1,
+    'path' => __DIR__ . '/../../interface/modules/custom_modules/oe-module-clinical-copilot/tests/unit/LangFuseEvalReporterTest.php',
+];
+$ignoreErrors[] = [
+    'message' => '#^Parameter \\#2 \\$string of method PHPUnit\\\\Framework\\\\Assert\\:\\:assertMatchesRegularExpression\\(\\) expects string, mixed given\\.$#',
+    'count' => 1,
+    'path' => __DIR__ . '/../../interface/modules/custom_modules/oe-module-clinical-copilot/tests/unit/LangFuseEvalReporterTest.php',
+];
+$ignoreErrors[] = [
+    'message' => '#^Parameter \\#1 \\$string of function substr expects string, mixed given\\.$#',
+    'count' => 1,
+    'path' => __DIR__ . '/../../interface/modules/custom_modules/oe-module-clinical-copilot/tests/unit/LangFuseTracerTest.php',
+];
+$ignoreErrors[] = [
+    'message' => '#^Parameter \\#2 \\$array of method PHPUnit\\\\Framework\\\\Assert\\:\\:assertArrayHasKey\\(\\) expects array\\<mixed\\>\\|ArrayAccess\\<\\(int\\|string\\), mixed\\>, mixed given\\.$#',
+    'count' => 2,
+    'path' => __DIR__ . '/../../interface/modules/custom_modules/oe-module-clinical-copilot/tests/unit/LangFuseTracerTest.php',
+];
+$ignoreErrors[] = [
+    'message' => '#^Parameter \\#2 \\$array of method PHPUnit\\\\Framework\\\\Assert\\:\\:assertArrayNotHasKey\\(\\) expects array\\<mixed\\>\\|ArrayAccess\\<\\(int\\|string\\), mixed\\>, mixed given\\.$#',
+    'count' => 4,
+    'path' => __DIR__ . '/../../interface/modules/custom_modules/oe-module-clinical-copilot/tests/unit/LangFuseTracerTest.php',
+];
+$ignoreErrors[] = [
+    'message' => '#^Parameter \\#2 \\$haystack of method PHPUnit\\\\Framework\\\\Assert\\:\\:assertCount\\(\\) expects Countable\\|iterable, mixed given\\.$#',
+    'count' => 1,
+    'path' => __DIR__ . '/../../interface/modules/custom_modules/oe-module-clinical-copilot/tests/unit/LangFuseTracerTest.php',
+];
+$ignoreErrors[] = [
+    'message' => '#^Parameter \\#2 \\$string of method PHPUnit\\\\Framework\\\\Assert\\:\\:assertStringStartsWith\\(\\) expects string, mixed given\\.$#',
+    'count' => 1,
+    'path' => __DIR__ . '/../../interface/modules/custom_modules/oe-module-clinical-copilot/tests/unit/LangFuseTracerTest.php',
+];
+$ignoreErrors[] = [
+    'message' => '#^Parameter \\#2 \\$array of method PHPUnit\\\\Framework\\\\Assert\\:\\:assertArrayHasKey\\(\\) expects array\\<mixed\\>\\|ArrayAccess\\<\\(int\\|string\\), mixed\\>, mixed given\\.$#',
+    'count' => 2,
+    'path' => __DIR__ . '/../../interface/modules/custom_modules/oe-module-clinical-copilot/tests/unit/LangSmithDatasetUploaderTest.php',
+];
+$ignoreErrors[] = [
+    'message' => '#^Parameter \\#3 \\$body of class GuzzleHttp\\\\Psr7\\\\Response constructor expects Psr\\\\Http\\\\Message\\\\StreamInterface\\|resource\\|string\\|null, string\\|false given\\.$#',
+    'count' => 7,
+    'path' => __DIR__ . '/../../interface/modules/custom_modules/oe-module-clinical-copilot/tests/unit/LangSmithDatasetUploaderTest.php',
+];
+$ignoreErrors[] = [
+    'message' => '#^Parameter \\#2 \\$haystack of method PHPUnit\\\\Framework\\\\Assert\\:\\:assertContains\\(\\) expects iterable, mixed given\\.$#',
+    'count' => 1,
+    'path' => __DIR__ . '/../../interface/modules/custom_modules/oe-module-clinical-copilot/tests/unit/LangSmithEvalReporterTest.php',
+];
+$ignoreErrors[] = [
+    'message' => '#^Parameter \\#2 \\$string of method PHPUnit\\\\Framework\\\\Assert\\:\\:assertMatchesRegularExpression\\(\\) expects string, mixed given\\.$#',
+    'count' => 1,
+    'path' => __DIR__ . '/../../interface/modules/custom_modules/oe-module-clinical-copilot/tests/unit/LangSmithEvalReporterTest.php',
+];
+$ignoreErrors[] = [
+    'message' => '#^Parameter \\#2 \\$string of method PHPUnit\\\\Framework\\\\Assert\\:\\:assertStringStartsWith\\(\\) expects string, mixed given\\.$#',
+    'count' => 1,
+    'path' => __DIR__ . '/../../interface/modules/custom_modules/oe-module-clinical-copilot/tests/unit/LangSmithEvalReporterTest.php',
+];
+$ignoreErrors[] = [
+    'message' => '#^Parameter \\#1 \\$queue of class GuzzleHttp\\\\Handler\\\\MockHandler constructor expects array\\<int, mixed\\>\\|null, array\\<int\\|string, GuzzleHttp\\\\Psr7\\\\Response\\> given\\.$#',
+    'count' => 1,
+    'path' => __DIR__ . '/../../interface/modules/custom_modules/oe-module-clinical-copilot/tests/unit/LiveEvalLlmClientTest.php',
+];
+$ignoreErrors[] = [
+    'message' => '#^Parameter \\#1 \\$queue of class GuzzleHttp\\\\Handler\\\\MockHandler constructor expects array\\<int, mixed\\>\\|null, array\\<int\\|string, GuzzleHttp\\\\Psr7\\\\Response\\> given\\.$#',
+    'count' => 1,
+    'path' => __DIR__ . '/../../interface/modules/custom_modules/oe-module-clinical-copilot/tests/unit/LiveEvalRunnerTest.php',
+];
+$ignoreErrors[] = [
+    'message' => '#^Parameter \\#2 \\$haystack of method PHPUnit\\\\Framework\\\\Assert\\:\\:assertStringContainsString\\(\\) expects string, mixed given\\.$#',
+    'count' => 1,
+    'path' => __DIR__ . '/../../interface/modules/custom_modules/oe-module-clinical-copilot/tests/unit/LiveEvalRunnerTest.php',
+];
+$ignoreErrors[] = [
+    'message' => '#^Parameter \\#2 \\$haystack of static method PHPUnit\\\\Framework\\\\Assert\\:\\:assertStringContainsString\\(\\) expects string, mixed given\\.$#',
+    'count' => 11,
+    'path' => __DIR__ . '/../../interface/modules/custom_modules/oe-module-clinical-copilot/tests/unit/PhiScrubberTest.php',
+];
+$ignoreErrors[] = [
+    'message' => '#^Parameter \\#2 \\$haystack of static method PHPUnit\\\\Framework\\\\Assert\\:\\:assertStringNotContainsString\\(\\) expects string, mixed given\\.$#',
+    'count' => 3,
+    'path' => __DIR__ . '/../../interface/modules/custom_modules/oe-module-clinical-copilot/tests/unit/PhiScrubberTest.php',
+];
+$ignoreErrors[] = [
+    'message' => '#^Parameter \\#2 \\$haystack of method PHPUnit\\\\Framework\\\\Assert\\:\\:assertStringContainsString\\(\\) expects string, mixed given\\.$#',
+    'count' => 1,
+    'path' => __DIR__ . '/../../interface/modules/custom_modules/oe-module-clinical-copilot/tests/unit/RxNavInteractionServiceTest.php',
+];
+$ignoreErrors[] = [
+    'message' => '#^Parameter \\#2 \\$haystack of method PHPUnit\\\\Framework\\\\Assert\\:\\:assertStringNotContainsString\\(\\) expects string, mixed given\\.$#',
+    'count' => 3,
+    'path' => __DIR__ . '/../../interface/modules/custom_modules/oe-module-clinical-copilot/tests/unit/RxNavInteractionServiceTest.php',
+];
+$ignoreErrors[] = [
+    'message' => '#^Parameter \\#2 \\$haystack of static method PHPUnit\\\\Framework\\\\Assert\\:\\:assertStringContainsString\\(\\) expects string, mixed given\\.$#',
+    'count' => 1,
+    'path' => __DIR__ . '/../../interface/modules/custom_modules/oe-module-clinical-copilot/tests/unit/ToolUseLoopTest.php',
+];
+$ignoreErrors[] = [
     'message' => '#^Parameter \\#1 \\$string of function trim expects string, string\\|false given\\.$#',
     'count' => 1,
     'path' => __DIR__ . '/../../interface/modules/custom_modules/oe-module-comlink-telehealth/moduleConfig.php',

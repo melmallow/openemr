@@ -6,15 +6,17 @@ namespace OpenEMR\Modules\ClinicalCopilot\Briefing;
 
 final class MedicationFilter
 {
-    private const int DISPLAY_THRESHOLD = 15;
-    private const int BRIEFING_LIMIT = 10;
+    /** @var int */
+    private const DISPLAY_THRESHOLD = 15;
+    /** @var int */
+    private const BRIEFING_LIMIT = 10;
 
     /**
      * High-risk drug keywords matched case-insensitively against the drug name.
      *
      * @var list<string>
      */
-    private const array HIGH_RISK_KEYWORDS = [
+    private const HIGH_RISK_KEYWORDS = [
         // Anticoagulants
         'warfarin', 'coumadin', 'heparin', 'enoxaparin', 'lovenox',
         'apixaban', 'eliquis', 'rivaroxaban', 'xarelto', 'dabigatran', 'pradaxa', 'edoxaban',

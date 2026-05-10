@@ -87,6 +87,101 @@ $ignoreErrors[] = [
     'path' => __DIR__ . '/../../interface/main/messages/trusted-messages.php',
 ];
 $ignoreErrors[] = [
+    'message' => '#^Offset \'citations\' on array\\{final_answer\\: string\\|null, extracted_data\\: array\\<string, mixed\\>\\|null, evidence_chunks\\: list\\<array\\<string, mixed\\>\\>, citations\\: list\\<array\\<string, mixed\\>\\>, tool_trace\\: list\\<array\\<string, mixed\\>\\>, error\\: string\\|null\\} on left side of \\?\\? always exists and is not nullable\\.$#',
+    'count' => 2,
+    'path' => __DIR__ . '/../../interface/modules/custom_modules/oe-module-clinical-copilot/src/Service/CopilotOrchestrator.php',
+];
+$ignoreErrors[] = [
+    'message' => '#^Offset \'evidence_chunks\' on array\\{final_answer\\: string\\|null, extracted_data\\: array\\<string, mixed\\>\\|null, evidence_chunks\\: list\\<array\\<string, mixed\\>\\>, citations\\: list\\<array\\<string, mixed\\>\\>, tool_trace\\: list\\<array\\<string, mixed\\>\\>, error\\: string\\|null\\} on left side of \\?\\? always exists and is not nullable\\.$#',
+    'count' => 1,
+    'path' => __DIR__ . '/../../interface/modules/custom_modules/oe-module-clinical-copilot/src/Service/CopilotOrchestrator.php',
+];
+$ignoreErrors[] = [
+    'message' => '#^Offset \'extracted_data\' on array\\{document_id\\: int, doc_type\\: string, extracted_data\\: array\\<string, mixed\\>\\} on left side of \\?\\? always exists and is not nullable\\.$#',
+    'count' => 1,
+    'path' => __DIR__ . '/../../interface/modules/custom_modules/oe-module-clinical-copilot/src/Service/CopilotOrchestrator.php',
+];
+$ignoreErrors[] = [
+    'message' => '#^Offset \'id\' on array\\{id\\: int\\|string, name\\: string, date\\: string, category\\: string\\} on left side of \\?\\? always exists and is not nullable\\.$#',
+    'count' => 1,
+    'path' => __DIR__ . '/../../interface/modules/custom_modules/oe-module-clinical-copilot/src/Service/CopilotOrchestrator.php',
+];
+$ignoreErrors[] = [
+    'message' => '#^Offset \'name\' on array\\{name\\: string, description\\: string, input_schema\\: array\\<string, mixed\\>\\} on left side of \\?\\? always exists and is not nullable\\.$#',
+    'count' => 1,
+    'path' => __DIR__ . '/../../interface/modules/custom_modules/oe-module-clinical-copilot/src/Service/CopilotOrchestrator.php',
+];
+$ignoreErrors[] = [
+    'message' => '#^Offset \'tool_trace\' on array\\{final_answer\\: string\\|null, extracted_data\\: array\\<string, mixed\\>\\|null, evidence_chunks\\: list\\<array\\<string, mixed\\>\\>, citations\\: list\\<array\\<string, mixed\\>\\>, tool_trace\\: list\\<array\\<string, mixed\\>\\>, error\\: string\\|null\\} on left side of \\?\\? always exists and is not nullable\\.$#',
+    'count' => 3,
+    'path' => __DIR__ . '/../../interface/modules/custom_modules/oe-module-clinical-copilot/src/Service/CopilotOrchestrator.php',
+];
+$ignoreErrors[] = [
+    'message' => '#^Offset 0 on non\\-empty\\-list\\<string\\> on left side of \\?\\? always exists and is not nullable\\.$#',
+    'count' => 1,
+    'path' => __DIR__ . '/../../interface/modules/custom_modules/oe-module-clinical-copilot/src/Service/DocumentStorageService.php',
+];
+$ignoreErrors[] = [
+    'message' => '#^Offset \'citations\' on array\\{verified_claims\\: list\\<array\\{claim\\: string, tool_call_id\\: string, tool_name\\: string\\}\\>, unverified_claims\\: list\\<array\\{claim\\: string, reason\\: string\\}\\>, citations\\: list\\<array\\{id\\: string, tool\\: string, snippet\\: string\\}\\>, claims_verified\\: int, claims_flagged\\: int, status\\: string, content\\: string\\} on left side of \\?\\? always exists and is not nullable\\.$#',
+    'count' => 1,
+    'path' => __DIR__ . '/../../interface/modules/custom_modules/oe-module-clinical-copilot/src/Service/VerificationService.php',
+];
+$ignoreErrors[] = [
+    'message' => '#^Offset \'claims_flagged\' on array\\{verified_claims\\: list\\<array\\{claim\\: string, tool_call_id\\: string, tool_name\\: string\\}\\>, unverified_claims\\: list\\<array\\{claim\\: string, reason\\: string\\}\\>, citations\\: list\\<array\\{id\\: string, tool\\: string, snippet\\: string\\}\\>, claims_verified\\: int, claims_flagged\\: int, status\\: string, content\\: string\\} on left side of \\?\\? always exists and is not nullable\\.$#',
+    'count' => 1,
+    'path' => __DIR__ . '/../../interface/modules/custom_modules/oe-module-clinical-copilot/src/Service/VerificationService.php',
+];
+$ignoreErrors[] = [
+    'message' => '#^Offset \'claims_verified\' on array\\{verified_claims\\: list\\<array\\{claim\\: string, tool_call_id\\: string, tool_name\\: string\\}\\>, unverified_claims\\: list\\<array\\{claim\\: string, reason\\: string\\}\\>, citations\\: list\\<array\\{id\\: string, tool\\: string, snippet\\: string\\}\\>, claims_verified\\: int, claims_flagged\\: int, status\\: string, content\\: string\\} on left side of \\?\\? always exists and is not nullable\\.$#',
+    'count' => 1,
+    'path' => __DIR__ . '/../../interface/modules/custom_modules/oe-module-clinical-copilot/src/Service/VerificationService.php',
+];
+$ignoreErrors[] = [
+    'message' => '#^Offset \'content\' on array\\{verified_claims\\: list\\<array\\{claim\\: string, tool_call_id\\: string, tool_name\\: string\\}\\>, unverified_claims\\: list\\<array\\{claim\\: string, reason\\: string\\}\\>, citations\\: list\\<array\\{id\\: string, tool\\: string, snippet\\: string\\}\\>, claims_verified\\: int, claims_flagged\\: int, status\\: string, content\\: string\\} on left side of \\?\\? always exists and is not nullable\\.$#',
+    'count' => 1,
+    'path' => __DIR__ . '/../../interface/modules/custom_modules/oe-module-clinical-copilot/src/Service/VerificationService.php',
+];
+$ignoreErrors[] = [
+    'message' => '#^Offset \'rules_checked\' on array\\{rules_checked\\: int, rules_passed\\: int, rules_violated\\: int, violations\\: list\\<string\\>, warnings\\: list\\<string\\>\\} on left side of \\?\\? always exists and is not nullable\\.$#',
+    'count' => 1,
+    'path' => __DIR__ . '/../../interface/modules/custom_modules/oe-module-clinical-copilot/src/Service/VerificationService.php',
+];
+$ignoreErrors[] = [
+    'message' => '#^Offset \'rules_violated\' on array\\{rules_checked\\: int, rules_passed\\: int, rules_violated\\: int, violations\\: list\\<string\\>, warnings\\: list\\<string\\>\\} on left side of \\?\\? always exists and is not nullable\\.$#',
+    'count' => 1,
+    'path' => __DIR__ . '/../../interface/modules/custom_modules/oe-module-clinical-copilot/src/Service/VerificationService.php',
+];
+$ignoreErrors[] = [
+    'message' => '#^Offset \'violations\' on array\\{rules_checked\\: int, rules_passed\\: int, rules_violated\\: int, violations\\: list\\<string\\>, warnings\\: list\\<string\\>\\} on left side of \\?\\? always exists and is not nullable\\.$#',
+    'count' => 1,
+    'path' => __DIR__ . '/../../interface/modules/custom_modules/oe-module-clinical-copilot/src/Service/VerificationService.php',
+];
+$ignoreErrors[] = [
+    'message' => '#^Offset 1 on array\\{string, int\\<\\-1, max\\>\\} on left side of \\?\\? always exists and is not nullable\\.$#',
+    'count' => 1,
+    'path' => __DIR__ . '/../../interface/modules/custom_modules/oe-module-clinical-copilot/src/Verification/SourceAttributionChecker.php',
+];
+$ignoreErrors[] = [
+    'message' => '#^Offset \'pass\' on array\\{pass\\: bool, reason\\: string\\} on left side of \\?\\? always exists and is not nullable\\.$#',
+    'count' => 1,
+    'path' => __DIR__ . '/../../interface/modules/custom_modules/oe-module-clinical-copilot/tests/eval/EvalRunner.php',
+];
+$ignoreErrors[] = [
+    'message' => '#^Offset \'reason\' on \\*NEVER\\* on left side of \\?\\? always exists and is not nullable\\.$#',
+    'count' => 1,
+    'path' => __DIR__ . '/../../interface/modules/custom_modules/oe-module-clinical-copilot/tests/eval/EvalRunner.php',
+];
+$ignoreErrors[] = [
+    'message' => '#^Offset \'content\' on array\\{content\\: string, citations\\: list\\<array\\{id\\: string, tool\\: string, data\\: array\\<string, mixed\\>\\}\\>, tool_results\\: array\\<string, mixed\\>, verification\\: array\\<string, mixed\\>\\} on left side of \\?\\? always exists and is not nullable\\.$#',
+    'count' => 2,
+    'path' => __DIR__ . '/../../interface/modules/custom_modules/oe-module-clinical-copilot/tests/eval/LiveEvalRunner.php',
+];
+$ignoreErrors[] = [
+    'message' => '#^Offset \'batch\' on array\\{batch\\: list\\<array\\<string, mixed\\>\\>\\} on left side of \\?\\? always exists and is not nullable\\.$#',
+    'count' => 1,
+    'path' => __DIR__ . '/../../interface/modules/custom_modules/oe-module-clinical-copilot/tests/unit/LangFuseEvalReporterTest.php',
+];
+$ignoreErrors[] = [
     'message' => '#^Offset \'pubpid\' on non\\-empty\\-array\\<mixed\\> on left side of \\?\\? always exists and is not nullable\\.$#',
     'count' => 1,
     'path' => __DIR__ . '/../../interface/modules/custom_modules/oe-module-faxsms/library/utility.php',

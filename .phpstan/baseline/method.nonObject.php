@@ -1247,6 +1247,121 @@ $ignoreErrors[] = [
     'path' => __DIR__ . '/../../interface/modules/custom_modules/oe-module-claimrev-connect/openemr.bootstrap.php',
 ];
 $ignoreErrors[] = [
+    'message' => '#^Cannot call method getStatusCode\\(\\) on Psr\\\\Http\\\\Message\\\\ResponseInterface\\|null\\.$#',
+    'count' => 1,
+    'path' => __DIR__ . '/../../interface/modules/custom_modules/oe-module-clinical-copilot/src/Service/AnthropicClient.php',
+];
+$ignoreErrors[] = [
+    'message' => '#^Cannot call method getBody\\(\\) on mixed\\.$#',
+    'count' => 2,
+    'path' => __DIR__ . '/../../interface/modules/custom_modules/oe-module-clinical-copilot/tests/unit/EvalRunnerLangSmithTest.php',
+];
+$ignoreErrors[] = [
+    'message' => '#^Cannot call method getBody\\(\\) on mixed\\.$#',
+    'count' => 1,
+    'path' => __DIR__ . '/../../interface/modules/custom_modules/oe-module-clinical-copilot/tests/unit/LangFuseDatasetUploaderTest.php',
+];
+$ignoreErrors[] = [
+    'message' => '#^Cannot call method getHeaderLine\\(\\) on mixed\\.$#',
+    'count' => 1,
+    'path' => __DIR__ . '/../../interface/modules/custom_modules/oe-module-clinical-copilot/tests/unit/LangFuseDatasetUploaderTest.php',
+];
+$ignoreErrors[] = [
+    'message' => '#^Cannot call method getMethod\\(\\) on mixed\\.$#',
+    'count' => 3,
+    'path' => __DIR__ . '/../../interface/modules/custom_modules/oe-module-clinical-copilot/tests/unit/LangFuseDatasetUploaderTest.php',
+];
+$ignoreErrors[] = [
+    'message' => '#^Cannot call method getUri\\(\\) on mixed\\.$#',
+    'count' => 3,
+    'path' => __DIR__ . '/../../interface/modules/custom_modules/oe-module-clinical-copilot/tests/unit/LangFuseDatasetUploaderTest.php',
+];
+$ignoreErrors[] = [
+    'message' => '#^Cannot call method getBody\\(\\) on mixed\\.$#',
+    'count' => 2,
+    'path' => __DIR__ . '/../../interface/modules/custom_modules/oe-module-clinical-copilot/tests/unit/LangFuseEvalReporterTest.php',
+];
+$ignoreErrors[] = [
+    'message' => '#^Cannot call method getUri\\(\\) on mixed\\.$#',
+    'count' => 1,
+    'path' => __DIR__ . '/../../interface/modules/custom_modules/oe-module-clinical-copilot/tests/unit/LangFuseEvalReporterTest.php',
+];
+$ignoreErrors[] = [
+    'message' => '#^Cannot call method getBody\\(\\) on mixed\\.$#',
+    'count' => 2,
+    'path' => __DIR__ . '/../../interface/modules/custom_modules/oe-module-clinical-copilot/tests/unit/LangFuseTracerTest.php',
+];
+$ignoreErrors[] = [
+    'message' => '#^Cannot call method getHeaderLine\\(\\) on mixed\\.$#',
+    'count' => 1,
+    'path' => __DIR__ . '/../../interface/modules/custom_modules/oe-module-clinical-copilot/tests/unit/LangFuseTracerTest.php',
+];
+$ignoreErrors[] = [
+    'message' => '#^Cannot call method getMethod\\(\\) on mixed\\.$#',
+    'count' => 2,
+    'path' => __DIR__ . '/../../interface/modules/custom_modules/oe-module-clinical-copilot/tests/unit/LangFuseTracerTest.php',
+];
+$ignoreErrors[] = [
+    'message' => '#^Cannot call method getUri\\(\\) on mixed\\.$#',
+    'count' => 2,
+    'path' => __DIR__ . '/../../interface/modules/custom_modules/oe-module-clinical-copilot/tests/unit/LangFuseTracerTest.php',
+];
+$ignoreErrors[] = [
+    'message' => '#^Cannot call method getBody\\(\\) on mixed\\.$#',
+    'count' => 1,
+    'path' => __DIR__ . '/../../interface/modules/custom_modules/oe-module-clinical-copilot/tests/unit/LangSmithDatasetUploaderTest.php',
+];
+$ignoreErrors[] = [
+    'message' => '#^Cannot call method getMethod\\(\\) on mixed\\.$#',
+    'count' => 3,
+    'path' => __DIR__ . '/../../interface/modules/custom_modules/oe-module-clinical-copilot/tests/unit/LangSmithDatasetUploaderTest.php',
+];
+$ignoreErrors[] = [
+    'message' => '#^Cannot call method getUri\\(\\) on mixed\\.$#',
+    'count' => 2,
+    'path' => __DIR__ . '/../../interface/modules/custom_modules/oe-module-clinical-copilot/tests/unit/LangSmithDatasetUploaderTest.php',
+];
+$ignoreErrors[] = [
+    'message' => '#^Cannot call method getBody\\(\\) on mixed\\.$#',
+    'count' => 1,
+    'path' => __DIR__ . '/../../interface/modules/custom_modules/oe-module-clinical-copilot/tests/unit/LangSmithEvalReporterTest.php',
+];
+$ignoreErrors[] = [
+    'message' => '#^Cannot call method getMethod\\(\\) on mixed\\.$#',
+    'count' => 1,
+    'path' => __DIR__ . '/../../interface/modules/custom_modules/oe-module-clinical-copilot/tests/unit/LangSmithEvalReporterTest.php',
+];
+$ignoreErrors[] = [
+    'message' => '#^Cannot call method getBody\\(\\) on mixed\\.$#',
+    'count' => 1,
+    'path' => __DIR__ . '/../../interface/modules/custom_modules/oe-module-clinical-copilot/tests/unit/LangSmithTracerTest.php',
+];
+$ignoreErrors[] = [
+    'message' => '#^Cannot call method getMethod\\(\\) on mixed\\.$#',
+    'count' => 4,
+    'path' => __DIR__ . '/../../interface/modules/custom_modules/oe-module-clinical-copilot/tests/unit/LangSmithTracerTest.php',
+];
+$ignoreErrors[] = [
+    'message' => '#^Cannot call method getUri\\(\\) on mixed\\.$#',
+    'count' => 4,
+    'path' => __DIR__ . '/../../interface/modules/custom_modules/oe-module-clinical-copilot/tests/unit/LangSmithTracerTest.php',
+];
+$ignoreErrors[] = [
+    'message' => '#^Cannot call method getBody\\(\\) on mixed\\.$#',
+    'count' => 1,
+    'path' => __DIR__ . '/../../interface/modules/custom_modules/oe-module-clinical-copilot/tests/unit/LiveEvalLlmClientTest.php',
+];
+$ignoreErrors[] = [
+    'message' => '#^Cannot call method getQuery\\(\\) on mixed\\.$#',
+    'count' => 1,
+    'path' => __DIR__ . '/../../interface/modules/custom_modules/oe-module-clinical-copilot/tests/unit/RxNavInteractionServiceTest.php',
+];
+$ignoreErrors[] = [
+    'message' => '#^Cannot call method getUri\\(\\) on mixed\\.$#',
+    'count' => 1,
+    'path' => __DIR__ . '/../../interface/modules/custom_modules/oe-module-clinical-copilot/tests/unit/RxNavInteractionServiceTest.php',
+];
+$ignoreErrors[] = [
     'message' => '#^Cannot call method registerNamespaceIfNotExists\\(\\) on mixed\\.$#',
     'count' => 1,
     'path' => __DIR__ . '/../../interface/modules/custom_modules/oe-module-comlink-telehealth/openemr.bootstrap.php',

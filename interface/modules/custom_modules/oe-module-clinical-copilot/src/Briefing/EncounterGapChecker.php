@@ -6,7 +6,8 @@ namespace OpenEMR\Modules\ClinicalCopilot\Briefing;
 
 final class EncounterGapChecker
 {
-    private const int GAP_THRESHOLD_YEARS = 2;
+    /** @var int */
+    private const GAP_THRESHOLD_YEARS = 2;
 
     private \DateTimeImmutable $now;
 

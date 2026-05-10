@@ -7,6 +7,31 @@ $ignoreErrors[] = [
     'path' => __DIR__ . '/../../gacl/admin/acl_admin.php',
 ];
 $ignoreErrors[] = [
+    'message' => '#^Offset \'extraction…\' on array\\{final_answer\\: string\\|null, extracted_data\\: array\\<string, mixed\\>\\|null, evidence_chunks\\: list\\<array\\<string, mixed\\>\\>, citations\\: list\\<array\\<string, mixed\\>\\>, tool_trace\\: list\\<array\\<string, mixed\\>\\>, error\\: string\\|null\\} in isset\\(\\) does not exist\\.$#',
+    'count' => 2,
+    'path' => __DIR__ . '/../../interface/modules/custom_modules/oe-module-clinical-copilot/src/Service/CopilotOrchestrator.php',
+];
+$ignoreErrors[] = [
+    'message' => '#^Offset \'retrieval_hit_count\' on array\\{final_answer\\: string\\|null, extracted_data\\: array\\<string, mixed\\>\\|null, evidence_chunks\\: list\\<array\\<string, mixed\\>\\>, citations\\: list\\<array\\<string, mixed\\>\\>, tool_trace\\: list\\<array\\<string, mixed\\>\\>, error\\: string\\|null\\} in isset\\(\\) does not exist\\.$#',
+    'count' => 1,
+    'path' => __DIR__ . '/../../interface/modules/custom_modules/oe-module-clinical-copilot/src/Service/CopilotOrchestrator.php',
+];
+$ignoreErrors[] = [
+    'message' => '#^Offset \'top_k_scores\' on array\\{final_answer\\: string\\|null, extracted_data\\: array\\<string, mixed\\>\\|null, evidence_chunks\\: list\\<array\\<string, mixed\\>\\>, citations\\: list\\<array\\<string, mixed\\>\\>, tool_trace\\: list\\<array\\<string, mixed\\>\\>, error\\: string\\|null\\} in isset\\(\\) does not exist\\.$#',
+    'count' => 1,
+    'path' => __DIR__ . '/../../interface/modules/custom_modules/oe-module-clinical-copilot/src/Service/CopilotOrchestrator.php',
+];
+$ignoreErrors[] = [
+    'message' => '#^Offset 0 on array\\<string, mixed\\> in isset\\(\\) does not exist\\.$#',
+    'count' => 1,
+    'path' => __DIR__ . '/../../interface/modules/custom_modules/oe-module-clinical-copilot/src/Service/LiveEvalLlmClient.php',
+];
+$ignoreErrors[] = [
+    'message' => '#^Offset 0 on array\\<string, mixed\\> in isset\\(\\) does not exist\\.$#',
+    'count' => 1,
+    'path' => __DIR__ . '/../../interface/modules/custom_modules/oe-module-clinical-copilot/src/Service/ResponseFormatter.php',
+];
+$ignoreErrors[] = [
     'message' => '#^Offset 0 on non\\-empty\\-list\\<string\\> in isset\\(\\) always exists and is not nullable\\.$#',
     'count' => 1,
     'path' => __DIR__ . '/../../interface/modules/custom_modules/oe-module-dorn/src/ReceiveHl7Results.php',

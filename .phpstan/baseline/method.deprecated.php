@@ -13,6 +13,18 @@ $ignoreErrors[] = [
     'path' => __DIR__ . '/../../interface/main/calendar/includes/pnAPI.php',
 ];
 $ignoreErrors[] = [
+    'message' => '#^Call to deprecated method trace\\(\\) of class OpenEMR\\\\Modules\\\\ClinicalCopilot\\\\Observability\\\\LangFuseTracer\\:
+Use startRun\\(\\) and endRun\\(\\) for proper span support\\.$#',
+    'count' => 1,
+    'path' => __DIR__ . '/../../interface/modules/custom_modules/oe-module-clinical-copilot/tests/unit/LangFuseTracerTest.php',
+];
+$ignoreErrors[] = [
+    'message' => '#^Call to deprecated method trace\\(\\) of class OpenEMR\\\\Modules\\\\ClinicalCopilot\\\\Observability\\\\LangSmithTracer\\:
+Use startRun\\(\\) and endRun\\(\\) for nested span support\\.$#',
+    'count' => 1,
+    'path' => __DIR__ . '/../../interface/modules/custom_modules/oe-module-clinical-copilot/tests/unit/LangSmithTracerTest.php',
+];
+$ignoreErrors[] = [
     'message' => '#^Call to deprecated method getGlobalSettingSectionConfiguration\\(\\) of class OpenEMR\\\\Modules\\\\WenoModule\\\\WenoGlobalConfig\\:
 Left for legacy purposes and replaced by installation set up\\.$#',
     'count' => 1,

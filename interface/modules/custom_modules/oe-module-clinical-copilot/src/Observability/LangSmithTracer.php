@@ -19,7 +19,8 @@ use OpenEMR\Modules\ClinicalCopilot\Config\CopilotConfig;
  */
 final class LangSmithTracer implements TracerInterface
 {
-    private const string API_BASE = 'https://api.smith.langchain.com';
+    /** @var string */
+    private const API_BASE = 'https://api.smith.langchain.com';
 
     /** @var list<array{method: string, url: string, json: array<string, mixed>}> */
     private array $pendingRequests = [];
