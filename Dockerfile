@@ -1,8 +1,37 @@
+# --- Stage 1: Build the Patient Dashboard SPA ---
+FROM node:20-alpine AS spa-build
+WORKDIR /spa
+COPY patient-dashboard-spa/package*.json ./
+RUN npm ci
+COPY patient-dashboard-spa/ .
+
+# Build args for SPA configuration
+ARG VITE_FHIR_BASE=/apis/default/fhir
+ARG VITE_REST_BASE=/apis/default/api
+ARG VITE_OIDC_ISSUER=
+ARG VITE_OIDC_CLIENT_ID
+ARG VITE_OIDC_EMBEDDED_CLIENT_ID
+ARG VITE_BASE_PATH=/patient-dashboard/
+
+ENV VITE_FHIR_BASE=${VITE_FHIR_BASE}
+ENV VITE_REST_BASE=${VITE_REST_BASE}
+ENV VITE_OIDC_ISSUER=${VITE_OIDC_ISSUER}
+ENV VITE_OIDC_CLIENT_ID=${VITE_OIDC_CLIENT_ID}
+ENV VITE_OIDC_EMBEDDED_CLIENT_ID=${VITE_OIDC_EMBEDDED_CLIENT_ID}
+ENV VITE_BASE_PATH=${VITE_BASE_PATH}
+
+RUN npm run build
+
+# --- Stage 2: OpenEMR application ---
 FROM openemr/openemr:flex
 
 # Copy the clinical copilot module into the container
 COPY interface/modules/custom_modules/oe-module-clinical-copilot \
      /var/www/localhost/htdocs/openemr/interface/modules/custom_modules/oe-module-clinical-copilot
+
+# Copy the Patient Dashboard SPA into the webroot
+COPY --from=spa-build /spa/dist/ /var/www/localhost/htdocs/openemr/patient-dashboard/
+COPY patient-dashboard-spa/.htaccess /var/www/localhost/htdocs/openemr/patient-dashboard/.htaccess
 
 # Pre-configure sqlconf.php so openemr.sh skips the full reinstall on every deploy
 COPY docker/sqlconf.php /var/www/localhost/htdocs/openemr/sites/default/sqlconf.php
@@ -11,5 +40,8 @@ COPY docker/sqlconf.php /var/www/localhost/htdocs/openemr/sites/default/sqlconf.
 COPY docker/enable-copilot-module.php /var/www/localhost/htdocs/enable-copilot-module.php
 COPY docker/seed-data.php /var/www/localhost/htdocs/seed-data.php
 
-# Run module enablement + data seeding in background while openemr.sh starts Apache
-CMD ["sh", "-c", "(sleep 10 && php /var/www/localhost/htdocs/enable-copilot-module.php >> /tmp/copilot-enable.log 2>&1 && php /var/www/localhost/htdocs/seed-data.php >> /tmp/seed-data.log 2>&1) & exec ./openemr.sh"]
+# OAuth client registration for embedded SPA
+COPY docker/register-embedded-oauth-client.php /var/www/localhost/htdocs/register-embedded-oauth-client.php
+
+# Run module enablement, data seeding, and OAuth client registration in background while openemr.sh starts Apache
+CMD ["sh", "-c", "(sleep 10 && php /var/www/localhost/htdocs/enable-copilot-module.php >> /tmp/copilot-enable.log 2>&1 && php /var/www/localhost/htdocs/seed-data.php >> /tmp/seed-data.log 2>&1 && php /var/www/localhost/htdocs/register-embedded-oauth-client.php >> /tmp/oauth-client.log 2>&1) & exec ./openemr.sh"]
