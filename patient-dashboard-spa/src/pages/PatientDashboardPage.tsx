@@ -256,7 +256,7 @@ export function PatientDashboardPage() {
         onClose={closeModal}
       />
     )}
-    {legacyPidQuery.data && <ClinicalCopilot pid={legacyPidQuery.data} />}
+    {legacyPidQuery.data && <ClinicalCopilot key={legacyPidQuery.data} pid={legacyPidQuery.data} />}
     </>
   );
 }
