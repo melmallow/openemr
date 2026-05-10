@@ -698,23 +698,18 @@ final readonly class CopilotController
             var d = top.document;
 
             // Beta banner — injected once into top.document, above the nav
-            if (!d.getElementById("beta-dashboard-banner") && !top.localStorage.getItem("betaBannerDismissed")) {
+            if (!d.getElementById("beta-dashboard-banner")) {
                 var b = d.createElement("div");
                 b.id = "beta-dashboard-banner";
                 b.style.cssText = "background:linear-gradient(135deg,#d4edda,#c3e6cb);border-bottom:1px solid #28a745;padding:10px 16px;font-family:system-ui,sans-serif;font-size:13px;color:#155724;";
                 b.innerHTML = '<div style="display:flex;align-items:center;gap:8px;">'
                     + '<span style="background:#28a745;color:white;padding:2px 8px;border-radius:10px;font-weight:600;font-size:10px;letter-spacing:0.5px;flex-shrink:0;">BETA</span>'
                     + '<span><strong>New Patient Dashboard</strong> \u2014 Now with a Vitals card with trend indicators, plus drag-and-drop customizable layouts.</span>'
-                    + '<span id="beta-banner-close" style="margin-left:auto;opacity:0.5;cursor:pointer;font-size:18px;line-height:1;flex-shrink:0;">\u00d7</span>'
                     + '</div>'
                     + '<div style="margin-top:4px;font-size:12px;opacity:0.75;">'
                     + '\u2139\ufe0f Still in beta. If the dashboard appears blank or data doesn\u2019t load, click the patient name in the header to refresh.'
                     + '</div>';
                 d.body.insertBefore(b, d.body.firstChild);
-                d.getElementById("beta-banner-close").addEventListener("click", function() {
-                    b.remove();
-                    top.localStorage.setItem("betaBannerDismissed", "1");
-                });
             }
 
             if (!d.getElementById("clinical-copilot-css")) {
