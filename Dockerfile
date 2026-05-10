@@ -9,8 +9,8 @@ COPY patient-dashboard-spa/ .
 ARG VITE_FHIR_BASE=/apis/default/fhir
 ARG VITE_REST_BASE=/apis/default/api
 ARG VITE_OIDC_ISSUER=
-ARG VITE_OIDC_CLIENT_ID
-ARG VITE_OIDC_EMBEDDED_CLIENT_ID
+ARG VITE_OIDC_CLIENT_ID=patient-dashboard-spa-prod
+ARG VITE_OIDC_EMBEDDED_CLIENT_ID=patient-dashboard-spa-prod
 ARG VITE_BASE_PATH=/patient-dashboard/
 
 ENV VITE_FHIR_BASE=${VITE_FHIR_BASE}
@@ -28,6 +28,14 @@ FROM openemr/openemr:flex
 # Copy the clinical copilot module into the container
 COPY interface/modules/custom_modules/oe-module-clinical-copilot \
      /var/www/localhost/htdocs/openemr/interface/modules/custom_modules/oe-module-clinical-copilot
+
+# Overlay customized OpenEMR files onto the base image
+COPY interface/main/tabs/ /var/www/localhost/htdocs/openemr/interface/main/tabs/
+COPY interface/main/finder/dynamic_finder.php /var/www/localhost/htdocs/openemr/interface/main/finder/dynamic_finder.php
+COPY interface/main/main_screen.php /var/www/localhost/htdocs/openemr/interface/main/main_screen.php
+COPY interface/session_bridge.php /var/www/localhost/htdocs/openemr/interface/session_bridge.php
+COPY interface/new/ /var/www/localhost/htdocs/openemr/interface/new/
+COPY templates/patient_finder/ /var/www/localhost/htdocs/openemr/templates/patient_finder/
 
 # Copy the Patient Dashboard SPA into the webroot
 COPY --from=spa-build /spa/dist/ /var/www/localhost/htdocs/openemr/patient-dashboard/
