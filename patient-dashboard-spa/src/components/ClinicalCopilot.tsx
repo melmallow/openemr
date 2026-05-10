@@ -79,8 +79,11 @@ export function ClinicalCopilot({ pid }: ClinicalCopilotProps) {
 
     return () => {
       cleanedUp.current = true;
-      if (rootEl) { rootEl.remove(); rootEl = null; }
-      if (cssLink) { cssLink.remove(); cssLink = null; }
+      // Remove by ID to guarantee cleanup even if inject() took the early-return path
+      document.getElementById('clinical-copilot-root')?.remove();
+      document.getElementById('clinical-copilot-css')?.remove();
+      rootEl = null;
+      cssLink = null;
       if (utilsScript) { utilsScript.remove(); utilsScript = null; }
       if (mainScript) { mainScript.remove(); mainScript = null; }
       // eslint-disable-next-line @typescript-eslint/no-explicit-any

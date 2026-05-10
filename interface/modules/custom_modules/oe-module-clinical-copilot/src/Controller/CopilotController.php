@@ -19,15 +19,15 @@ use OpenEMR\RestControllers\Config\RestConfig;
 use OpenEMR\RestControllers\RestControllerHelper;
 use Symfony\Component\HttpFoundation\Response;
 
-final class CopilotController
+final readonly class CopilotController
 {
     public function __construct(
-        private readonly CopilotConfig $config = new CopilotConfig(),
-        private readonly CopilotOrchestrator $orchestrator = new CopilotOrchestrator(),
-        private readonly ConversationService $conversationService = new ConversationService(),
-        private readonly AuditEventLogger $auditLogger = new AuditEventLogger(),
-        private readonly PatientContextResolver $patientContextResolver = new PatientContextResolver(),
-        private readonly FeedbackRepository $feedbackRepository = new FeedbackRepository(),
+        private CopilotConfig $config = new CopilotConfig(),
+        private CopilotOrchestrator $orchestrator = new CopilotOrchestrator(),
+        private ConversationService $conversationService = new ConversationService(),
+        private AuditEventLogger $auditLogger = new AuditEventLogger(),
+        private PatientContextResolver $patientContextResolver = new PatientContextResolver(),
+        private FeedbackRepository $feedbackRepository = new FeedbackRepository(),
     ) {
     }
 
@@ -696,6 +696,22 @@ final class CopilotController
         (function() {
             var c = {$cfg};
             var d = top.document;
+
+            // Beta banner — injected once into top.document, above the nav
+            if (!d.getElementById("beta-dashboard-banner")) {
+                var b = d.createElement("div");
+                b.id = "beta-dashboard-banner";
+                b.style.cssText = "background:linear-gradient(135deg,#d4edda,#c3e6cb);border-bottom:1px solid #28a745;padding:10px 16px;font-family:system-ui,sans-serif;font-size:13px;color:#155724;";
+                b.innerHTML = '<div style="display:flex;align-items:center;gap:8px;">'
+                    + '<span style="background:#28a745;color:white;padding:2px 8px;border-radius:10px;font-weight:600;font-size:10px;letter-spacing:0.5px;flex-shrink:0;">BETA</span>'
+                    + '<span><strong>New Patient Dashboard</strong> \u2014 Now with a Vitals card with trend indicators, plus drag-and-drop customizable layouts.</span>'
+                    + '</div>'
+                    + '<div style="margin-top:4px;font-size:12px;opacity:0.75;">'
+                    + '\u2139\ufe0f Still in beta. If the dashboard appears blank or data doesn\u2019t load, click the patient name in the header to refresh.'
+                    + '</div>';
+                d.body.insertBefore(b, d.body.firstChild);
+            }
+
             if (!d.getElementById("clinical-copilot-css")) {
                 var l = d.createElement("link");
                 l.id = "clinical-copilot-css";

@@ -15,7 +15,7 @@ import { CareTeamCard } from '../components/CareTeamCard';
 import { EncounterHistoryCard } from '../components/EncounterHistoryCard';
 import { VitalsCard } from '../components/VitalsCard';
 import { LegacyFrameModal } from '../components/LegacyFrameModal';
-import { ClinicalCopilot } from '../components/ClinicalCopilot';
+
 
 const ResponsiveGridLayout = WidthProvider(Responsive);
 
@@ -256,7 +256,10 @@ export function PatientDashboardPage() {
         onClose={closeModal}
       />
     )}
-    {legacyPidQuery.data && <ClinicalCopilot pid={legacyPidQuery.data} />}
+    {/* ClinicalCopilot is injected into top.document by the PHP module hook
+         (PatientRenderEvent in Bootstrap.php → CopilotController::renderWidget).
+         Do NOT render a second instance here — the top-level widget persists
+         across tab switches and patient changes. */}
     </>
   );
 }
