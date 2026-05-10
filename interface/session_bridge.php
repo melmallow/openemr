@@ -25,11 +25,7 @@ use OpenEMR\Core\OEGlobalsBag;
 
 $session = SessionWrapperFactory::getInstance()->getActiveSession();
 
-/**
- * Resolve the current patient from the PHP session, returning pid and FHIR UUID if available.
- *
- * @var \Closure(): array<string, string> $resolveSessionPatient
- */
+/** Resolve the current patient from the PHP session, returning pid and FHIR UUID if available. */
 $resolveSessionPatient = static function (): array
 {
     $session = SessionWrapperFactory::getInstance()->getActiveSession();
@@ -82,6 +78,34 @@ if (is_string($authHeader) && str_starts_with($authHeader, 'Bearer ')) {
 }
 
 if (!isset($token)) {
+    // In embedded mode (same-origin iframe), the SPA may call without a Bearer token
+    // to obtain a SMART launch token for seamless OIDC auth via the existing PHP session.
+    $authUser = $session->get('authUser');
+    if (is_string($authUser) && $authUser !== '') {
+        // User has a valid PHP session — generate a SMART launch token so the SPA
+        // can pass it to the OAuth authorize endpoint and skip the login form.
+        $setPid = filter_input(INPUT_GET, 'set_pid', FILTER_DEFAULT)
+            ?? filter_input(INPUT_POST, 'set_pid', FILTER_DEFAULT);
+        if (is_string($setPid) && $setPid !== '') {
+            require_once __DIR__ . '/../library/pid.inc.php';
+            setpid($setPid);
+        }
+
+        $patientInfo = $resolveSessionPatient();
+        $patientUuid = $patientInfo['patient_uuid'] ?? null;
+
+        $launchToken = new \OpenEMR\FHIR\SMART\SMARTLaunchToken($patientUuid);
+        $launchToken->setIntent(\OpenEMR\FHIR\SMART\SMARTLaunchToken::INTENT_MAIN_TAB);
+        $serialized = $launchToken->serialize();
+
+        header('Content-Type: application/json');
+        echo json_encode(array_merge(
+            ['status' => 'launch', 'launch' => $serialized],
+            $patientInfo
+        ));
+        exit;
+    }
+
     http_response_code(401);
     echo json_encode(['error' => 'Missing Bearer token']);
     exit;
@@ -168,6 +192,14 @@ $groupRow = QueryUtils::querySingleRow(
     [$userRow['username']]
 );
 $authGroup = is_array($groupRow) ? ($groupRow['name'] ?? 'Default') : 'Default';
+
+// If the SPA passes set_pid, update the session's active patient (mirrors demographics.php).
+$setPid = filter_input(INPUT_GET, 'set_pid', FILTER_DEFAULT)
+    ?? filter_input(INPUT_POST, 'set_pid', FILTER_DEFAULT);
+if (is_string($setPid) && $setPid !== '') {
+    require_once __DIR__ . '/../library/pid.inc.php';
+    setpid($setPid);
+}
 
 // SPA may call the bridge again while the iframe session cookie is already valid — do not fail.
 $sessionAuthUserID = $session->get('authUserID');
