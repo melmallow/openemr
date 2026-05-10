@@ -3,6 +3,7 @@
 
 # Medical abbreviations and terminology
 abd
+lama
 aci
 ane
 ans

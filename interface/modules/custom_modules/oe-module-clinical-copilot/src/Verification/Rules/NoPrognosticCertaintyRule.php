@@ -28,7 +28,8 @@ final class NoPrognosticCertaintyRule implements VerificationRuleInterface
      */
     public function check(array $payload): ?string
     {
-        $content = (string) ($payload['content'] ?? '');
+        $raw = $payload['content'] ?? '';
+        $content = is_string($raw) ? $raw : '';
         foreach (self::PATTERNS as $pattern) {
             if (preg_match($pattern, $content) === 1) {
                 return 'Response contains a definitive survival prediction. The agent must not make individual prognostic predictions — present general prognostic data from clinical references only.';
