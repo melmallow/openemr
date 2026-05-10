@@ -17,11 +17,19 @@ $sessionAllowWrite = true;
 require_once __DIR__ . '/globals.php';
 
 use OpenEMR\Common\Auth\AuthUtils;
+use OpenEMR\Common\Auth\OAuth2KeyConfig;
+use OpenEMR\Common\Auth\OpenIDConnect\Entities\ScopeEntity;
+use OpenEMR\Common\Auth\OpenIDConnect\Repositories\AccessTokenRepository;
+use OpenEMR\Common\Auth\OpenIDConnect\Repositories\ClientRepository;
 use OpenEMR\Common\Csrf\CsrfUtils;
 use OpenEMR\Common\Database\QueryUtils;
 use OpenEMR\Common\Session\SessionTracker;
 use OpenEMR\Common\Session\SessionWrapperFactory;
 use OpenEMR\Core\OEGlobalsBag;
+use OpenEMR\FHIR\Config\ServerConfig;
+use OpenEMR\Services\TrustedUserService;
+use League\OAuth2\Server\CryptKey;
+use League\OAuth2\Server\Exception\UniqueTokenIdentifierConstraintViolationException;
 
 $session = SessionWrapperFactory::getInstance()->getActiveSession();
 
@@ -92,6 +100,122 @@ if (!isset($token)) {
         }
 
         $patientInfo = $resolveSessionPatient();
+
+        // Direct token minting — the SPA gets an OAuth access token from the
+        // existing PHP session without an OIDC browser redirect.
+        $grantType = filter_input(INPUT_GET, 'grant', FILTER_DEFAULT)
+            ?? filter_input(INPUT_POST, 'grant', FILTER_DEFAULT);
+        if ($grantType === 'session_token') {
+            $clientId = filter_input(INPUT_POST, 'client_id', FILTER_DEFAULT)
+                ?? filter_input(INPUT_GET, 'client_id', FILTER_DEFAULT)
+                ?? '';
+            if ($clientId === '') {
+                http_response_code(400);
+                echo json_encode(['error' => 'client_id is required for session_token grant']);
+                exit;
+            }
+
+            $authUserID = $session->get('authUserID');
+            if (!is_numeric($authUserID)) {
+                http_response_code(401);
+                echo json_encode(['error' => 'Invalid session — no authUserID']);
+                exit;
+            }
+
+            $userRow = QueryUtils::querySingleRow(
+                "SELECT uuid FROM users WHERE id = ?",
+                [(int) $authUserID]
+            );
+            if (!is_array($userRow) || empty($userRow['uuid'])) {
+                http_response_code(401);
+                echo json_encode(['error' => 'User not found']);
+                exit;
+            }
+            $userUuid = \OpenEMR\Common\Uuid\UuidRegistry::uuidToString($userRow['uuid']);
+
+            $clientRepository = new ClientRepository();
+            $client = $clientRepository->getClientEntity($clientId);
+            if (empty($client) || !$client->isEnabled()) {
+                http_response_code(400);
+                echo json_encode(['error' => 'OAuth client not found or disabled']);
+                exit;
+            }
+
+            $scopeIdentifiers = $client->getScopes();
+            $scopes = array_map(ScopeEntity::createFromString(...), $scopeIdentifiers);
+
+            $oeSiteDir = OEGlobalsBag::getInstance()->getString('OE_SITE_DIR');
+            $oauth2KeyConfig = new OAuth2KeyConfig($oeSiteDir);
+            $oauth2KeyConfig->configKeyPairs();
+            $privateKey = new CryptKey(
+                $oauth2KeyConfig->getPrivateKeyLocation(),
+                $oauth2KeyConfig->getPassPhrase()
+            );
+
+            $serverConfig = new ServerConfig();
+            $accessTokenRepo = new AccessTokenRepository($serverConfig, $session);
+
+            $patientUuidVal = $patientInfo['patient_uuid'] ?? null;
+            if ($patientUuidVal !== null) {
+                $accessTokenRepo->setContextForNewTokens(['patient' => $patientUuidVal]);
+            }
+
+            $accessToken = $accessTokenRepo->getNewToken($client, $scopes);
+            $accessToken->setExpiryDateTime(
+                (new \DateTimeImmutable())->add(new \DateInterval('PT1H'))
+            );
+            $accessToken->setPrivateKey($privateKey);
+            $accessToken->setUserIdentifier($userUuid);
+
+            $maxAttempts = 5;
+            while ($maxAttempts-- > 0) {
+                $accessToken->setIdentifier(bin2hex(random_bytes(40)));
+                try {
+                    $accessTokenRepo->persistNewAccessToken($accessToken);
+                    break;
+                } catch (UniqueTokenIdentifierConstraintViolationException $e) {
+                    if ($maxAttempts === 0) {
+                        throw $e;
+                    }
+                }
+            }
+
+            $scopeStrings = array_map(
+                static fn(ScopeEntity $s): string => $s->getIdentifier(),
+                $scopes
+            );
+            $trustedUserService = new TrustedUserService();
+            $trustedUserService->saveTrustedUser(
+                $clientId,
+                $userUuid,
+                $scopeStrings,
+                1,
+                '',
+                json_encode($session->all()),
+                'session_token'
+            );
+
+            $csrfPrivateKey = $session->get('csrf_private_key', null);
+            if ($csrfPrivateKey === null || $csrfPrivateKey === '') {
+                CsrfUtils::setupCsrfKey($session);
+            }
+
+            header('Content-Type: application/json');
+            echo json_encode(array_merge(
+                [
+                    'status' => 'ok',
+                    'access_token' => (string) $accessToken,
+                    'token_type' => 'Bearer',
+                    'expires_at' => $accessToken->getExpiryDateTime()->getTimestamp(),
+                    'scope' => implode(' ', $scopeStrings),
+                    'user_uuid' => $userUuid,
+                    'api_csrf_token' => CsrfUtils::collectCsrfToken($session, 'api'),
+                ],
+                $patientInfo
+            ));
+            exit;
+        }
+
         $patientUuid = $patientInfo['patient_uuid'] ?? null;
 
         $launchToken = new \OpenEMR\FHIR\SMART\SMARTLaunchToken($patientUuid);
