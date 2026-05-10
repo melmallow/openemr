@@ -1,10 +1,12 @@
 import { useEffect } from 'react';
 import { useAuth } from 'react-oidc-context';
 import { useNavigate } from 'react-router-dom';
+import { isEmbeddedMode } from './oidcSettings';
 
 export function CallbackPage() {
   const auth = useAuth();
   const navigate = useNavigate();
+  const embedded = isEmbeddedMode();
 
   useEffect(() => {
     if (!auth.isLoading && auth.isAuthenticated) {
@@ -18,12 +20,21 @@ export function CallbackPage() {
         <div className="text-center">
           <h2>Authentication Error</h2>
           <p className="text-danger">{auth.error.message}</p>
-          <button
-            className="btn btn-primary"
-            onClick={() => navigate('/login', { replace: true })}
-          >
-            Return to Login
-          </button>
+          {embedded ? (
+            <button
+              className="btn btn-primary"
+              onClick={() => auth.signinRedirect()}
+            >
+              Try Again
+            </button>
+          ) : (
+            <button
+              className="btn btn-primary"
+              onClick={() => navigate('/login', { replace: true })}
+            >
+              Return to Login
+            </button>
+          )}
         </div>
       </div>
     );
