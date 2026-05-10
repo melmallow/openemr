@@ -103,7 +103,7 @@ export function LegacyFrameModal({ src, title, onClose }: LegacyFrameModalProps)
             <h6 className="modal-title">{title}</h6>
             <button type="button" className="btn-close" onClick={onClose} aria-label="Close" />
           </div>
-          <div className="modal-body p-0">
+          <div className="modal-body p-3">
             {auth.isLoading && (
               <div className="text-center p-4">
                 <div className="spinner-border spinner-border-sm" role="status">

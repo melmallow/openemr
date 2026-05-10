@@ -6,6 +6,10 @@ import { resolveLegacyPid } from '../api/legacyPid';
 import { LegacyFrame } from '../components/LegacyFrame';
 
 const TAB_URLS: Record<string, (legacyPid: string) => string> = {
+  calendar: (legacyPid) =>
+    `/interface/main/calendar/index.php?module=PostCalendar&func=view&pid=${encodeURIComponent(legacyPid)}`,
+  'visit-history': (legacyPid) =>
+    `/interface/patient_file/history/encounters.php?pid=${encodeURIComponent(legacyPid)}`,
   documents: (legacyPid) => `/controller.php?document&list&patient_id=${legacyPid}`,
   report: (legacyPid) => `/interface/patient_file/report/patient_report.php?pid=${legacyPid}`,
   assessments: (legacyPid) => `/interface/patient_file/history/history_sdoh_widget.php?pid=${legacyPid}`,
@@ -13,6 +17,15 @@ const TAB_URLS: Record<string, (legacyPid: string) => string> = {
   ledger: (legacyPid) => `/interface/reports/pat_ledger.php?patient_id=${legacyPid}`,
   'external-data': (legacyPid) => `/interface/reports/external_data.php?pid=${legacyPid}`,
 };
+
+const FRAME_TITLES: Partial<Record<string, string>> = {
+  calendar: 'Calendar',
+  'visit-history': 'Visit History',
+};
+
+function legacyFrameTitle(tab: string): string {
+  return FRAME_TITLES[tab] ?? tab.charAt(0).toUpperCase() + tab.slice(1).replace(/-/g, ' ');
+}
 
 export function LegacyTabPage() {
   const auth = useAuth();
@@ -74,7 +87,8 @@ export function LegacyTabPage() {
   }
 
   const src = TAB_URLS[tab](legacyPidQuery.data!);
-  const title = tab.charAt(0).toUpperCase() + tab.slice(1).replace('-', ' ');
+  const title = legacyFrameTitle(tab);
+  const minHeight = tab === 'calendar' ? 820 : tab === 'visit-history' ? 720 : 600;
 
-  return <LegacyFrame src={src} title={title} />;
+  return <LegacyFrame src={src} title={title} minHeight={minHeight} />;
 }

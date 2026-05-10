@@ -2,6 +2,7 @@
 
 /**
  * CitationParser — extracts inline [section] citation tags from LLM responses.
+ * Parsed section tags remain in cleanContent so the client can render [[cite:N]] anchors.
  *
  * @package   OpenEMR
  * @link      https://www.open-emr.org
@@ -51,7 +52,9 @@ final class CitationParser
             ];
         }
 
-        $cleanContent = (string) preg_replace('/\s*\[(demographics|medications|problems|allergies|labs|vitals|encounters|immunizations|preventive_care_gaps)\]/', '', $text);
+        // Keep bracket tags in the text so the chat UI can rewrite them to [[cite:N]]
+        // superscripts (see prepareAssistantCitationState in copilot-chat.js).
+        $cleanContent = $text;
 
         return new CitationResult(
             sections: $sections,

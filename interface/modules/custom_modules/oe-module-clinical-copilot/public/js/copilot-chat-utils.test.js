@@ -280,7 +280,8 @@ describe('formatCitation', function () {
             data: { interactions: [] }
         };
         var result = formatCitation(citation);
-        expect(result.label).toContain('Drug Interaction');
+        expect(result.label).toContain('FDA Drug Label');
+        expect(result.label).toContain('RxNorm');
     });
 
     // --- Unknown / fallback ---

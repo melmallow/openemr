@@ -23,7 +23,7 @@ final readonly class CitationResult
      * @param list<string> $sections Unique section labels found (e.g., 'medications', 'labs')
      * @param list<string> $toolNames Mapped tool names (e.g., 'get_active_medications')
      * @param list<ToolCall> $toolCalls Metadata array matching frontend contract
-     * @param string $cleanContent Response text with citation tags stripped
+     * @param string $cleanContent Response text (inline [section] tags preserved for UI cite anchors)
      */
     public function __construct(
         public array $sections,

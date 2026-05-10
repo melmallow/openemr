@@ -194,9 +194,7 @@ TXT;
                 $parts = [$name];
                 if ($value !== null && $value !== '') {
                     $valStr = (string) $value . ($units !== '' ? ' ' . $units : '');
-                    if ($abnormal !== '' && $abnormal !== null && $abnormal !== 'normal') {
-                        $valStr .= ' [' . strtoupper((string) $abnormal) . ']';
-                    }
+                    $valStr .= LabAbnormalLabel::inlineSuffix($abnormal);
                     $parts[] = $valStr;
                 }
                 if ($date !== '') {

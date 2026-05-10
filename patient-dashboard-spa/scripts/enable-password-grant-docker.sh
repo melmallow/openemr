@@ -29,6 +29,11 @@ SET scope = TRIM(CONCAT(RTRIM(IFNULL(scope, '')), ' user/Observation.rs'))
 WHERE client_id = '${CLIENT_ID}'
   AND (scope IS NULL OR scope NOT LIKE '%user/Observation%');
 
+UPDATE oauth_clients
+SET scope = TRIM(CONCAT(RTRIM(IFNULL(scope, '')), ' user/history.rs'))
+WHERE client_id = '${CLIENT_ID}'
+  AND (scope IS NULL OR scope NOT LIKE '%user/history%');
+
 SELECT gl_name, gl_value FROM globals WHERE gl_name = 'oauth_password_grant';
 SELECT client_id, grant_types, scope FROM oauth_clients WHERE client_id = '${CLIENT_ID}';
 EOF

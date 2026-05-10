@@ -138,33 +138,52 @@ def synthesizer(state: CopilotState) -> CopilotState:
     context = "\n".join(context_parts)
     user_message = state.get("user_message", "")
 
-    response = client.messages.create(
-        model="claude-sonnet-4-20250514",
-        max_tokens=4096,
-        system=_SYSTEM_PROMPT,
-        messages=[
-            {
-                "role": "user",
-                "content": f"Patient question: {user_message}\n\n{context}",
-            }
-        ],
-    )
-
-    raw_answer = response.content[0].text if response.content else "Unable to generate response."
-
-    # Log the Anthropic call to LangFuse as a GENERATION so token counts and
-    # cost are surfaced in the Tracing UI and cost dashboards.
-    input_tokens = response.usage.input_tokens if response.usage else 0
-    output_tokens = response.usage.output_tokens if response.usage else 0
+    # Wrap the Anthropic call in a LangFuse generation so the actual model
+    # latency, token counts, and auto-computed cost surface in the Tracing
+    # UI. Token usage is unknown until the response returns, so it's
+    # attached via gen.update() before the context manager exits.
+    model_name = "claude-sonnet-4-20250514"
     with trace_generation(
         name="synthesizer_llm",
-        model=response.model,
+        model=model_name,
         parent_id=state.get("request_id", ""),
-        input_tokens=input_tokens,
-        output_tokens=output_tokens,
-        metadata={"request_id": state.get("request_id", "")},
-    ):
-        pass  # work is already done; context manager logs the generation on exit
+        metadata={
+            "request_id": state.get("request_id", ""),
+            "retrieval_hit_count": state.get("retrieval_hit_count"),
+            "top_k_scores": state.get("top_k_scores"),
+            "extraction_confidence": state.get("extraction_confidence"),
+        },
+    ) as gen_info:
+        response = client.messages.create(
+            model=model_name,
+            max_tokens=4096,
+            system=_SYSTEM_PROMPT,
+            messages=[
+                {
+                    "role": "user",
+                    "content": f"Patient question: {user_message}\n\n{context}",
+                }
+            ],
+        )
+
+        raw_answer = response.content[0].text if response.content else "Unable to generate response."
+
+        input_tokens = response.usage.input_tokens if response.usage else 0
+        output_tokens = response.usage.output_tokens if response.usage else 0
+
+        # Push the realised token counts onto the generation so cost
+        # auto-computation works. Anthropic occasionally rewrites the model
+        # alias in the response (e.g. dated suffix) — prefer that over the
+        # alias we sent so cost lookups match LangFuse's pricing table.
+        gen = gen_info.get("generation")
+        if gen is not None:
+            try:
+                gen.update(
+                    model=response.model,
+                    usage_details={"input": input_tokens, "output": output_tokens},
+                )
+            except Exception:  # noqa: BLE001 — telemetry must never break the graph
+                pass
 
     # Parse structured citations from the LLM response
     narrative, llm_citations = _parse_citation_block(raw_answer)

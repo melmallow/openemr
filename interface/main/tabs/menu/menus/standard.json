@@ -108,7 +108,7 @@
         "label": "Dashboard{{patient file}}",
         "menu_id": "dem1",
         "target": "pat",
-        "url": "/interface/patient_file/summary/demographics.php",
+        "url": "/patient-dashboard/",
         "children": [],
         "requirement": 1,
         "acl_req": [

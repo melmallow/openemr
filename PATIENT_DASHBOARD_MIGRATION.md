@@ -287,6 +287,51 @@ standalone application that authenticates via OIDC and fetches data via FHIR,
 it can be embedded in Epic, Cerner, Allscripts, or any other EHR that supports
 SMART on FHIR. The PHP dashboard cannot leave OpenEMR.
 
+**Parallel independent card loading.** Each clinical card is its own React
+component with its own `useQuery` hook. All six cards fire their FHIR requests
+simultaneously on mount — the browser makes them in parallel. The patient
+header appears as soon as its single Patient resource resolves; a slower card
+like Care Team (which requires resolving Practitioner references) does not block
+anything else. The PHP dashboard runs all queries sequentially in a single
+controller method and renders nothing until the last one completes.
+
+```tsx
+// Each card fires its own independent request — none blocks the others
+const { data, isLoading } = useQuery({
+  queryKey: ['vitals', patientId],
+  queryFn: () => fetchVitals(patientId),
+  staleTime: 5 * 60 * 1000,
+});
+```
+
+**Clinician-customizable dashboard layout.** The dashboard uses
+`react-grid-layout` to make every card draggable and resizable. Clinicians can
+reorganize the cards to match their workflow — a cardiologist might move Vitals
+and Medications to the top; a pharmacist might prioritize Prescriptions. The
+layout persists across sessions via `localStorage` under the key
+`patient-dashboard-grid-layout-v5`. The PHP template renders cards in a fixed
+grid with no runtime flexibility.
+
+**Client-side instant search on Problem List and Prescriptions.** The Medical
+Problems and Prescriptions cards each include a filter input that narrows
+results on every keystroke with zero network requests. Matching text is
+highlighted inline using a `<mark>` element. A result count footer ("3 of 12
+problems", "2 of 8 prescriptions") appears while filtering, and a "no matches"
+empty state is shown when the query has no hits. Each implementation uses a
+single `useState` hook and a `.filter()` call — roughly 20 lines of logic per
+card. The PHP equivalent requires either a full page reload with a query
+parameter or a jQuery AJAX call back to the server. Neither approach can
+highlight the matching substring in the response without additional client-side
+JavaScript.
+
+**Zero-latency cross-visit data switching.** The Vitals Card fetches all
+observations across all encounters in a single FHIR request on first load. Date
+tab switching — moving between the Apr 16, Jan 30, and Oct 30 visits — is
+instantaneous because the complete dataset is already in the React Query cache.
+No network request is issued. The equivalent in the PHP view requires navigating
+to a separate page, which triggers a new PHP session lookup, database query, and
+full HTML render for each visit.
+
 ---
 
 ## 3. Tradeoffs
@@ -608,6 +653,144 @@ In production, the SPA is deployed in one of two configurations:
 
 Same-origin deployment is preferred because it eliminates an entire class of
 configuration errors and reduces the attack surface.
+
+---
+
+## 5. The Additional Section: Vitals Card
+
+The challenge required one additional section beyond the five core clinical
+cards. The Vitals Card was chosen because the original OpenEMR vitals
+implementation is one of the clearest examples of what the PHP server-render
+model cannot do — and what becomes possible when the presentation layer is
+decoupled and backed by the FHIR API.
+
+### What the Original PHP View Does
+
+The legacy OpenEMR vitals view (`/interface/forms/vitals/`) renders the most
+recent vitals recorded for the current encounter as a static table. To see
+historical vitals, the clinician navigates to a separate page
+(`/interface/patient_file/encounter/encounter_top.php`) that renders a
+Chart.js line chart and a raw data table. That table includes LOINC codes
+inline (e.g., "Weight (LOINC:29463-7)"), duplicate rows for unit
+conversions (lbs and kg as separate rows), and no clinical range context.
+
+Accessing historical trend data requires a page navigation, a PHP session
+lookup, a database query per encounter, and a full page re-render. The
+clinician loses their place in the dashboard and must navigate back.
+
+### What the SPA Vitals Card Does Differently
+
+The SPA fetches all vitals across all encounters in a single FHIR API call:
+
+```
+GET /fhir/Observation?category=vital-signs&patient={id}
+```
+
+This is architecturally impossible in the legacy PHP dashboard, which queries
+vitals per-encounter. The FHIR response returns every observation across every
+visit, which the client groups by date and LOINC code. The result is a
+multi-encounter dataset available immediately in the browser.
+
+This single capability difference enables everything else on the card.
+
+### Features That Require Multi-Encounter Data
+
+**Date tab navigation.** Up to five recent visit dates are surfaced as pill
+buttons. Switching between them is instantaneous — no network request, no
+page reload. The data is already in the React Query cache from the initial
+fetch.
+
+**Delta trend arrows with tooltips.** Every vital sign displays a directional
+arrow (↑ ↓ →) comparing the currently-selected visit against the previous one.
+Hovering the arrow shows a tooltip with the exact previous value and date
+(e.g., "Increased from 72 bpm on Jan 30"). This comparison is derived from
+the client-side multi-visit dataset — the PHP view never computes it.
+
+**Staleness detection.** The card computes how many months have elapsed since
+the most recent vitals recording and surfaces a badge ("6mo ago") when the
+data is stale. This is a clinical safety signal. The PHP view shows the date
+but leaves the staleness calculation to the clinician.
+
+### Features That Require Client-Side Clinical Logic
+
+**Abnormal value flagging.** Each vital is evaluated against clinically
+meaningful thresholds using a two-tier system (warning / critical):
+
+- BP: Stage 1 Hypertension (≥130 systolic), Hypertensive Crisis (≥180)
+- HR: Bradycardia (<60), Tachycardia (>100), severe variants
+- Temperature: Fever (≥99.5°F), Hypothermia (<96°F)
+- O₂ Saturation: Hypoxia (<95%), Severe Hypoxia (<90%)
+- BMI: Underweight, Overweight, three obesity tiers
+
+These thresholds are encoded in the client using the same LOINC codes present
+in the FHIR observations. The PHP view applies no clinical range evaluation —
+values are displayed uniformly regardless of their clinical significance.
+
+**Flagged values badge with clinical tooltip.** When any vital on the
+currently-selected visit is outside normal range, a badge appears in the card
+header ("N flagged"). Hovering the badge reveals a tooltip listing each
+flagged vital by name, value, and clinical label ("BP 134/80 mmHg — Stage 1
+Hypertension"). This gives the clinician an at-a-glance signal before reading
+any numbers.
+
+**BMI visualization.** BMI is displayed with a segmented color bar (blue:
+underweight, green: normal, amber: overweight, red: obese) and a marker
+indicating the patient's current position. The range label ("Overweight") is
+computed client-side from the raw FHIR value. The PHP view displays a numeric
+BMI with no visual context.
+
+### The Vitals History Modal
+
+Clicking either the chart icon in the card header or "View all history (N
+visits)" opens a modal with two tabs. This replaces the legacy page navigation.
+
+**Trends tab.** SVG line charts are rendered client-side for every vital sign:
+Blood Pressure (dual lines: systolic and diastolic), Heart Rate, Weight, BMI,
+Temperature, O₂ Saturation, and Respiration Rate. Each chart includes:
+
+- A shaded green band indicating the normal clinical range
+- Data point labels colored by range status (orange for warning, red for
+  critical)
+- Inner padding so the first and last points do not collide with axes
+- Dynamic y-axis scaling with configurable per-vital padding (e.g., weight
+  uses ±20 lb buffer to avoid exaggerating small fluctuations)
+
+These charts are implemented in pure SVG with no charting library dependency.
+The legacy Chart.js implementation required a page navigation, showed only one
+vital at a time, and had no clinical range context.
+
+**Table tab.** A clean comparison table shows all vitals across all recorded
+visits, with visit dates as columns. LOINC codes are absent. Unit-conversion
+duplicates (lbs/kg, in/cm) are collapsed to a single preferred unit. Abnormal
+values are color-coded using the same warning/critical system as the card.
+
+### Why This Meets the Bar for "Real Improvement"
+
+The reviewer's feedback specifically distinguished between a cosmetic reskin
+and a genuine clinical workflow improvement. The Vitals Card satisfies that
+distinction on three dimensions:
+
+1. **New data retrieval capability.** The FHIR `Observation` endpoint enables
+   cross-encounter trend data in a single request. The PHP view requires one
+   database query per encounter and page navigation to aggregate the same
+   information. This is not a UI difference — it is an architectural difference
+   enabled by the SPA approach.
+
+2. **Integrated clinical intelligence.** Range evaluation, staleness detection,
+   and the flagged-values badge are computed in the browser using the full
+   multi-encounter dataset. A clinician reviewing a patient with consistently
+   elevated BP across three visits sees that pattern in the card header, in the
+   chart, and in the table — without clicking through individual encounter records.
+
+3. **In-context access without navigation.** The history modal eliminates the
+   page navigation that the legacy view requires. The clinician never loses their
+   place in the dashboard. The modal opens, the data is already cached, and
+   closing it returns the clinician to exactly where they were.
+
+None of these capabilities exist in the PHP implementation because the
+server-render model does not retain cross-encounter data between requests, does
+not apply clinical logic to display values, and does not support in-page modal
+overlays without full page re-renders.
 
 ---
 

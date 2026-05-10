@@ -35,6 +35,9 @@
         vitals: 'Vitals'
     };
 
+    /** Display label for check_drug_interactions (footer tags, popups). Matches copilot-chat-utils. */
+    var FDA_RXNORM_INTERACTION_SOURCE_LABEL = 'FDA Drug Label (openFDA) · RxNorm (RxNav)';
+
     var toolDisplayNames = {
         get_patient_demographics: 'Patient Record',
         get_active_medications: 'Medication Records',
@@ -45,7 +48,7 @@
         get_encounter_history: 'Encounter History',
         get_immunizations: 'Immunization Records',
         get_preventive_care_gaps: 'Preventive Care Guidelines',
-        check_drug_interactions: 'Drug Interaction Check'
+        check_drug_interactions: FDA_RXNORM_INTERACTION_SOURCE_LABEL
     };
 
     var root = document.getElementById('clinical-copilot-root');
@@ -63,7 +66,6 @@
         lastUserMessage: '',
         hadHistoryFromServer: false,
         loadingNode: null,
-        lastRagDebug: null,        // stores the most recent sidecar response for the dev debug panel
         lastExtractionDebug: null  // stores the most recent extraction result for the dev debug panel
     };
     var conversationStorageKey = 'clinicalCopilotConversation:' + state.pid;
@@ -165,6 +167,52 @@
         return isNaN(parsed) ? 0 : parsed;
     }
 
+    /**
+     * Skip citation highlights that cover most of the page. Extraction can
+     * return table-wide or mis-scaled boxes; a large semi-transparent yellow
+     * fill reads as a pink/magenta wash over lab PDFs with red table cells.
+     */
+    function _shouldSkipCopilotPdfHighlight(b, viewportW, viewportH) {
+        if (!b || typeof b !== 'object') {
+            return true;
+        }
+        var x0 = Number(b.x0);
+        var x1 = Number(b.x1);
+        var y0 = Number(b.y0);
+        var y1 = Number(b.y1);
+        var pw = Number(b.page_width);
+        var ph = Number(b.page_height);
+        if (!(x1 > x0 && y1 > y0 && pw > 0 && ph > 0)) {
+            return true;
+        }
+        // If coords extend past declared page size, expand reference so area
+        // ratio and pixel checks stay meaningful.
+        pw = Math.max(pw, x1);
+        ph = Math.max(ph, y1);
+        var bw = x1 - x0;
+        var bh = y1 - y0;
+        var pageArea = pw * ph;
+        if (pageArea <= 0) {
+            return true;
+        }
+        var areaRatio = (bw * bh) / pageArea;
+        // Stricter than the old 0.8 cutoff — near-full-page boxes still slip through at ~0.75.
+        if (areaRatio > 0.48) {
+            return true;
+        }
+        if (viewportW > 0 && viewportH > 0) {
+            var sx = viewportW / pw;
+            var sy = viewportH / ph;
+            var pxW = bw * sx;
+            var pxH = bh * sy;
+            // Reject almost full viewport in both axes (mis-scale); allow wide shallow lab rows.
+            if (pxW > viewportW * 0.94 && pxH > viewportH * 0.42) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     function showPdfViewer(docId, docName, clickedBbox) {
         var viewer = document.getElementById('copilot-pdf-viewer');
         if (!viewer) { return; }
@@ -223,10 +271,9 @@
                                 var sourceWidth = Number(b.page_width) || img.naturalWidth || renderedWidth;
                                 var sourceHeight = Number(b.page_height) || img.naturalHeight || renderedHeight;
                                 if (!sourceWidth || !sourceHeight) { continue; }
-                                // Skip highlights covering >80% of the page (bad bbox data)
-                                var bboxArea = (b.x1 - b.x0) * (b.y1 - b.y0);
-                                var pageArea = sourceWidth * sourceHeight;
-                                if (pageArea > 0 && bboxArea / pageArea > 0.8) { continue; }
+                                if (_shouldSkipCopilotPdfHighlight(b, renderedWidth, renderedHeight)) {
+                                    continue;
+                                }
 
                                 var sx = renderedWidth / sourceWidth;
                                 var sy = renderedHeight / sourceHeight;
@@ -359,20 +406,6 @@
             scrollArea.className = 'copilot-pdf-scroll-area';
             scrollArea.appendChild(wrapper);
 
-            // The first bbox on this page is the citation we're showing.
-            // We use it to (a) pick an initial zoom that keeps the whole
-            // highlight visible while still readable, and (b) auto-scroll
-            // the viewer so it lands centered rather than stranded
-            // off-screen.
-            var focusBbox = null;
-            for (var fi = 0; fi < bboxes.length; fi++) {
-                if (_normalizePageIndex(bboxes[fi].page) === pageIndex
-                    && bboxes[fi].page_width && bboxes[fi].page_height) {
-                    focusBbox = bboxes[fi];
-                    break;
-                }
-            }
-
             // Append the toolbar and scroll-area BEFORE measuring so the
             // flex layout has resolved real client dimensions on
             // scrollArea (which is now the actual scrolling viewport,
@@ -386,6 +419,22 @@
             // overflows horizontally at base zoom).
             var fitWidth = Math.max(1, scrollArea.clientWidth - 8);
             var baseScale = fitWidth / baseViewport.width;
+
+            // First bbox on this page drives zoom/scroll — skip oversize
+            // extraction boxes so we do not zoom/scroll to a region we
+            // deliberately refuse to highlight.
+            var approxViewportW = baseViewport.width * baseScale;
+            var approxViewportH = baseViewport.height * baseScale;
+            var focusBbox = null;
+            for (var fi = 0; fi < bboxes.length; fi++) {
+                var cand = bboxes[fi];
+                if (_normalizePageIndex(cand.page) === pageIndex
+                    && cand.page_width && cand.page_height
+                    && !_shouldSkipCopilotPdfHighlight(cand, approxViewportW, approxViewportH)) {
+                    focusBbox = cand;
+                    break;
+                }
+            }
 
             // Pick a gentle initial zoom that makes a small highlight
             // readable without blowing up an already-large highlight.
@@ -452,10 +501,9 @@
                     for (var i = 0; i < pageBboxes.length; i++) {
                         var b = pageBboxes[i];
                         if (!b.page_width || !b.page_height) { continue; }
-                        // Skip highlights covering >80% of the page (bad bbox data)
-                        var bboxArea = (b.x1 - b.x0) * (b.y1 - b.y0);
-                        var pageArea = b.page_width * b.page_height;
-                        if (pageArea > 0 && bboxArea / pageArea > 0.8) { continue; }
+                        if (_shouldSkipCopilotPdfHighlight(b, scaledViewport.width, scaledViewport.height)) {
+                            continue;
+                        }
                         var highlight = document.createElement('div');
                         highlight.className = 'copilot-pdf-highlight';
                         var sx = scaledViewport.width / b.page_width;
@@ -676,7 +724,6 @@
             if (!response.ok || !Array.isArray(docs) || docs.length === 0) {
                 docsPanel.innerHTML = _docHeaderHtml + '<div class="copilot-doc-empty">No documents found for this patient.</div>';
                 _attachDocHeaderHandlers();
-                renderDebugSection();
                 await renderExtractionDebugAfterPanel();
                 return;
             }
@@ -699,7 +746,6 @@
                 : 'Error loading documents.';
             docsPanel.innerHTML = _docHeaderHtml + '<div class="copilot-doc-empty">' + timeoutMsg + '</div>';
             _attachDocHeaderHandlers();
-            renderDebugSection();
             await renderExtractionDebugAfterPanel();
         }
     }
@@ -744,7 +790,6 @@
                 '</div>';
         });
         docsPanel.innerHTML = html;
-        renderDebugSection();
         _attachDocHeaderHandlers();
         // Attach delete handlers via event delegation
         docsPanel.querySelectorAll('.copilot-doc-delete').forEach(function (btn) {
@@ -767,65 +812,6 @@
         // Always fetch fresh extraction data from the DB so it shows
         // regardless of whether a chat question was asked this session.
         await fetchExtractionDebug();
-    }
-
-    /**
-     * Dev debug section \u2014 appended to the Documents panel.
-     * Shows the raw JSON from the most recent sidecar (RAG) response so you can
-     * inspect evidence chunks and citations without leaving the UI.
-     * Only visible when a sidecar response has been received in this session.
-     */
-    function renderDebugSection() {
-        if (!docsPanel || !state.lastRagDebug) { return; }
-        var wrapper = document.createElement('div');
-        wrapper.className = 'copilot-debug-section';
-
-        var toggle = document.createElement('button');
-        toggle.type = 'button';
-        toggle.className = 'copilot-debug-toggle';
-        toggle.textContent = '\uD83D\uDEE0 Dev: Last RAG Response';
-        wrapper.appendChild(toggle);
-
-        var pre = document.createElement('pre');
-        pre.className = 'copilot-debug-pre';
-        pre.style.display = 'none';
-        pre.textContent = JSON.stringify(state.lastRagDebug, null, 2);
-        wrapper.appendChild(pre);
-
-        var copyBtn = document.createElement('button');
-        copyBtn.type = 'button';
-        copyBtn.className = 'copilot-debug-copy';
-        copyBtn.textContent = 'Copy JSON';
-        copyBtn.style.display = 'none';
-        wrapper.appendChild(copyBtn);
-
-        toggle.addEventListener('click', function () {
-            var open = pre.style.display !== 'none';
-            pre.style.display = open ? 'none' : 'block';
-            copyBtn.style.display = open ? 'none' : 'inline-block';
-            toggle.textContent = open ? '\uD83D\uDEE0 Dev: Last RAG Response' : '\uD83D\uDEE0 Dev: Last RAG Response \u25B2';
-        });
-
-        copyBtn.addEventListener('click', function () {
-            if (navigator.clipboard) {
-                navigator.clipboard.writeText(pre.textContent).then(function () {
-                    copyBtn.textContent = 'Copied!';
-                    setTimeout(function () { copyBtn.textContent = 'Copy JSON'; }, 2000);
-                });
-            } else {
-                // Fallback for older browsers
-                var ta = document.createElement('textarea');
-                ta.value = pre.textContent;
-                document.body.appendChild(ta);
-                ta.select();
-                document.execCommand('copy');
-                document.body.removeChild(ta);
-                copyBtn.textContent = 'Copied!';
-                setTimeout(function () { copyBtn.textContent = 'Copy JSON'; }, 2000);
-            }
-        });
-
-        docsPanel.appendChild(wrapper);
     }
 
     function formatFileSize(bytes) {
@@ -1626,7 +1612,7 @@
     // Matches section headers produced by ResponseFormatter::formatToolResult().
     // Vital Signs header is now "Vital Signs — N readings on file:" (longitudinal).
     // Preventive Care header is now "[Preventive Care Data — ...]" (structured facts).
-    var sectionLabelPattern = /^(Patient:|Active Medications:|Problem List:|Allergies:|Recent Labs:|Vital Signs(?:\s*[—(][^:\n]*)?:|Recent Encounters:|Immunizations:|\[Preventive Care Data[^\]]*\]|Preventive Care(?:\s+(?:Gaps|Data))?:|Drug Interaction Check:|WARNING:)/;
+    var sectionLabelPattern = /^(Patient:|Active Medications:|Problem List:|Allergies:|Recent Labs:|Vital Signs(?:\s*[—(][^:\n]*)?:|Recent Encounters:|Immunizations:|\[Preventive Care Data[^\]]*\]|Preventive Care(?:\s+(?:Gaps|Data))?:|FDA Drug Label \(openFDA\) · RxNorm \(RxNav\):|Drug Interaction Check(?:\s*\([^)]*\))?:|WARNING:)/;
     var patientLinePattern = /^Patient:\s/;
     var noneOnFilePattern = /None on file\.|No gaps identified\.|Rules not yet configured\.|Never recorded in any visit:|None documented in this system\./;
 
@@ -1642,6 +1628,7 @@
         'Immunizations:': 'get_immunizations',
         'Preventive Care': 'get_preventive_care_gaps',
         '[Preventive Care Data': 'get_preventive_care_gaps',
+        'FDA Drug Label (openFDA) · RxNorm (RxNav):': 'check_drug_interactions',
         'Drug Interaction Check:': 'check_drug_interactions',
         'WARNING:': 'check_drug_interactions'
     };
@@ -1863,7 +1850,13 @@
             'allergies': 'Allergies',
             'labs': 'Labs',
             'vitals': 'Vitals',
-            'immunizations': 'Immunizations'
+            'immunizations': 'Immunizations',
+            'drug interactions': FDA_RXNORM_INTERACTION_SOURCE_LABEL,
+            'drug interaction': FDA_RXNORM_INTERACTION_SOURCE_LABEL,
+            'drug interaction check': FDA_RXNORM_INTERACTION_SOURCE_LABEL,
+            'fda drug labels': FDA_RXNORM_INTERACTION_SOURCE_LABEL,
+            'fda drug label': FDA_RXNORM_INTERACTION_SOURCE_LABEL,
+            'fda drug label (openfda) · rxnorm (rxnav)': FDA_RXNORM_INTERACTION_SOURCE_LABEL
         };
         var lower = cleaned.toLowerCase();
         return sourceAliases[lower] || toTitleCaseLabel(cleaned);
@@ -1966,6 +1959,45 @@
                 showPdfViewer(citation.source_id, citation.document_name || 'Document', citation.bbox || null);
                 return;
             }
+            // OpenEMR tool results (medications, labs, FDA label text, etc.)
+            if (citation.source_type === 'tool' || (citation.tool && !citation.source_type)) {
+                var existingTool = root.querySelector('.copilot-cite-popup-active');
+                if (existingTool) { existingTool.remove(); }
+                var popupTool = document.createElement('div');
+                popupTool.className = 'copilot-cite-popup copilot-cite-popup-active';
+                var disp = formatCitationDisplay({
+                    tool: citation.tool,
+                    snippet: citation.snippet,
+                    data: citation.data,
+                    id: citation.id
+                });
+                var hdr = document.createElement('div');
+                hdr.style.fontWeight = '600';
+                hdr.style.marginBottom = '0.25rem';
+                hdr.textContent = 'Source: ' + (disp.label || citation.tool);
+                popupTool.appendChild(hdr);
+                var quoteTool = citation.quote_or_value || citation.snippet || disp.body || '';
+                // Legacy snippets were only interaction counts, not clinical text — hide them.
+                if (quoteTool && /Medications Checked:\s*\d+\s*entries/i.test(quoteTool)
+                    && /Interactions:\s*\d+\s*entries/i.test(quoteTool)
+                    && quoteTool.length < 240) {
+                    quoteTool = '';
+                }
+                if (quoteTool) {
+                    var qEl = document.createElement('div');
+                    qEl.style.fontStyle = 'italic';
+                    qEl.textContent = '\u201c' + quoteTool.substring(0, 400) + (quoteTool.length > 400 ? '\u2026' : '') + '\u201d';
+                    popupTool.appendChild(qEl);
+                }
+                var rectT = e.target.getBoundingClientRect();
+                popupTool.style.position = 'fixed';
+                popupTool.style.left = rectT.left + 'px';
+                popupTool.style.top = (rectT.bottom + 4) + 'px';
+                popupTool.style.zIndex = '10001';
+                root.appendChild(popupTool);
+                setTimeout(function() { popupTool.remove(); }, 8000);
+                return;
+            }
             // Guidelines, ehr_record, or non-viewable → show popup
             var existing = root.querySelector('.copilot-cite-popup-active');
             if (existing) { existing.remove(); }
@@ -2005,6 +2037,200 @@
     }
 
     /**
+     * @param {string} s
+     * @returns {string}
+     */
+    function escapeRegExp(s) {
+        return String(s).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    }
+
+    /**
+     * Assign sequential cite_id values to tool-only verification citations so they
+     * can share the same [[cite:N]] UI as sidecar responses.
+     *
+     * @param {Array<object>} citations  Mutated in place
+     */
+    function assignToolCiteIdsToCitations(citations) {
+        var max = 0;
+        for (var i = 0; i < citations.length; i++) {
+            var c = citations[i];
+            if (!c || c.cite_id == null) {
+                continue;
+            }
+            var n = parseInt(String(c.cite_id), 10);
+            if (!isNaN(n) && n > max) {
+                max = n;
+            }
+        }
+        for (var j = 0; j < citations.length; j++) {
+            var ct = citations[j];
+            if (!ct || ct.cite_id != null || !ct.tool) {
+                continue;
+            }
+            max += 1;
+            ct.cite_id = max;
+            ct.source_type = 'tool';
+            if (!ct.quote_or_value && ct.snippet) {
+                ct.quote_or_value = String(ct.snippet).substring(0, 400);
+            }
+        }
+    }
+
+    /**
+     * Maps CitationParser-style [medications] tags to tool names when present in citations.
+     * @const {Object<string, string>}
+     */
+    var LEGACY_SECTION_BRACKET_TO_TOOL = {
+        demographics: 'get_patient_demographics',
+        patient_demographics: 'get_patient_demographics',
+        medications: 'get_active_medications',
+        active_medications: 'get_active_medications',
+        problems: 'get_problem_list',
+        active_problems: 'get_problem_list',
+        problem_list: 'get_problem_list',
+        allergies: 'get_allergies',
+        allergy_list: 'get_allergies',
+        labs: 'get_recent_labs',
+        recent_labs: 'get_recent_labs',
+        vitals: 'get_vital_signs',
+        /** Common LLM variant (matches Anthropic tool name style) */
+        vital_signs: 'get_vital_signs',
+        encounters: 'get_encounter_history',
+        /** Common LLM variant (underscore) for encounter history tool output */
+        encounter_history: 'get_encounter_history',
+        immunizations: 'get_immunizations',
+        preventive_care_gaps: 'get_preventive_care_gaps',
+        preventive_care: 'get_preventive_care_gaps',
+        drug_interactions: 'check_drug_interactions'
+    };
+
+    /**
+     * Replace [medications]-style tags with [[cite:N]] when that tool appears in citations.
+     *
+     * @param {string} text
+     * @param {Array<object>} citations
+     * @returns {string}
+     */
+    function expandLegacyDataBracketTags(text, citations) {
+        var toolToId = {};
+        for (var i = 0; i < citations.length; i++) {
+            var c = citations[i];
+            if (!c || !c.tool || c.cite_id == null) {
+                continue;
+            }
+            var idNum = parseInt(String(c.cite_id), 10);
+            if (isNaN(idNum)) {
+                continue;
+            }
+            toolToId[c.tool] = idNum;
+        }
+        return text.replace(/\[(\w+)\]/g, function (full, section) {
+            var toolName = LEGACY_SECTION_BRACKET_TO_TOOL[section];
+            if (!toolName) {
+                return full;
+            }
+            var cid = toolToId[toolName];
+            if (!cid) {
+                return full;
+            }
+            return '[[' + 'cite:' + cid + ']]';
+        });
+    }
+
+    /**
+     * Collapse repeated identical cite anchors (e.g. after multiple source replacements).
+     *
+     * @param {string} text
+     * @returns {string}
+     */
+    function collapseDuplicateAdjacentCites(text) {
+        return text.replace(/(\[\[cite:(\d+)\]\])(?:\s*\1)+/g, '$1');
+    }
+
+    /**
+     * Replace verbose [Source: …] and plain "Source: …" spans for tool-backed labels
+     * with compact [[cite:N]] anchors.
+     *
+     * @param {string} text
+     * @param {Array<object>} citations
+     * @returns {string}
+     */
+    function expandVerboseToolSourcesToCiteAnchors(text, citations) {
+        var out = text;
+        var rows = [];
+        for (var i = 0; i < citations.length; i++) {
+            var c = citations[i];
+            if (!c || !c.tool || c.cite_id == null) {
+                continue;
+            }
+            var idNum = parseInt(String(c.cite_id), 10);
+            if (isNaN(idNum)) {
+                continue;
+            }
+            var formatted = formatCitationDisplay({
+                tool: c.tool,
+                snippet: c.snippet,
+                data: c.data,
+                id: c.id
+            });
+            var label = formatted.label;
+            if (label) {
+                rows.push({ id: idNum, label: label });
+            }
+            if (c.tool === 'check_drug_interactions') {
+                rows.push({ id: idNum, label: 'Drug Interactions' });
+                rows.push({ id: idNum, label: 'Drug Interaction' });
+                rows.push({ id: idNum, label: 'Drug Interaction Check' });
+            }
+        }
+        rows.sort(function (a, b) { return b.label.length - a.label.length; });
+        var seen = {};
+        for (var r = 0; r < rows.length; r++) {
+            if (seen[rows[r].label]) {
+                continue;
+            }
+            seen[rows[r].label] = true;
+            var esc = escapeRegExp(rows[r].label);
+            var anchor = '[[' + 'cite:' + rows[r].id + ']]';
+            out = out.replace(new RegExp('\\[\\s*Source:\\s*' + esc + '\\s*\\]', 'gi'), anchor);
+            out = out.replace(
+                new RegExp('(^|[\\s>])Source:\\s*' + esc + '(?=\\s|$|[,.;:!?)\u2014\u2019\\]\\n])', 'gim'),
+                '$1' + anchor
+            );
+        }
+        return collapseDuplicateAdjacentCites(out);
+    }
+
+    /**
+     * @param {string} rawContent
+     * @param {Array<object>} rawCitations
+     * @returns {{ text: string, citations: Array<object>, hasStructuredCitations: boolean }}
+     */
+    function stripMisleadingLabSourceNoise(text) {
+        if (!text) {
+            return text;
+        }
+        return text
+            .replace(/\*+\s*Source:\s*Yes:?\s*\*+/gi, '')
+            .replace(/\*+\s*Source:\s*No:?\s*\*+/gi, '')
+            .replace(/\bSource:\s*Yes:?\s*/gi, '')
+            .replace(/\bSource:\s*No:?\s*/gi, '')
+            .replace(/\s*\[(?:NO|YES)\]:/gi, '')
+            .replace(/\s*\[(?:NO|YES)\](?=\s*\()/gi, '');
+    }
+
+    function prepareAssistantCitationState(rawContent, rawCitations) {
+        var citations = (rawCitations || []).map(function (c) { return Object.assign({}, c); });
+        assignToolCiteIdsToCitations(citations);
+        var text = stripMisleadingLabSourceNoise(rawContent || '');
+        text = expandVerboseToolSourcesToCiteAnchors(text, citations);
+        text = expandLegacyDataBracketTags(text, citations);
+        text = collapseDuplicateAdjacentCites(text);
+        var hasStructuredCitations = citations.some(function (c) { return c && c.cite_id != null; });
+        return { text: text, citations: citations, hasStructuredCitations: hasStructuredCitations };
+    }
+
+    /**
      * Parse inline markdown bold syntax (**text**) in a string and return a
      * DocumentFragment with <strong> elements in place of the markers.
      * All other text is escaped safely via text nodes (no innerHTML).
@@ -2035,7 +2261,10 @@
         var citeLookup = {};
         for (var i = 0; i < citations.length; i++) {
             if (citations[i] && citations[i].cite_id != null) {
-                citeLookup[citations[i].cite_id] = citations[i];
+                var lk = parseInt(String(citations[i].cite_id), 10);
+                if (!isNaN(lk)) {
+                    citeLookup[lk] = citations[i];
+                }
             }
         }
 
@@ -2108,10 +2337,14 @@
         }
     }
 
-    function formatAssistantContent(text, citations) {
+    /**
+     * @param {{ text: string, citations: Array<object>, hasStructuredCitations: boolean }} prep
+     */
+    function formatAssistantContent(prep) {
+        var text = prep.text;
+        var citations = prep.citations;
+        var hasStructuredCitations = prep.hasStructuredCitations;
         var frag = document.createDocumentFragment();
-        // Check if response has structured citations (cite_id present)
-        var hasStructuredCitations = citations.some(function(c) { return c && c.cite_id != null; });
 
         // Split at ## section boundaries first so each header stays with ALL of its
         // body content (even when blank lines separate the header from its paragraphs).
@@ -2225,11 +2458,15 @@
                     if (noneOnFilePattern.test(headerRemainder)) {
                         hval.classList.add('copilot-content-empty');
                     }
-                    var unverified = processUnverifiedMarkers(headerRemainder);
-                    if (unverified) {
-                        hval.appendChild(unverified);
+                    if (hasStructuredCitations && /\[\[cite:/.test(headerRemainder)) {
+                        hval.appendChild(renderCiteAnchors(headerRemainder, citations));
                     } else {
-                        hval.appendChild(renderInlineMarkdown(headerRemainder));
+                        var unverified = processUnverifiedMarkers(headerRemainder);
+                        if (unverified) {
+                            hval.appendChild(unverified);
+                        } else {
+                            hval.appendChild(renderInlineMarkdown(headerRemainder));
+                        }
                     }
                     div.appendChild(hval);
                 }
@@ -2244,11 +2481,15 @@
                     if (noneOnFilePattern.test(lineText)) {
                         val.classList.add('copilot-content-empty');
                     }
-                    var unverifiedLine = processUnverifiedMarkers(lineText);
-                    if (unverifiedLine) {
-                        val.appendChild(unverifiedLine);
+                    if (hasStructuredCitations && /\[\[cite:/.test(lineText)) {
+                        val.appendChild(renderCiteAnchors(lineText, citations));
                     } else {
-                        val.appendChild(renderInlineMarkdown(lineText));
+                        var unverifiedLine = processUnverifiedMarkers(lineText);
+                        if (unverifiedLine) {
+                            val.appendChild(unverifiedLine);
+                        } else {
+                            val.appendChild(renderInlineMarkdown(lineText));
+                        }
                     }
                     div.appendChild(val);
                 }
@@ -2291,8 +2532,10 @@
         }
         var body = document.createElement('div');
         body.className = 'copilot-message-body';
+        var citePrep = null;
         if (isAssistant) {
-            body.appendChild(formatAssistantContent(message.content || '', message.citations || []));
+            citePrep = prepareAssistantCitationState(message.content || '', message.citations || []);
+            body.appendChild(formatAssistantContent(citePrep));
         } else {
             body.textContent = message.content || '';
         }
@@ -2315,12 +2558,16 @@
         }
 
         // Render source attribution list for assistant messages with citations.
-        if (isAssistant && Array.isArray(message.citations) && message.citations.length > 0) {
-            var hasStructured = message.citations.some(function(c) { return c && c.cite_id != null; });
+        if (isAssistant && citePrep && Array.isArray(citePrep.citations) && citePrep.citations.length > 0) {
+            var cites = citePrep.citations;
+            var grouped = formatGroupedSources(cites);
+            var hasSidecarSources = grouped.documents.length > 0 || grouped.guidelines.length > 0;
+            var toolCitations = cites.filter(function (c) {
+                return c && c.source_type === 'tool' && c.tool;
+            });
 
-            if (hasStructured) {
-                // Grouped footer for structured citations
-                var grouped = formatGroupedSources(message.citations);
+            if (hasSidecarSources) {
+                // Grouped footer for document + guideline citations (sidecar path)
                 var sourcesDiv = document.createElement('div');
                 sourcesDiv.className = 'copilot-sources copilot-sources-grouped';
 
@@ -2395,9 +2642,35 @@
                     sourcesDiv.appendChild(guideGroup);
                 }
 
+                if (toolCitations.length > 0) {
+                    var toolGroup = document.createElement('div');
+                    toolGroup.className = 'copilot-source-group';
+                    var toolGrpLabel = document.createElement('span');
+                    toolGrpLabel.className = 'copilot-sources-label';
+                    toolGrpLabel.textContent = 'OpenEMR tools: ';
+                    toolGroup.appendChild(toolGrpLabel);
+                    var seenTool = {};
+                    for (var ti = 0; ti < toolCitations.length; ti++) {
+                        var tc = toolCitations[ti];
+                        var tkey = tc.tool + ':' + String(tc.cite_id);
+                        if (seenTool[tkey]) { continue; }
+                        seenTool[tkey] = true;
+                        if (Object.keys(seenTool).length > 1) { toolGroup.appendChild(document.createTextNode(' ')); }
+                        var tTag = document.createElement('span');
+                        tTag.className = 'copilot-source-tag copilot-source-tag-guideline';
+                        var tDisp = getToolDisplayName(tc.tool);
+                        tTag.textContent = '[' + String(tc.cite_id) + '] ' + tDisp;
+                        tTag.title = tc.quote_or_value || tc.snippet || '';
+                        tTag.style.cursor = 'pointer';
+                        tTag.addEventListener('click', _makeCiteClickHandler(tc));
+                        toolGroup.appendChild(tTag);
+                    }
+                    sourcesDiv.appendChild(toolGroup);
+                }
+
                 card.appendChild(sourcesDiv);
             } else {
-                // Legacy flat footer for Week 1 tool-use citations
+                // Legacy flat footer for tool-only (and mixed) citations
                 var sourcesDiv = document.createElement('div');
                 sourcesDiv.className = 'copilot-sources';
                 var sourcesLabel = document.createElement('span');
@@ -2405,11 +2678,11 @@
                 sourcesLabel.textContent = 'Sources: ';
                 sourcesDiv.appendChild(sourcesLabel);
                 var seen = {};
-                for (var ci = 0; ci < message.citations.length; ci++) {
-                    var cit = message.citations[ci];
+                for (var ci = 0; ci < cites.length; ci++) {
+                    var cit = cites[ci];
                     var displayKey, displayLabel, snippetText, popupContent;
 
-                    if (cit.source_type) {
+                    if (cit.source_type && cit.source_type !== 'tool') {
                         displayKey = cit.source_id || cit.field_or_chunk_id || '';
                         if (!displayKey) { continue; }
                         if (seen[displayKey]) { continue; }
@@ -2440,7 +2713,11 @@
                     tagWrapper.className = 'copilot-source-wrapper';
                     var sourceTag = document.createElement('span');
                     sourceTag.className = 'copilot-source-tag';
-                    sourceTag.textContent = displayLabel;
+                    if (cit.cite_id != null && (cit.source_type === 'tool' || cit.tool)) {
+                        sourceTag.textContent = '[' + String(cit.cite_id) + '] ' + displayLabel;
+                    } else {
+                        sourceTag.textContent = displayLabel;
+                    }
                     tagWrapper.appendChild(sourceTag);
 
                     var popup = document.createElement('div');
@@ -2853,10 +3130,6 @@
                 cacheBriefing(data);
             }
 
-            // Stash sidecar responses (Week 2 citations) for the dev debug panel
-            if (Array.isArray(data.citations) && data.citations.some(function(c) { return c.source_type; })) {
-                state.lastRagDebug = data;
-            }
             // Stash extracted document data (strict-schema JSON) for the dev debug panel
             if (data.tool_results && data.tool_results.extracted_data) {
                 state.lastExtractionDebug = { extracted_data: data.tool_results.extracted_data };

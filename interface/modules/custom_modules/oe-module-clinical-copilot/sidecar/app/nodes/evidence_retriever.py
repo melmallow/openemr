@@ -6,6 +6,7 @@ from datetime import datetime, timezone
 
 from app.config import settings
 from app.extraction.schemas import Citation
+from app.observability import trace_span
 from app.rag.retriever import HybridRetriever
 from app.state import CopilotState
 
@@ -66,19 +67,49 @@ def evidence_retriever(state: CopilotState) -> CopilotState:
     """Retrieve relevant clinical guideline evidence."""
     t0 = time.time()
 
-    retriever = HybridRetriever(
-        cohere_api_key=settings.cohere_api_key,
-        chroma_persist_dir=settings.chroma_persist_dir,
-    )
-
     query = _build_retrieval_query(
         state.get("user_message", ""),
         state.get("extracted_data"),
         state.get("patient_context", ""),
     )
-    chunks = retriever.retrieve(query, top_k=5)
 
-    # Build citations for retrieved evidence
+    # Wrap the retrieval in a LangFuse span so the actual Chroma + BM25 +
+    # Cohere rerank work is captured with real wall-clock duration. Metadata
+    # that depends on the result (hit count, relevance scores) is attached
+    # at the end via span.update().
+    with trace_span(
+        name="evidence_retriever",
+        parent_id=state.get("request_id", ""),
+        metadata={"query_length": len(query)},
+    ) as span_info:
+        retriever = HybridRetriever(
+            cohere_api_key=settings.cohere_api_key,
+            chroma_persist_dir=settings.chroma_persist_dir,
+        )
+
+        chunks = retriever.retrieve(query, top_k=5)
+
+        retrieval_hit_count = len(chunks)
+        top_k_scores = [float(c.get("relevance_score", 0.0)) for c in chunks]
+
+        # Surface hit count + per-chunk Cohere rerank scores on the span so
+        # they show up directly in the LangFuse Tracing UI.
+        span = span_info.get("span")
+        if span is not None:
+            try:
+                span.update(
+                    metadata={
+                        "retrieval_hit_count": retrieval_hit_count,
+                        "top_k_scores": top_k_scores,
+                    },
+                    output={
+                        "hit_count": retrieval_hit_count,
+                        "top_score": top_k_scores[0] if top_k_scores else 0.0,
+                    },
+                )
+            except Exception:  # noqa: BLE001 — telemetry must never break the graph
+                pass
+
     citations = list(state.get("citations", []))
     for chunk in chunks:
         citations.append(
@@ -92,12 +123,6 @@ def evidence_retriever(state: CopilotState) -> CopilotState:
         )
 
     latency_ms = int((time.time() - t0) * 1000)
-
-    # Observability: surface hit count and per-chunk Cohere relevance scores.
-    # relevance_score comes from Cohere Rerank and is already present on every
-    # chunk returned by HybridRetriever.retrieve().
-    retrieval_hit_count = len(chunks)
-    top_k_scores = [float(c.get("relevance_score", 0.0)) for c in chunks]
 
     trace_entry = {
         "node": "evidence_retriever",

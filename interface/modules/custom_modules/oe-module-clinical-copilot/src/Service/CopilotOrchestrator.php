@@ -155,11 +155,8 @@ final readonly class CopilotOrchestrator
                 'citations'    => [],
                 'tool_results' => [],
                 'tool_calls'   => [],
-                'verification' => [
-                    'status'          => 'passed',
-                    'claims_verified' => 0,
-                    'claims_flagged'  => 0,
-                ],
+                // No chart verification ran — omit status so the UI does not show "Verified".
+                'verification' => null,
                 'metadata'     => [
                     'model'      => 'refusal',
                     'tool_count' => 0,
@@ -846,8 +843,11 @@ CITATION RULES:
 - When you reference data from a tool result, cite the source inline.
   Example: "Metformin 1000mg BID [medications]" or "HbA1c 7.2% [labs]"
 - Only cite tools you actually called and received data from.
+- For drug interaction findings from check_drug_interactions, cite compactly using the same bracket style as other tools
+  (e.g. [drug_interactions]) — do not paste the long FDA/RxNorm source string repeatedly; the UI maps bracket tags to citation numbers with tooltips.
 
 DATA PRESENTATION RULES:
+- Never label lab lines with "Source: Yes/No", italics, or bracketed [NO]/[YES] (OpenEMR uses those list codes for normal vs abnormal, not English words). Cite labs with [labs]; describe high/low in plain language when applicable.
 - Present lab values, vitals, and findings factually with reference ranges.
 - Do NOT add urgency language such as "requires immediate attention", "critically elevated", "dangerously low", or similar phrases.
 - Do NOT use diagnostic or judgement adjectives such as "concerning", "worrying", "alarming", "significant", "serious", or "remarkable". State objective facts only.

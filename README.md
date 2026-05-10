@@ -1,20 +1,20 @@
-[![Syntax Status](https://github.com/openemr/openemr/actions/workflows/syntax.yml/badge.svg)](https://github.com/openemr/openemr/actions/workflows/syntax.yml)
-[![Styling Status](https://github.com/openemr/openemr/actions/workflows/styling.yml/badge.svg)](https://github.com/openemr/openemr/actions/workflows/styling.yml)
-[![Testing Status](https://github.com/openemr/openemr/actions/workflows/test.yml/badge.svg)](https://github.com/openemr/openemr/actions/workflows/test.yml)
-[![JS Unit Testing Status](https://github.com/openemr/openemr/actions/workflows/js-test.yml/badge.svg)](https://github.com/openemr/openemr/actions/workflows/js-test.yml)
-[![PHPStan](https://github.com/openemr/openemr/actions/workflows/phpstan.yml/badge.svg)](https://github.com/openemr/openemr/actions/workflows/phpstan.yml)
-[![Rector](https://github.com/openemr/openemr/actions/workflows/rector.yml/badge.svg)](https://github.com/openemr/openemr/actions/workflows/rector.yml)
-[![ShellCheck](https://github.com/openemr/openemr/actions/workflows/shellcheck.yml/badge.svg)](https://github.com/openemr/openemr/actions/workflows/shellcheck.yml)
-[![Docker Compose Linting](https://github.com/openemr/openemr/actions/workflows/docker-compose-lint.yml/badge.svg)](https://github.com/openemr/openemr/actions/workflows/docker-compose-lint.yml)
-[![Dockerfile Linting](https://github.com/openemr/openemr/actions/workflows/hadolint.yml/badge.svg)](https://github.com/openemr/openemr/actions/workflows/hadolint.yml)
-[![Isolated Tests](https://github.com/openemr/openemr/actions/workflows/isolated-tests.yml/badge.svg)](https://github.com/openemr/openemr/actions/workflows/isolated-tests.yml)
-[![Inferno Certification Test](https://github.com/openemr/openemr/actions/workflows/inferno-test.yml/badge.svg)](https://github.com/openemr/openemr/actions/workflows/inferno-test.yml)
-[![Composer Checks](https://github.com/openemr/openemr/actions/workflows/composer.yml/badge.svg)](https://github.com/openemr/openemr/actions/workflows/composer.yml)
-[![Composer Require Checker](https://github.com/openemr/openemr/actions/workflows/composer-require-checker.yml/badge.svg)](https://github.com/openemr/openemr/actions/workflows/composer-require-checker.yml)
-[![API Docs Freshness Checks](https://github.com/openemr/openemr/actions/workflows/api-docs.yml/badge.svg)](https://github.com/openemr/openemr/actions/workflows/api-docs.yml)
-[![codecov](https://codecov.io/gh/openemr/openemr/graph/badge.svg?token=7Eu3U1Ozdq)](https://codecov.io/gh/openemr/openemr)
+[Syntax Status](https://github.com/openemr/openemr/actions/workflows/syntax.yml)
+[Styling Status](https://github.com/openemr/openemr/actions/workflows/styling.yml)
+[Testing Status](https://github.com/openemr/openemr/actions/workflows/test.yml)
+[JS Unit Testing Status](https://github.com/openemr/openemr/actions/workflows/js-test.yml)
+[PHPStan](https://github.com/openemr/openemr/actions/workflows/phpstan.yml)
+[Rector](https://github.com/openemr/openemr/actions/workflows/rector.yml)
+[ShellCheck](https://github.com/openemr/openemr/actions/workflows/shellcheck.yml)
+[Docker Compose Linting](https://github.com/openemr/openemr/actions/workflows/docker-compose-lint.yml)
+[Dockerfile Linting](https://github.com/openemr/openemr/actions/workflows/hadolint.yml)
+[Isolated Tests](https://github.com/openemr/openemr/actions/workflows/isolated-tests.yml)
+[Inferno Certification Test](https://github.com/openemr/openemr/actions/workflows/inferno-test.yml)
+[Composer Checks](https://github.com/openemr/openemr/actions/workflows/composer.yml)
+[Composer Require Checker](https://github.com/openemr/openemr/actions/workflows/composer-require-checker.yml)
+[API Docs Freshness Checks](https://github.com/openemr/openemr/actions/workflows/api-docs.yml)
+[codecov](https://codecov.io/gh/openemr/openemr)
 
-[![Backers on Open Collective](https://opencollective.com/openemr/backers/badge.svg)](#backers) [![Sponsors on Open Collective](https://opencollective.com/openemr/sponsors/badge.svg)](#sponsors)
+[Backers on Open Collective](#backers) [Sponsors on Open Collective](#sponsors)
 
 # OpenEMR
 
@@ -66,13 +66,10 @@ composer dump-autoload -o
 ### Contributors
 
 This project exists thanks to all the people who have contributed. [[Contribute]](CONTRIBUTING.md).
-<a href="https://github.com/openemr/openemr/graphs/contributors"><img src="https://opencollective.com/openemr/contributors.svg?width=890" /></a>
-
 
 ### Sponsors
 
 Thanks to our [ONC Certification Major Sponsors](https://www.open-emr.org/wiki/index.php/OpenEMR_Certification_Stage_III_Meaningful_Use#Major_sponsors)!
-
 
 ### Clinical Co-Pilot Module
 
@@ -80,11 +77,12 @@ For full documentation, see the [Clinical Co-Pilot README](interface/modules/cus
 
 This module provides an AI-assisted, read-only clinical copilot for OpenEMR.
 
-**Running application:** https://openemr-production-f23e.up.railway.app/
+**Running application:** [https://openemr-production-f23e.up.railway.app/](https://openemr-production-f23e.up.railway.app/)
 
-**Cost analysis:** [AI_COST_ANALYSIS.md](interface/modules/custom_modules/oe-module-clinical-copilot/AI_COST_ANALYSIS.md)
+**Cost and latency report:** [COST_AND_LATENCY_REPORT.md](COST_AND_LATENCY_REPORT.md)
 
 **How to use the chat:**
+
 1. Log in with username `admin` / password `pass`
 2. Select **Patient Search** in the nav, then **New/Search**
 3. Scroll to the bottom and click **Search**

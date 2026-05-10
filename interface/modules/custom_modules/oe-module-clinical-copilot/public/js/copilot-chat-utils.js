@@ -53,6 +53,9 @@ function capitalizeFirst(str) {
     return str.charAt(0).toUpperCase() + str.slice(1);
 }
 
+/** Human-readable source for check_drug_interactions (must match copilot-chat.js footer label). */
+var DRUG_INTERACTION_SOURCE_DISPLAY = 'FDA Drug Label (openFDA) · RxNorm (RxNav)';
+
 /**
  * Format a citation object into a human-readable { label, body } shape.
  *
@@ -83,7 +86,10 @@ function formatCitation(citation) {
         case 'get_preventive_care_gaps':
             return formatPreventiveCare(entry);
         case 'check_drug_interactions':
-            return { label: 'Drug Interaction Check', body: 'Drug interaction analysis on file' };
+            return {
+                label: DRUG_INTERACTION_SOURCE_DISPLAY,
+                body: 'Interaction text from FDA-approved labels (openFDA Drug Label API); drug names resolved with RxNorm (NLM RxNav).'
+            };
     }
 
     return {

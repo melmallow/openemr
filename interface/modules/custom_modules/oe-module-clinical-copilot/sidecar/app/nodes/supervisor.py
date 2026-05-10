@@ -4,6 +4,7 @@ import re
 import time
 from datetime import datetime, timezone
 
+from app.observability import trace_span
 from app.state import CopilotState
 
 # ---------------------------------------------------------------------------
@@ -66,28 +67,52 @@ def supervisor(state: CopilotState) -> CopilotState:
     """
     t0 = time.time()
 
-    decisions: list[str] = []
-    reasons: list[str] = []
-
     has_doc = state.get("doc_file") is not None
     has_extracted = state.get("extracted_data") is not None
     has_evidence = bool(state.get("evidence_chunks"))
     message = state.get("user_message", "")
 
-    # Step 1: Extract document if one was uploaded and not yet processed
-    if has_doc and not has_extracted:
-        decisions.append("intake_extractor")
-        reasons.append("Document present, extraction needed")
+    # The supervisor is pure routing logic with no I/O, but we still wrap it
+    # in a LangFuse span so the routing decision and the question-intent
+    # signal are visible in the Tracing UI alongside the worker spans.
+    with trace_span(
+        name="supervisor",
+        parent_id=state.get("request_id", ""),
+        metadata={
+            "has_doc": has_doc,
+            "has_extracted": has_extracted,
+            "has_evidence": has_evidence,
+            "message_length": len(message),
+        },
+    ) as span_info:
+        decisions: list[str] = []
+        reasons: list[str] = []
 
-    # Step 2: Retrieve guideline evidence only when the question asks for it
-    if not has_evidence and _needs_guideline_evidence(message):
-        decisions.append("evidence_retriever")
-        reasons.append("Guideline intent detected")
+        # Step 1: Extract document if one was uploaded and not yet processed
+        if has_doc and not has_extracted:
+            decisions.append("intake_extractor")
+            reasons.append("Document present, extraction needed")
 
-    # Step 3: No workers needed — go straight to synthesizer for data lookups
-    if not decisions:
-        decisions.append("synthesizer")
-        reasons.append("Data lookup — no evidence retrieval needed")
+        # Step 2: Retrieve guideline evidence only when the question asks for it
+        if not has_evidence and _needs_guideline_evidence(message):
+            decisions.append("evidence_retriever")
+            reasons.append("Guideline intent detected")
+
+        # Step 3: No workers needed — go straight to synthesizer for data lookups
+        if not decisions:
+            decisions.append("synthesizer")
+            reasons.append("Data lookup — no evidence retrieval needed")
+
+        # Surface the actual routing outcome on the span so it can be
+        # filtered/grouped in LangFuse without re-deriving from input.
+        span = span_info.get("span")
+        if span is not None:
+            try:
+                span.update(
+                    output={"decisions": decisions, "reason": " + ".join(reasons)},
+                )
+            except Exception:  # noqa: BLE001 — telemetry must never break the graph
+                pass
 
     latency_ms = int((time.time() - t0) * 1000)
 

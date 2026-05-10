@@ -52,13 +52,13 @@ final class CitationParserTest extends TestCase
         $this->assertSame(['get_vital_signs', 'get_encounter_history'], $result->toolNames);
     }
 
-    public function testStripsTagsFromCleanContent(): void
+    public function testPreservesSectionTagsInCleanContent(): void
     {
         $input = 'Metformin 1000mg [medications] is active.';
 
         $result = $this->parser->parse($input);
 
-        $this->assertSame('Metformin 1000mg is active.', $result->cleanContent);
+        $this->assertSame($input, $result->cleanContent);
     }
 
     public function testBuildsToolCallsMetadata(): void
