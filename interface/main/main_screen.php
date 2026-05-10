@@ -451,15 +451,11 @@ if ($is_expired) {
 } elseif (!empty($_POST['patientID'])) {
     // Patient is open, so add this to the list of tabs, at the end
     $patientID = (int) $_POST['patientID'];
-    $_notes = "../patient_file/summary/demographics.php?set_pid=" . attr_url($patientID);
-    if (!empty($_POST['encounterID'])) {
-        $encounterID = (int) $_POST['encounterID'];
-        $_notes = $_notes . "&set_encounterid=" . attr_url($encounterID);
-    }
+    $_notes = "patient-dashboard/?set_pid=" . attr_url($patientID);
     $_tabs[] = [
         'notes' => $_notes,
-        'id' => "pat",
-        'label' => xl("Dashboard"),
+        'option_id' => "pat",
+        'title' => xl("Dashboard"),
     ];
 } elseif (isset($_GET['mode']) && $_GET['mode'] == "loadcalendar") {
     // Load the calendar, at the end

@@ -354,6 +354,89 @@ describe('citation popup formatting', function () {
     });
 });
 
+describe('tool citation superscripts', function () {
+    beforeEach(function () {
+        buildDOM();
+        stubFetch();
+        window.CopilotChatUtils = require('./copilot-chat-utils');
+    });
+
+    afterEach(function () {
+        teardownDOM();
+        sessionStorage.clear();
+    });
+
+    it('maps [vitals] bracket tag to a numbered cite anchor', async function () {
+        sessionStorage.setItem(BRIEFING_CACHE_KEY, JSON.stringify({
+            content: 'BP 120/80 [vitals].',
+            citations: [{ id: 'v0', tool: 'get_vital_signs', snippet: 'bps 120' }],
+            verification: { status: 'passed' }
+        }));
+
+        loadModule();
+        await new Promise(function (r) { setTimeout(r, 80); });
+
+        var historyEl = document.getElementById('copilot-history');
+        expect(historyEl.textContent).not.toContain('[vitals]');
+        var anchors = historyEl.querySelectorAll('.copilot-cite-anchor');
+        expect(anchors.length).toBeGreaterThanOrEqual(1);
+        expect(anchors[0].textContent).toBe('[1]');
+    });
+
+    it('maps [vital_signs] bracket tag to a numbered cite anchor', async function () {
+        sessionStorage.setItem(BRIEFING_CACHE_KEY, JSON.stringify({
+            content: 'BP 120/80 [vital_signs].',
+            citations: [{ id: 'v1', tool: 'get_vital_signs', snippet: 'bps 120' }],
+            verification: { status: 'passed' }
+        }));
+
+        loadModule();
+        await new Promise(function (r) { setTimeout(r, 80); });
+
+        var historyEl = document.getElementById('copilot-history');
+        expect(historyEl.textContent).not.toContain('[vital_signs]');
+        var anchors = historyEl.querySelectorAll('.copilot-cite-anchor');
+        expect(anchors.length).toBeGreaterThanOrEqual(1);
+        expect(anchors[0].textContent).toBe('[1]');
+    });
+
+    it('maps [encounter_history] bracket tag to a numbered cite anchor', async function () {
+        sessionStorage.setItem(BRIEFING_CACHE_KEY, JSON.stringify({
+            content: 'Last visit April 16, 2026 [encounter_history].',
+            citations: [{ id: 'e1', tool: 'get_encounter_history', snippet: '2026-04-16 follow-up' }],
+            verification: { status: 'passed' }
+        }));
+
+        loadModule();
+        await new Promise(function (r) { setTimeout(r, 80); });
+
+        var historyEl = document.getElementById('copilot-history');
+        expect(historyEl.textContent).not.toContain('[encounter_history]');
+        var anchors = historyEl.querySelectorAll('.copilot-cite-anchor');
+        expect(anchors.length).toBeGreaterThanOrEqual(1);
+        expect(anchors[0].textContent).toBe('[1]');
+    });
+
+    it('replaces repeated drug-interaction Source markers with cite anchors', async function () {
+        var fda = 'FDA Drug Label (openFDA) · RxNorm (RxNav)';
+        sessionStorage.setItem(BRIEFING_CACHE_KEY, JSON.stringify({
+            content: 'Line one [Source: ' + fda + '] Line two [Source: ' + fda + ']',
+            citations: [{ id: 'x1', tool: 'check_drug_interactions', snippet: 'Aspirin may enhance warfarin' }],
+            verification: { status: 'passed' }
+        }));
+
+        loadModule();
+        await new Promise(function (r) { setTimeout(r, 80); });
+
+        var historyEl = document.getElementById('copilot-history');
+        expect(historyEl.textContent).not.toContain('Source: FDA');
+        var anchors = historyEl.querySelectorAll('.copilot-cite-anchor');
+        expect(anchors.length).toBeGreaterThanOrEqual(2);
+        expect(anchors[0].textContent).toBe('[1]');
+        expect(anchors[1].textContent).toBe('[1]');
+    });
+});
+
 describe('inline source marker rendering', function () {
     beforeEach(function () {
         buildDOM();

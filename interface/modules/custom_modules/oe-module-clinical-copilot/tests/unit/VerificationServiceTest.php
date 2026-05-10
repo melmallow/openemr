@@ -129,4 +129,34 @@ final class VerificationServiceTest extends TestCase
         $this->assertSame('passed', $result['status']);
         $this->assertSame(0, $result['claims_flagged']);
     }
+
+    public function testCitationsListAllToolsWhenOnlySomeClaimsMatch(): void
+    {
+        $service = new VerificationService();
+        $result = $service->verify([
+            'content' => 'Problem list includes Hypertension.',
+            'tool_calls' => [
+                ['id' => 'tc_pl', 'name' => 'get_problem_list'],
+                ['id' => 'tc_demo', 'name' => 'get_patient_demographics'],
+            ],
+            'tool_results' => [
+                'get_problem_list' => [
+                    'entries' => [
+                        ['title' => 'Hypertension'],
+                    ],
+                ],
+                'get_patient_demographics' => [
+                    'fname' => 'Jane',
+                    'lname' => 'Doe',
+                ],
+            ],
+        ]);
+
+        $this->assertSame('passed', $result['status']);
+        /** @var list<array{tool: string, snippet: string}> $citations */
+        $citations = $result['citations'];
+        $tools = array_map(static fn (array $c): string => $c['tool'], $citations);
+        $this->assertContains('get_problem_list', $tools);
+        $this->assertContains('get_patient_demographics', $tools);
+    }
 }

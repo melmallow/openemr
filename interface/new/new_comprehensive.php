@@ -341,7 +341,7 @@ FMT, $af, $hasValue, $ai, $getValue);
 }
 function srchDone(pid){
     top.restoreSession();
-    document.location.href = "./../../patient_file/summary/demographics.php?set_pid=" + encodeURIComponent(pid);
+    document.location.href = (top.webroot_url || '') + "/patient-dashboard/?set_pid=" + encodeURIComponent(pid);
 }
 //-->
 

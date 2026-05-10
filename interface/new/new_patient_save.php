@@ -14,6 +14,7 @@ require_once("../globals.php");
 
 use OpenEMR\Common\Csrf\CsrfUtils;
 use OpenEMR\Common\Session\SessionWrapperFactory;
+use OpenEMR\Core\OEGlobalsBag;
 
 $session = SessionWrapperFactory::getInstance()->getActiveSession();
 CsrfUtils::checkCsrfInput(INPUT_POST, dieOnFail: true);
@@ -148,8 +149,7 @@ if ($alertmsg) {
     echo "alert(" . js_escape($alertmsg) . ");\n";
 }
 
-  echo "window.location='$rootdir/patient_file/summary/demographics.php?" .
-    "set_pid=" . attr_url($pid) . "&is_new=1';\n";
+  echo "window.location='" . OEGlobalsBag::getInstance()->getString('webroot') . "/patient-dashboard/?set_pid=" . attr_url($pid) . "';\n";
 ?>
 </script>
 

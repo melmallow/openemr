@@ -108,9 +108,38 @@ final class SourceAttributionChecker
 
         $modifiedContent = $this->wrapUnverifiedClaims($content, $unverifiedClaims);
 
-        $citations = array_values($citationMap);
-        if ($citations === []) {
-            $citations = $this->buildCitationsFromToolIndex($toolIndex);
+        // Always expose every tool that returned data so the UI can rewrite
+        // [demographics], [medications], etc. to [[cite:N]]. Claim-level rows
+        // (richer snippets) override the generic index row for the same tool.
+        $fromIndex = $this->buildCitationsFromToolIndex($toolIndex);
+        $claimCitations = array_values($citationMap);
+        if ($claimCitations === []) {
+            $citations = $fromIndex;
+        } else {
+            $claimByTool = [];
+            foreach ($claimCitations as $citationRow) {
+                $toolName = $citationRow['tool'];
+                if ($toolName !== '') {
+                    $claimByTool[$toolName] = $citationRow;
+                }
+            }
+            $citations = [];
+            foreach ($fromIndex as $row) {
+                $toolName = $row['tool'];
+                $citations[] = $claimByTool[$toolName] ?? $row;
+            }
+            foreach ($claimByTool as $toolName => $row) {
+                $present = false;
+                foreach ($fromIndex as $idxRow) {
+                    if ($idxRow['tool'] === $toolName) {
+                        $present = true;
+                        break;
+                    }
+                }
+                if (!$present) {
+                    $citations[] = $row;
+                }
+            }
         }
 
         $status = $unverifiedClaims === [] ? 'passed' : 'partial';
@@ -359,12 +388,51 @@ final class SourceAttributionChecker
     }
 
     /**
+     * Citation snippet for check_drug_interactions tool JSON (FDA label excerpts).
+     *
+     * @param array<string, mixed> $data
+     */
+    private function buildDrugInteractionCitationSnippet(array $data): string
+    {
+        $interactions = $data['interactions'] ?? null;
+        if (!is_array($interactions) || $interactions === []) {
+            return '';
+        }
+
+        $chunks = [];
+        foreach (array_slice($interactions, 0, 2) as $ix) {
+            if (!is_array($ix)) {
+                continue;
+            }
+            $drug = is_string($ix['drug'] ?? null) ? $ix['drug'] : 'Drug';
+            $text = is_string($ix['interaction_text'] ?? null) ? trim($ix['interaction_text']) : '';
+            if ($text === '') {
+                continue;
+            }
+            if (mb_strlen($text) > 220) {
+                $text = mb_substr($text, 0, 217) . '...';
+            }
+            $chunks[] = $drug . ': ' . $text;
+        }
+
+        return $chunks === [] ? '' : implode("\n\n", $chunks);
+    }
+
+    /**
      * Build a human-readable snippet from structured tool data.
      *
      * @param array<string, mixed> $data
      */
     private function buildReadableSnippet(array $data): string
     {
+        // Drug interaction tool: avoid useless "N entries" counts; cite label text instead.
+        if (isset($data['interactions'], $data['medications_checked'])
+            && is_array($data['interactions'])
+            && is_array($data['medications_checked'])
+        ) {
+            return $this->buildDrugInteractionCitationSnippet($data);
+        }
+
         // Determine the list of entries to format
         if (isset($data['entries']) && is_array($data['entries'])) {
             $entries = $data['entries'];

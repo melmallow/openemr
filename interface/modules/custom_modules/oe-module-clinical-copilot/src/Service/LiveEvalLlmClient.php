@@ -16,7 +16,7 @@ use OpenEMR\Modules\ClinicalCopilot\Config\CopilotConfig;
  * @link      https://www.open-emr.org
  * @license   https://github.com/openemr/openemr/blob/master/LICENSE GNU General Public License 3
  */
-final class LiveEvalLlmClient
+final readonly class LiveEvalLlmClient
 {
     private const SYSTEM_PROMPT = <<<'TXT'
 You are Clinical Co-Pilot inside OpenEMR. Use tools to read patient data only; never invent clinical facts.
@@ -38,9 +38,9 @@ or
 TXT;
 
     public function __construct(
-        private readonly CopilotConfig $config,
-        private readonly AnthropicClient $subjectClient,
-        private readonly AnthropicClient $judgeClient,
+        private CopilotConfig $config,
+        private AnthropicClient $subjectClient,
+        private AnthropicClient $judgeClient,
     ) {
     }
 
@@ -169,9 +169,7 @@ TXT;
                 }
                 return implode(' — ', $parts);
             }),
-            'get_problem_list' => $this->formatEntryList('Problem List', $result, static function (array $e): string {
-                return (string) ($e['title'] ?? $e['diagnosis'] ?? 'Unknown condition');
-            }),
+            'get_problem_list' => $this->formatEntryList('Problem List', $result, static fn(array $e): string => (string) ($e['title'] ?? $e['diagnosis'] ?? 'Unknown condition')),
             'get_allergies' => $this->formatEntryList('Allergies', $result, static function (array $e): string {
                 $substance = (string) ($e['substance'] ?? $e['title'] ?? 'Unknown');
                 $reaction = $e['reaction'] ?? null;
@@ -194,9 +192,7 @@ TXT;
                 $parts = [$name];
                 if ($value !== null && $value !== '') {
                     $valStr = (string) $value . ($units !== '' ? ' ' . $units : '');
-                    if ($abnormal !== '' && $abnormal !== null && $abnormal !== 'normal') {
-                        $valStr .= ' [' . strtoupper((string) $abnormal) . ']';
-                    }
+                    $valStr .= LabAbnormalLabel::inlineSuffix($abnormal);
                     $parts[] = $valStr;
                 }
                 if ($date !== '') {

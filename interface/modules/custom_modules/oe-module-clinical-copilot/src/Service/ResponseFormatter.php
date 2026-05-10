@@ -156,9 +156,7 @@ final readonly class ResponseFormatter
                 $parts    = [$name];
                 if ($value !== null && $value !== '') {
                     $valStr = (string) $value . ($units !== '' ? ' ' . $units : '');
-                    if ($abnormal !== '' && $abnormal !== 'normal') {
-                        $valStr .= ' [' . strtoupper((string) $abnormal) . ']';
-                    }
+                    $valStr .= LabAbnormalLabel::inlineSuffix($abnormal);
                     $parts[] = $valStr;
                 }
                 if ($date !== '') {
@@ -511,7 +509,7 @@ final readonly class ResponseFormatter
         }
 
         $lines = [];
-        $lines[] = 'Drug Interaction Check (source: FDA Drug Labels):';
+        $lines[] = 'FDA Drug Label (openFDA) · RxNorm (RxNav):';
 
         if (is_array($interactions) && $interactions !== []) {
             foreach ($interactions as $ix) {

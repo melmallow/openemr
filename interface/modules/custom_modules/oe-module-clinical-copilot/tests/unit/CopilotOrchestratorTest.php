@@ -172,7 +172,7 @@ final class CopilotOrchestratorTest extends TestCase
 
         self::assertIsString($result['content']);
         self::assertStringContainsString('Clinical Co-Pilot', $result['content']);
-        self::assertSame('passed', $result['verification']['status']);
+        self::assertNull($result['verification'] ?? null);
     }
 
     public function testFallbackToDeterministicOnLoopError(): void

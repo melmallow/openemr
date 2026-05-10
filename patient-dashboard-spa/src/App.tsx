@@ -202,10 +202,6 @@ const menuConfig: Array<{ label: string; items: MenuItem[] }> = [
 ];
 
 function Navbar() {
-  if (isEmbeddedMode()) {
-    return null;
-  }
-
   const auth = useAuth();
   const location = useLocation();
   const [openMenu, setOpenMenu] = useState<string | null>(null);
@@ -223,6 +219,11 @@ function Navbar() {
     document.addEventListener('mousedown', handleClickOutside);
     return () => document.removeEventListener('mousedown', handleClickOutside);
   }, [handleClickOutside]);
+
+  // Hide navbar in embedded mode (inside OpenEMR iframe) or when not authenticated
+  if (isEmbeddedMode()) {
+    return null;
+  }
 
   if (!auth.isAuthenticated || location.pathname === '/login' || location.pathname === '/callback') {
     return null;
@@ -305,17 +306,35 @@ function AppRoutes() {
     setTokenAccessor(() => auth.user?.access_token);
   }, [auth.user]);
 
+  // Persist set_pid across OIDC redirects — save before auth, consume after.
+  useEffect(() => {
+    if (!isEmbeddedMode()) return;
+    const params = new URLSearchParams(location.search);
+    const setPid = params.get('set_pid');
+    if (setPid) {
+      sessionStorage.setItem('spa_set_pid', setPid);
+      // Strip the query param so it doesn't re-trigger.
+      navigate(location.pathname, { replace: true });
+    }
+  }, [location.search, location.pathname, navigate]);
+
   useEffect(() => {
     if (!isEmbeddedMode()) return;
     if (!auth.isAuthenticated || !auth.user?.access_token) return;
-    if (resolvedPatient.current) return;
 
-    const isRootPath = location.pathname === '/' || location.pathname === '/patient-dashboard/';
-    if (!isRootPath) return;
+    const setPid = sessionStorage.getItem('spa_set_pid');
+
+    // If set_pid was stashed, always resolve (patient selection from legacy finder).
+    // Otherwise, resolve once on any path (after OIDC redirect, we may land on /patients).
+    if (setPid) {
+      sessionStorage.removeItem('spa_set_pid');
+    } else {
+      if (resolvedPatient.current) return;
+    }
 
     resolvedPatient.current = true;
 
-    fetchSessionBridgeOnce(auth.user.access_token)
+    fetchSessionBridgeOnce(auth.user.access_token, setPid ?? undefined)
       .then((result) => {
         if (result.ok && result.patientUuid) {
           navigate(`/patient/${result.patientUuid}`, { replace: true });

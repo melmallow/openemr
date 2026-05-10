@@ -1,7 +1,10 @@
 import { useState } from 'react';
 import { useParams } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useAuth } from 'react-oidc-context';
+import { ApiRequestError } from '../api/client';
 import { fetchPatientHistory, type PatientHistory } from '../api/history';
+import { resolveLegacyPid } from '../api/legacyPid';
 import { LegacyFrameModal } from '../components/LegacyFrameModal';
 
 interface SectionProps {
@@ -93,14 +96,25 @@ function buildSections(history: PatientHistory): SectionProps[] {
 }
 
 export function HistoryPage() {
+  const auth = useAuth();
   const { patientId } = useParams<{ patientId: string }>();
   const queryClient = useQueryClient();
   const [showEditModal, setShowEditModal] = useState(false);
 
-  const { data, isLoading, isError } = useQuery({
+  const { data, isLoading, isError, error } = useQuery({
     queryKey: ['history', patientId],
     queryFn: () => fetchPatientHistory(patientId!),
     enabled: !!patientId,
+  });
+
+  const legacyPidQuery = useQuery({
+    queryKey: ['legacyPid', patientId, auth.user?.access_token],
+    queryFn: () => resolveLegacyPid(patientId!, auth.user!.access_token!),
+    enabled:
+      !!patientId &&
+      !!auth.user?.access_token &&
+      !auth.isLoading &&
+      auth.isAuthenticated,
   });
 
   if (!patientId) return null;
@@ -133,7 +147,20 @@ export function HistoryPage() {
         </div>
       )}
 
-      {isError && <div className="alert alert-danger">Failed to load history.</div>}
+      {isError && (
+        <div className="alert alert-danger">
+          Failed to load history.
+          {error instanceof ApiRequestError ? (
+            <span className="d-block small mt-1 text-break">{error.message}</span>
+          ) : error instanceof Error ? (
+            <span className="d-block small mt-1 text-break">{error.message}</span>
+          ) : null}
+          <span className="d-block small mt-2">
+            If you see a scope or permission error, sign out and back in after your OAuth client includes{' '}
+            <code className="user-select-all">user/history.rs</code> (standard API social history).
+          </span>
+        </div>
+      )}
 
       {!isLoading && !isError && !history && (
         <div className="text-muted p-3">No history data recorded.</div>
@@ -147,12 +174,37 @@ export function HistoryPage() {
         </>
       )}
 
-      {showEditModal && (
+      {showEditModal && legacyPidQuery.data && (
         <LegacyFrameModal
-          src={`/interface/patient_file/history/history_full.php?pid=${patientId}`}
+          src={`/interface/patient_file/history/history_full.php?pid=${encodeURIComponent(legacyPidQuery.data)}`}
           title="Edit Patient History"
           onClose={closeModal}
         />
+      )}
+      {showEditModal && !legacyPidQuery.data && (legacyPidQuery.isLoading || legacyPidQuery.isError) && (
+        <div
+          className="position-fixed top-0 start-0 w-100 h-100 d-flex align-items-center justify-content-center bg-dark bg-opacity-25"
+          style={{ zIndex: 1055 }}
+        >
+          <div className="bg-white p-4 rounded shadow text-center" style={{ minWidth: '280px' }}>
+            {legacyPidQuery.isLoading ? (
+              <>
+                <div className="spinner-border spinner-border-sm text-primary mb-2" role="status">
+                  <span className="visually-hidden">Loading editor…</span>
+                </div>
+                <p className="small text-muted mb-2">Preparing history editor…</p>
+              </>
+            ) : (
+              <p className="small text-danger mb-2">
+                Could not resolve legacy patient id.
+                {legacyPidQuery.error instanceof Error ? ` ${legacyPidQuery.error.message}` : ''}
+              </p>
+            )}
+            <button type="button" className="btn btn-sm btn-outline-secondary" onClick={closeModal}>
+              Cancel
+            </button>
+          </div>
+        </div>
       )}
     </div>
   );

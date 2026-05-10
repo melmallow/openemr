@@ -3,10 +3,12 @@ import { createRoot } from 'react-dom/client';
 import { BrowserRouter } from 'react-router-dom';
 import 'bootstrap/dist/css/bootstrap.min.css';
 import App from './App';
+import { detectBasePath } from './auth/oidcSettings';
 
-// Vite injects import.meta.env.BASE_URL from the `base` config (e.g. "/patient-dashboard/").
-// Strip the trailing slash so React Router's basename works correctly.
-const basename = import.meta.env.BASE_URL?.replace(/\/+$/, '') || '';
+// In embedded mode, detect the full base path at runtime (includes webroot prefix,
+// e.g. "/openemr/patient-dashboard").  Fall back to Vite's build-time BASE_URL
+// for standalone dev-server mode.
+const basename = detectBasePath() ?? import.meta.env.BASE_URL?.replace(/\/+$/, '') ?? '';
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>

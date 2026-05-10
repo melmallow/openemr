@@ -1,9 +1,8 @@
-import { useState } from 'react';
+import { useNavigate, useParams, useLocation } from 'react-router-dom';
 
 interface FrameTab {
   id: string;
   label: string;
-  active?: boolean;
 }
 
 interface FrameTabBarProps {
@@ -11,33 +10,64 @@ interface FrameTabBarProps {
   onToggleCollapse: () => void;
 }
 
-const INITIAL_TABS: FrameTab[] = [
+const TABS: FrameTab[] = [
   { id: 'calendar', label: 'Calendar' },
-  { id: 'dashboard', label: 'Dashboard', active: true },
+  { id: 'dashboard', label: 'Dashboard' },
   { id: 'visit-history', label: 'Visit History' },
 ];
 
 const BLUE = '#1d4ed8';
 
+function activeTabForPath(pathname: string, patientBase: string): string {
+  if (pathname === patientBase || pathname === `${patientBase}/`) {
+    return 'dashboard';
+  }
+  if (pathname.startsWith(`${patientBase}/calendar`)) {
+    return 'calendar';
+  }
+  if (
+    pathname === `${patientBase}/visit-history` ||
+    pathname === `${patientBase}/visit-history/`
+  ) {
+    return 'visit-history';
+  }
+  // Issues, documents, etc. — keep Dashboard tab highlighted like the legacy chart context.
+  return 'dashboard';
+}
+
 export function FrameTabBar({ collapsed, onToggleCollapse }: FrameTabBarProps) {
-  const [tabs, setTabs] = useState<FrameTab[]>(INITIAL_TABS);
+  const navigate = useNavigate();
+  const location = useLocation();
+  const { patientId } = useParams<{ patientId: string }>();
+  const base = patientId ? `/patient/${patientId}` : '';
+
+  const activeId = base ? activeTabForPath(location.pathname, base) : 'dashboard';
+
+  const goTab = (id: string) => {
+    if (!patientId) {
+      return;
+    }
+    const b = `/patient/${patientId}`;
+    if (id === 'calendar') {
+      navigate(`${b}/calendar`);
+    } else if (id === 'visit-history') {
+      navigate(`${b}/visit-history`);
+    } else {
+      navigate(b);
+    }
+  };
 
   const closeTab = (id: string, e: React.MouseEvent) => {
     e.stopPropagation();
-    setTabs(prev => {
-      const idx = prev.findIndex(t => t.id === id);
-      const remaining = prev.filter(t => t.id !== id);
-      // If we closed the active tab, activate the nearest remaining tab
-      if (prev[idx]?.active && remaining.length > 0) {
-        const newActiveIdx = Math.min(idx, remaining.length - 1);
-        remaining[newActiveIdx] = { ...remaining[newActiveIdx], active: true };
-      }
-      return remaining;
-    });
-  };
-
-  const activateTab = (id: string) => {
-    setTabs(prev => prev.map(t => ({ ...t, active: t.id === id })));
+    if (id === 'dashboard' || !patientId) {
+      return;
+    }
+    const b = `/patient/${patientId}`;
+    if (id === 'calendar' && location.pathname.startsWith(`${b}/calendar`)) {
+      navigate(b);
+    } else if (id === 'visit-history' && location.pathname.startsWith(`${b}/visit-history`)) {
+      navigate(b);
+    }
   };
 
   return (
@@ -72,59 +102,73 @@ export function FrameTabBar({ collapsed, onToggleCollapse }: FrameTabBarProps) {
         {collapsed ? '▼' : '▲'}
       </span>
 
-      {tabs.map((tab) => (
-        <div
-          key={tab.id}
-          className="d-flex align-items-center"
-          onClick={() => activateTab(tab.id)}
-          style={
-            tab.active
-              ? {
-                  padding: '5px 10px 6px',
-                  marginBottom: '-1px',
-                  marginRight: '2px',
-                  cursor: 'default',
-                  borderTop: `3px solid ${BLUE}`,
-                  borderLeft: `1px solid ${BLUE}`,
-                  borderRight: `1px solid ${BLUE}`,
-                  borderBottom: 'none',
-                  backgroundColor: '#fff',
-                  fontSize: '1rem',
-                  color: '#111',
-                  fontWeight: '700',
-                  userSelect: 'none',
-                }
-              : {
-                  padding: '5px 10px 6px',
-                  marginRight: '2px',
-                  cursor: 'pointer',
-                  fontSize: '1rem',
-                  color: '#666',
-                  userSelect: 'none',
-                }
-          }
-        >
-          <span>{tab.label}</span>
-          <i
-            className="fas fa-sync-alt fa-xs ms-2"
-            style={{ color: '#aaa', cursor: 'pointer' }}
-            title="Refresh"
-            onClick={(e) => { e.stopPropagation(); window.location.reload(); }}
-          />
-          <i
-            className="fas fa-lock fa-xs ms-1"
-            style={{ color: '#aaa', cursor: 'pointer', fontSize: '0.6rem' }}
-            title="Lock tab"
-          />
-          <span
-            style={{ marginLeft: '4px', color: '#aaa', cursor: 'pointer', fontSize: '0.8rem' }}
-            title="Close tab"
-            onClick={(e) => closeTab(tab.id, e)}
+      {TABS.map((tab) => {
+        const active = tab.id === activeId;
+        return (
+          <div
+            key={tab.id}
+            className="d-flex align-items-center"
+            onClick={() => goTab(tab.id)}
+            style={
+              active
+                ? {
+                    padding: '5px 10px 6px',
+                    marginBottom: '-1px',
+                    marginRight: '2px',
+                    cursor: 'pointer',
+                    borderTop: `3px solid ${BLUE}`,
+                    borderLeft: `1px solid ${BLUE}`,
+                    borderRight: `1px solid ${BLUE}`,
+                    borderBottom: 'none',
+                    backgroundColor: '#fff',
+                    fontSize: '1rem',
+                    color: '#111',
+                    fontWeight: '700',
+                    userSelect: 'none',
+                  }
+                : {
+                    padding: '5px 10px 6px',
+                    marginRight: '2px',
+                    cursor: 'pointer',
+                    fontSize: '1rem',
+                    color: '#666',
+                    userSelect: 'none',
+                  }
+            }
           >
-            ×
-          </span>
-        </div>
-      ))}
+            <span>{tab.label}</span>
+            <i
+              className="fas fa-sync-alt fa-xs ms-2"
+              style={{ color: '#aaa', cursor: 'pointer' }}
+              title="Refresh"
+              onClick={(e) => {
+                e.stopPropagation();
+                window.location.reload();
+              }}
+            />
+            <i
+              className="fas fa-lock fa-xs ms-1"
+              style={{ color: '#aaa', cursor: 'pointer', fontSize: '0.6rem' }}
+              title="Lock tab"
+              onClick={(e) => e.stopPropagation()}
+            />
+            <span
+              style={{
+                marginLeft: '4px',
+                color: '#aaa',
+                cursor: tab.id === 'dashboard' ? 'default' : 'pointer',
+                fontSize: '0.8rem',
+                visibility: tab.id === 'dashboard' ? 'hidden' : 'visible',
+              }}
+              title="Close tab"
+              onClick={(e) => closeTab(tab.id, e)}
+              aria-hidden={tab.id === 'dashboard'}
+            >
+              ×
+            </span>
+          </div>
+        );
+      })}
     </div>
   );
 }
