@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useAuth } from 'react-oidc-context';
@@ -66,6 +66,33 @@ function loadCollapsed(): Set<string> {
   return new Set();
 }
 
+/**
+ * When the SPA loads inside a hidden OpenEMR tab (display:none), react-grid-layout's
+ * WidthProvider measures 0px and renders all cards invisible. This hook watches
+ * the container via ResizeObserver and dispatches a window resize event when the
+ * width transitions from 0 to a positive value (i.e. the tab becomes visible).
+ */
+function useVisibilityResize(ref: React.RefObject<HTMLDivElement | null>) {
+  const lastWidth = useRef(0);
+
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+
+    const observer = new ResizeObserver((entries) => {
+      for (const entry of entries) {
+        const w = entry.contentRect.width;
+        if (lastWidth.current === 0 && w > 0) {
+          window.dispatchEvent(new Event('resize'));
+        }
+        lastWidth.current = w;
+      }
+    });
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [ref]);
+}
+
 export function PatientDashboardPage() {
   const auth = useAuth();
   const { patientId } = useParams<{ patientId: string }>();
@@ -76,6 +103,8 @@ export function PatientDashboardPage() {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const [modalSrc, setModalSrc] = useState<{ src: string; title: string } | null>(null);
+  const gridContainerRef = useRef<HTMLDivElement | null>(null);
+  useVisibilityResize(gridContainerRef);
 
   const legacyPidQuery = useQuery({
     queryKey: ['legacyPid', patientId, auth.user?.access_token],
@@ -184,7 +213,7 @@ export function PatientDashboardPage() {
 
   return (
     <>
-    <div className="container-fluid mt-3 px-4 pb-5">
+    <div className="container-fluid mt-3 px-4 pb-5" ref={gridContainerRef}>
       <ResponsiveGridLayout
         layouts={layouts}
         breakpoints={{ lg: 1200, md: 996, sm: 768, xs: 480, xxs: 0 }}
