@@ -4,7 +4,7 @@ from contextlib import contextmanager
 from unittest.mock import patch, MagicMock
 
 from app.graph import run_extraction, run_retrieval, run_orchestration
-from app.nodes.supervisor import _needs_guideline_evidence, supervisor
+from app.nodes.supervisor import _needs_guideline_evidence, _needs_prognostic_evidence, supervisor
 from app.state import CopilotState
 
 
@@ -159,6 +159,61 @@ class TestGuidelineIntentClassifier:
         assert not _needs_guideline_evidence("")
 
 
+class TestPrognosticIntentClassifier:
+    """Unit tests for _needs_prognostic_evidence()."""
+
+    def test_prognosis_triggers(self) -> None:
+        assert _needs_prognostic_evidence("What is the prognosis for stage 2 breast cancer?")
+
+    def test_prognostic_triggers(self) -> None:
+        assert _needs_prognostic_evidence("What prognostic factors should we consider?")
+
+    def test_survival_rate_triggers(self) -> None:
+        assert _needs_prognostic_evidence("What is the 5-year survival rate?")
+
+    def test_life_expectancy_triggers(self) -> None:
+        assert _needs_prognostic_evidence("What is the life expectancy for COPD patients?")
+
+    def test_mortality_triggers(self) -> None:
+        assert _needs_prognostic_evidence("What is the mortality rate for this condition?")
+
+    def test_staging_triggers(self) -> None:
+        assert _needs_prognostic_evidence("What staging applies to this tumor?")
+
+    def test_nyha_triggers(self) -> None:
+        assert _needs_prognostic_evidence("What NYHA class fits these symptoms?")
+
+    def test_charlson_triggers(self) -> None:
+        assert _needs_prognostic_evidence("What is the Charlson comorbidity index?")
+
+    def test_meld_triggers(self) -> None:
+        assert _needs_prognostic_evidence("What MELD score is significant?")
+
+    def test_gold_stage_triggers(self) -> None:
+        assert _needs_prognostic_evidence("What GOLD stage is this COPD patient?")
+
+    def test_five_year_survival_triggers(self) -> None:
+        assert _needs_prognostic_evidence("What is the five-year survival for colon cancer?")
+
+    def test_median_survival_triggers(self) -> None:
+        assert _needs_prognostic_evidence("What is the median survival for stage 4 lung cancer?")
+
+    def test_expected_outcome_triggers(self) -> None:
+        assert _needs_prognostic_evidence("What is the expected outcome for this condition?")
+
+    def test_medication_list_does_not_trigger(self) -> None:
+        assert not _needs_prognostic_evidence("What medications is she on?")
+
+    def test_lab_results_does_not_trigger(self) -> None:
+        assert not _needs_prognostic_evidence("Show me her lab results.")
+
+    def test_empty_does_not_trigger(self) -> None:
+        assert not _needs_prognostic_evidence("")
+
+    def test_allergy_does_not_trigger(self) -> None:
+        assert not _needs_prognostic_evidence("What allergies does the patient have?")
+
+
 class TestSupervisorRouting:
     """Unit tests for supervisor() routing decisions."""
 
@@ -238,3 +293,17 @@ class TestSupervisorRouting:
             result = supervisor(state)
 
         assert result["parent_observation_id"] == "span-supervisor-123"
+
+    def test_prognostic_question_routes_to_evidence_retriever(self) -> None:
+        """Prognostic-intent questions route to evidence_retriever with prognosis collection."""
+        state = self._base_state("What is the 5-year survival rate for stage 3 colon cancer?")
+        result = supervisor(state)
+        assert "evidence_retriever" in result["_next"]
+        assert result.get("retrieval_collection") == "prognosis"
+
+    def test_guideline_and_prognostic_routes_to_both(self) -> None:
+        """A question with both guideline and prognostic intent sets collection to 'both'."""
+        state = self._base_state("What is the recommended staging and survival rate for this cancer?")
+        result = supervisor(state)
+        assert "evidence_retriever" in result["_next"]
+        assert result.get("retrieval_collection") == "both"
