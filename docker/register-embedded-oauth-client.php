@@ -34,7 +34,7 @@ $siteAddr = $GLOBALS['site_addr_oath'] ?? '';
 if (empty($siteAddr)) {
     $siteAddr = 'https://localhost:9300';
 }
-$redirectUri = rtrim($siteAddr, '/') . '/patient-dashboard/callback';
+$redirectUri = rtrim((string) $siteAddr, '/') . '/patient-dashboard/callback';
 
 $scopes = 'openid fhirUser offline_access api:fhir api:oemr'
     . ' user/Patient.rs user/AllergyIntolerance.rs user/Condition.rs'

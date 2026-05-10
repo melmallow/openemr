@@ -28,9 +28,9 @@ $session = SessionWrapperFactory::getInstance()->getActiveSession();
 /**
  * Resolve the current patient from the PHP session, returning pid and FHIR UUID if available.
  *
- * @return array<string, string>
+ * @var \Closure(): array<string, string> $resolveSessionPatient
  */
-function resolveSessionPatient(): array
+$resolveSessionPatient = static function (): array
 {
     $session = SessionWrapperFactory::getInstance()->getActiveSession();
     $pid = $session->get('pid');
@@ -56,7 +56,7 @@ function resolveSessionPatient(): array
     }
 
     return $result;
-}
+};
 
 // Optional browser shortcut: already have a PHP session and only need a redirect (no token in body).
 $redirect = filter_input(INPUT_GET, 'redirect', FILTER_DEFAULT) ?? '';
@@ -182,7 +182,7 @@ if ($session->get('authUser') === $userRow['username']
         CsrfUtils::setupCsrfKey($session);
     }
     header('Content-Type: application/json');
-    echo json_encode(array_merge(['status' => 'ok'], resolveSessionPatient()));
+    echo json_encode(array_merge(['status' => 'ok'], $resolveSessionPatient()));
     exit;
 }
 
@@ -205,4 +205,4 @@ SessionTracker::setupSessionDatabaseTracker();
 
 // Return success with the session cookie (already set by PHP).
 header('Content-Type: application/json');
-echo json_encode(array_merge(['status' => 'ok'], resolveSessionPatient()));
+echo json_encode(array_merge(['status' => 'ok'], $resolveSessionPatient()));
