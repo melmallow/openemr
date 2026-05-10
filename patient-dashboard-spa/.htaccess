@@ -1,0 +1,13 @@
+# SPA fallback: serve index.html for any request that doesn't match a static file.
+# This enables client-side routing (React Router).
+<IfModule mod_rewrite.c>
+    RewriteEngine On
+    RewriteBase /patient-dashboard/
+
+    # If the request is for an existing file or directory, serve it directly.
+    RewriteCond %{REQUEST_FILENAME} !-f
+    RewriteCond %{REQUEST_FILENAME} !-d
+
+    # Otherwise, serve index.html for client-side routing.
+    RewriteRule ^ index.html [L]
+</IfModule>
