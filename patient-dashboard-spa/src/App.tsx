@@ -13,6 +13,7 @@ import { PatientLayout } from './layouts/PatientLayout';
 import { LegacyTabPage } from './pages/LegacyTabPage';
 import { IssuesPage } from './pages/IssuesPage';
 import { HistoryPage } from './pages/HistoryPage';
+import { isEmbeddedMode } from './auth/oidcSettings';
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -200,6 +201,10 @@ const menuConfig: Array<{ label: string; items: MenuItem[] }> = [
 ];
 
 function Navbar() {
+  if (isEmbeddedMode()) {
+    return null;
+  }
+
   const auth = useAuth();
   const location = useLocation();
   const [openMenu, setOpenMenu] = useState<string | null>(null);
