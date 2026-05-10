@@ -51,6 +51,12 @@ left_nav.setPatient = function(pname, pid, pubpid, frname, str_dob)
     tabCloseByName('gdg');
     attendant_type = 'patient';
     app_view_model.attendant_template_type('patient-data-template');
+
+    // After demographics.php sets the patient, redirect the "pat" tab to the SPA dashboard.
+    // Use a short delay so demographics.php finishes calling setPatient/setPatientEncounter first.
+    setTimeout(function () {
+        loadCurrentPatient();
+    }, 200);
 };
 
 left_nav.setTherapyGroup = function(group_id, group_name){
