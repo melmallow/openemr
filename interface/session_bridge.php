@@ -25,6 +25,39 @@ use OpenEMR\Core\OEGlobalsBag;
 
 $session = SessionWrapperFactory::getInstance()->getActiveSession();
 
+/**
+ * Resolve the current patient from the PHP session, returning pid and FHIR UUID if available.
+ *
+ * @return array<string, string>
+ */
+function resolveSessionPatient(): array
+{
+    $session = SessionWrapperFactory::getInstance()->getActiveSession();
+    $pid = $session->get('pid');
+
+    if (!is_numeric($pid)) {
+        return [];
+    }
+
+    $pidInt = (int) $pid;
+    if ($pidInt <= 0) {
+        return [];
+    }
+
+    $row = QueryUtils::querySingleRow(
+        "SELECT uuid FROM patient_data WHERE pid = ?",
+        [$pidInt]
+    );
+
+    $result = ['pid' => (string) $pidInt];
+
+    if (is_array($row) && isset($row['uuid']) && is_string($row['uuid']) && $row['uuid'] !== '') {
+        $result['patient_uuid'] = \OpenEMR\Common\Uuid\UuidRegistry::uuidToString($row['uuid']);
+    }
+
+    return $result;
+}
+
 // Optional browser shortcut: already have a PHP session and only need a redirect (no token in body).
 $redirect = filter_input(INPUT_GET, 'redirect', FILTER_DEFAULT) ?? '';
 if (is_string($redirect) && $session->get('authUser') && $redirect !== '' && str_starts_with($redirect, '/interface/')) {
@@ -149,7 +182,7 @@ if ($session->get('authUser') === $userRow['username']
         CsrfUtils::setupCsrfKey($session);
     }
     header('Content-Type: application/json');
-    echo json_encode(['status' => 'ok']);
+    echo json_encode(array_merge(['status' => 'ok'], resolveSessionPatient()));
     exit;
 }
 
@@ -172,4 +205,4 @@ SessionTracker::setupSessionDatabaseTracker();
 
 // Return success with the session cookie (already set by PHP).
 header('Content-Type: application/json');
-echo json_encode(['status' => 'ok']);
+echo json_encode(array_merge(['status' => 'ok'], resolveSessionPatient()));
