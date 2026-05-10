@@ -19,15 +19,15 @@ use OpenEMR\RestControllers\Config\RestConfig;
 use OpenEMR\RestControllers\RestControllerHelper;
 use Symfony\Component\HttpFoundation\Response;
 
-final class CopilotController
+final readonly class CopilotController
 {
     public function __construct(
-        private readonly CopilotConfig $config = new CopilotConfig(),
-        private readonly CopilotOrchestrator $orchestrator = new CopilotOrchestrator(),
-        private readonly ConversationService $conversationService = new ConversationService(),
-        private readonly AuditEventLogger $auditLogger = new AuditEventLogger(),
-        private readonly PatientContextResolver $patientContextResolver = new PatientContextResolver(),
-        private readonly FeedbackRepository $feedbackRepository = new FeedbackRepository(),
+        private CopilotConfig $config = new CopilotConfig(),
+        private CopilotOrchestrator $orchestrator = new CopilotOrchestrator(),
+        private ConversationService $conversationService = new ConversationService(),
+        private AuditEventLogger $auditLogger = new AuditEventLogger(),
+        private PatientContextResolver $patientContextResolver = new PatientContextResolver(),
+        private FeedbackRepository $feedbackRepository = new FeedbackRepository(),
     ) {
     }
 
