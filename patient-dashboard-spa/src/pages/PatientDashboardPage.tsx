@@ -1,6 +1,9 @@
 import { useState } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
-import { useQueryClient } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useAuth } from 'react-oidc-context';
+
+import { resolveLegacyPid } from '../api/legacyPid';
 import { Responsive, WidthProvider } from 'react-grid-layout/legacy';
 import type { Layout, ResponsiveLayouts } from 'react-grid-layout/legacy';
 import 'react-grid-layout/css/styles.css';
@@ -12,10 +15,11 @@ import { CareTeamCard } from '../components/CareTeamCard';
 import { EncounterHistoryCard } from '../components/EncounterHistoryCard';
 import { VitalsCard } from '../components/VitalsCard';
 import { LegacyFrameModal } from '../components/LegacyFrameModal';
+import { ClinicalCopilot } from '../components/ClinicalCopilot';
 
 const ResponsiveGridLayout = WidthProvider(Responsive);
 
-const LAYOUT_KEY = 'patient-dashboard-grid-layout';
+const LAYOUT_KEY = 'patient-dashboard-grid-layout-v5';
 const COLLAPSED_KEY = 'patient-dashboard-collapsed';
 
 type GridLayouts = ResponsiveLayouts<string>;
@@ -63,6 +67,7 @@ function loadCollapsed(): Set<string> {
 }
 
 export function PatientDashboardPage() {
+  const auth = useAuth();
   const { patientId } = useParams<{ patientId: string }>();
   const [layouts, setLayouts] = useState<GridLayouts>(loadLayouts);
   const [collapsed, setCollapsed] = useState<Set<string>>(loadCollapsed);
@@ -72,8 +77,59 @@ export function PatientDashboardPage() {
   const queryClient = useQueryClient();
   const [modalSrc, setModalSrc] = useState<{ src: string; title: string } | null>(null);
 
+  const legacyPidQuery = useQuery({
+    queryKey: ['legacyPid', patientId, auth.user?.access_token],
+    queryFn: () => resolveLegacyPid(patientId!, auth.user!.access_token!),
+    enabled:
+      !!patientId &&
+      !!auth.user?.access_token &&
+      !auth.isLoading &&
+      auth.isAuthenticated,
+  });
+
   function openModal(src: string, title: string) {
     setModalSrc({ src, title });
+  }
+
+  /** Legacy PHP expects numeric `pid`; SPA routes use FHIR Patient id (often UUID). */
+  function withResolvedLegacyPid(action: (legacyPid: string) => void, errorLabel: string) {
+    const pid = legacyPidQuery.data;
+    if (pid) {
+      action(pid);
+      return;
+    }
+    if (legacyPidQuery.isError) {
+      window.alert(
+        `Could not open ${errorLabel}: ${
+          legacyPidQuery.error instanceof Error ? legacyPidQuery.error.message : 'unknown error'
+        }`,
+      );
+      return;
+    }
+    void legacyPidQuery.refetch().then((result) => {
+      if (result.data) {
+        action(result.data);
+      }
+    });
+  }
+
+  function openCareTeamLegacyModal() {
+    withResolvedLegacyPid(
+      (pid) =>
+        openModal(
+          `/interface/patient_file/summary/demographics.php?set_pid=${encodeURIComponent(pid)}#careteam_ps_expand`,
+          'Care Team',
+        ),
+      'Care Team editor',
+    );
+  }
+
+  function openPrescriptionsLegacyModal() {
+    withResolvedLegacyPid(
+      (pid) =>
+        openModal(`/controller.php?prescription&list&id=${encodeURIComponent(pid)}`, 'Prescriptions'),
+      'Prescriptions editor',
+    );
   }
 
   function closeModal() {
@@ -82,6 +138,9 @@ export function PatientDashboardPage() {
     queryClient.invalidateQueries({ queryKey: ['patient', patientId] });
     if (refreshedTitle === 'Vitals') {
       queryClient.invalidateQueries({ queryKey: ['vitals', patientId] });
+    }
+    if (refreshedTitle === 'Prescriptions') {
+      queryClient.invalidateQueries({ queryKey: ['prescriptions', patientId] });
     }
   }
 
@@ -125,7 +184,7 @@ export function PatientDashboardPage() {
 
   return (
     <>
-    <div className="container-fluid mt-3 px-4">
+    <div className="container-fluid mt-3 px-4 pb-5">
       <ResponsiveGridLayout
         layouts={layouts}
         breakpoints={{ lg: 1200, md: 996, sm: 768, xs: 480, xxs: 0 }}
@@ -148,7 +207,7 @@ export function PatientDashboardPage() {
           <MedicationsCard patientId={patientId} collapsed={collapsed.has('medications')} onToggleCollapse={() => toggleCollapse('medications')} onEdit={() => navigate(`/patient/${patientId}/issues?category=medication`)} />
         </div>
         <div key="prescriptions" style={{ overflow: 'hidden' }}>
-          <PrescriptionsCard patientId={patientId} collapsed={collapsed.has('prescriptions')} onToggleCollapse={() => toggleCollapse('prescriptions')} onEdit={() => openModal(`/interface/patient_file/summary/rx_frameset.php?pid=${patientId}`, 'Prescriptions')} />
+          <PrescriptionsCard patientId={patientId} collapsed={collapsed.has('prescriptions')} onToggleCollapse={() => toggleCollapse('prescriptions')} onEdit={openPrescriptionsLegacyModal} />
         </div>
         <div key="vitals" style={{ overflow: 'hidden' }}>
           <VitalsCard patientId={patientId} collapsed={collapsed.has('vitals')} onToggleCollapse={() => toggleCollapse('vitals')} onEdit={() => openModal(`/interface/patient_file/summary/vitals.php?pid=${patientId}`, 'Vitals')} />
@@ -157,7 +216,7 @@ export function PatientDashboardPage() {
           <EncounterHistoryCard patientId={patientId} collapsed={collapsed.has('encounters')} onToggleCollapse={() => toggleCollapse('encounters')} onEdit={() => openModal(`/interface/patient_file/encounter/encounter_top.php?set_pid=${patientId}`, 'Encounters')} />
         </div>
         <div key="careteam" style={{ overflow: 'hidden' }}>
-          <CareTeamCard patientId={patientId} collapsed={collapsed.has('careteam')} onToggleCollapse={() => toggleCollapse('careteam')} onEdit={() => openModal(`/interface/patient_file/summary/care_team.php?pid=${patientId}`, 'Care Team')} />
+          <CareTeamCard patientId={patientId} collapsed={collapsed.has('careteam')} onToggleCollapse={() => toggleCollapse('careteam')} onEdit={openCareTeamLegacyModal} />
         </div>
       </ResponsiveGridLayout>
     </div>
@@ -168,6 +227,7 @@ export function PatientDashboardPage() {
         onClose={closeModal}
       />
     )}
+    {legacyPidQuery.data && <ClinicalCopilot pid={legacyPidQuery.data} />}
     </>
   );
 }
