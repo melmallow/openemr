@@ -100,7 +100,11 @@ if (!isset($token)) {
 
         header('Content-Type: application/json');
         echo json_encode(array_merge(
-            ['status' => 'launch', 'launch' => $serialized],
+            [
+                'status' => 'launch',
+                'launch' => $serialized,
+                'api_csrf_token' => CsrfUtils::collectCsrfToken($session, 'api'),
+            ],
             $patientInfo
         ));
         exit;
@@ -214,7 +218,10 @@ if ($session->get('authUser') === $userRow['username']
         CsrfUtils::setupCsrfKey($session);
     }
     header('Content-Type: application/json');
-    echo json_encode(array_merge(['status' => 'ok'], $resolveSessionPatient()));
+    echo json_encode(array_merge(
+        ['status' => 'ok', 'api_csrf_token' => CsrfUtils::collectCsrfToken($session, 'api')],
+        $resolveSessionPatient()
+    ));
     exit;
 }
 
@@ -237,4 +244,7 @@ SessionTracker::setupSessionDatabaseTracker();
 
 // Return success with the session cookie (already set by PHP).
 header('Content-Type: application/json');
-echo json_encode(array_merge(['status' => 'ok'], $resolveSessionPatient()));
+echo json_encode(array_merge(
+    ['status' => 'ok', 'api_csrf_token' => CsrfUtils::collectCsrfToken($session, 'api')],
+    $resolveSessionPatient()
+));
