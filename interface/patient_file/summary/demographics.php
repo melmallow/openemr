@@ -969,7 +969,7 @@ $oemr_ui = new OemrUI($arrOeUiSettings);
             // After patient is fully set, redirect this iframe to the SPA dashboard.
             // The iframe now has an established PHP page context (session cookies, etc.)
             // which allows the SPA's OIDC auth flow to succeed.
-            window.location.replace(<?php echo js_escape($GLOBALS['webroot'] . '/patient-dashboard/'); ?>);
+            window.location.replace(<?php echo js_escape($GLOBALS['webroot'] . '/patient-dashboard/'); ?> + '?set_pid=' + encodeURIComponent(<?php echo js_escape((string) $pid); ?>));
             <?php } ?>
         });
     </script>
