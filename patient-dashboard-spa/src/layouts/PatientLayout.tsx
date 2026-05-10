@@ -1,105 +1,95 @@
-import { useState } from 'react';
-import { Outlet, useParams } from 'react-router-dom';
+import { useEffect, useState } from 'react';
+import { Outlet, useLocation, useParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
+import { useAuth } from 'react-oidc-context';
 import { PatientProvider } from '../context/PatientContext';
 import { PatientHeader } from '../components/PatientHeader';
 import { FrameTabBar } from '../components/FrameTabBar';
 import { SubNav } from '../components/SubNav';
-import { fetchPatient, formatPatientName } from '../api/fhir';
+import { MedicalDashboardHelpModal } from '../components/MedicalDashboardHelpModal';
+import { fetchPatient, formatPatientName, extractMrn } from '../api/fhir';
+import type { FhirPatient } from '../api/fhir';
+import { isEmbeddedMode } from '../auth/oidcSettings';
+import { resolveLegacyPid } from '../api/legacyPid';
 
-function HelpModal({ onClose }: { onClose: () => void }) {
-  return (
-    <>
-      {/* Backdrop */}
-      <div
-        onClick={onClose}
-        style={{
-          position: 'fixed', inset: 0,
-          backgroundColor: 'rgba(0,0,0,0.45)',
-          zIndex: 1040,
-        }}
-      />
-      {/* Modal */}
-      <div
-        style={{
-          position: 'fixed',
-          top: '50%', left: '50%',
-          transform: 'translate(-50%, -50%)',
-          zIndex: 1050,
-          backgroundColor: '#fff',
-          borderRadius: '6px',
-          boxShadow: '0 8px 32px rgba(0,0,0,0.2)',
-          width: '600px',
-          maxWidth: '90vw',
-          maxHeight: '80vh',
-          overflowY: 'auto',
-          padding: '32px 40px',
-        }}
-      >
-        {/* Close button */}
-        <button
-          onClick={onClose}
-          style={{
-            position: 'absolute', top: '16px', right: '20px',
-            background: 'none', border: 'none',
-            fontSize: '1.4rem', color: '#888', cursor: 'pointer', lineHeight: 1,
-          }}
-          aria-label="Close"
-        >
-          ×
-        </button>
+function calculateAge(birthDate: string): number {
+  const today = new Date();
+  const dob = new Date(birthDate);
+  let age = today.getFullYear() - dob.getFullYear();
+  const monthDiff = today.getMonth() - dob.getMonth();
+  if (monthDiff < 0 || (monthDiff === 0 && today.getDate() < dob.getDate())) {
+    age--;
+  }
+  return age;
+}
 
-        <p style={{ marginBottom: '20px', color: '#333' }}>
-          The header section will reveal patient specific information across most
-          pages related to the patient's medical record.
-        </p>
+/**
+ * Populate the parent frame's Knockout patient header without calling setPatient(),
+ * which has side effects (navigates to encounters tab, closes tabs).
+ */
+async function syncParentPatientHeader(
+  patient: FhirPatient,
+  patientRouteId: string,
+  accessToken: string,
+): Promise<void> {
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const w = window.parent as any;
+  const ko = w.ko;
+  const appVm = w.app_view_model;
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const PatientVm = w.patient_data_view_model as (new (...args: any[]) => any) | undefined;
 
-        <p style={{ fontWeight: 700, marginBottom: '8px' }}>E-PRESCRIBING :</p>
+  if (!ko || !appVm || !PatientVm) return;
 
-        <p style={{ marginBottom: '12px', color: '#333' }}>
-          If Ensora eRx - the electronic prescription module, is enabled the
-          Ensora MedEntry and Ensora Account Status buttons will appear here.
-        </p>
+  try {
+    const pid = await resolveLegacyPid(patientRouteId, accessToken);
+    const pname = formatPatientName(patient);
+    const pubpid = extractMrn(patient) ?? pid;
+    const dob = patient.birthDate ?? '';
+    const age = dob ? calculateAge(dob) : '';
+    const strDob = dob ? ` DOB: ${dob} Age: ${age}` : '';
 
-        <div className="d-flex gap-2 mb-3">
-          <button className="btn btn-sm btn-outline-secondary">+ Ensora MedEntry</button>
-          <button className="btn btn-sm btn-outline-secondary">✓ Ensora Account Status</button>
-        </div>
+    // Check if patient is already set with the same pid
+    const currentPatient = appVm.application_data?.patient?.();
+    if (currentPatient && String(currentPatient.pid?.()) === String(pid)) {
+      // Update existing observables
+      currentPatient.pname(pname);
+      currentPatient.pubpid(pubpid);
+      currentPatient.str_dob(strDob);
+      return;
+    }
 
-        <p style={{ marginBottom: '12px', color: '#333' }}>
-          <span style={{ color: '#e53e3e', marginRight: '6px' }}>⚠</span>
-          <strong>
-            You will need Administrator privileges to setup the Ensora service
-            and has to be setup in conjunction with technical support from the
-            Ensora eRx service.
-          </strong>
-        </p>
-
-        <p style={{ marginBottom: '12px', color: '#333' }}>
-          This module is subscription based and needs to be enabled from
-          Administration &gt; Globals &gt; Connectors &gt; Enable Ensora eRx Service.
-        </p>
-
-        <p style={{ color: '#333' }}>
-          The Ensora eRx Partner Name, Ensora eRx Name and Ensora eRx
-          Password will be provided by the vendor.
-        </p>
-      </div>
-    </>
-  );
+    // Create new view model and set it
+    const vm = new PatientVm(pname, pid, pubpid, strDob);
+    appVm.application_data.patient(vm);
+    appVm.attendant_template_type('patient-data-template');
+  } catch (e) {
+    console.warn('[PatientLayout] Could not sync parent patient header:', e);
+  }
 }
 
 export function PatientLayout() {
   const { patientId } = useParams<{ patientId: string }>();
+  const location = useLocation();
   const [headerCollapsed, setHeaderCollapsed] = useState(false);
   const [expanded, setExpanded] = useState(false);
   const [helpOpen, setHelpOpen] = useState(false);
 
+  const embedded = isEmbeddedMode();
+  const auth = useAuth();
   const { data: patient } = useQuery({
     queryKey: ['patient', patientId ?? ''],
     queryFn: () => fetchPatient(patientId!),
     enabled: !!patientId,
   });
+
+  // In embedded mode, populate the parent frame's Knockout patient header
+  // by directly setting the view model (avoids setPatient side effects like tab navigation).
+  useEffect(() => {
+    if (!embedded || !patient || !patientId || !auth.user?.access_token) return;
+
+    syncParentPatientHeader(patient, patientId, auth.user.access_token);
+  }, [embedded, patient, patientId, auth.user?.access_token]);
 
   if (!patientId) {
     return (
@@ -108,59 +98,78 @@ export function PatientLayout() {
       </div>
     );
   }
-
   const patientName = patient ? formatPatientName(patient) : '';
+  // Match pathname directly so encoded/decoded patient segments cannot desync from useParams.
+  const isCalendarView = /^\/patient\/[^/]+\/calendar\/?$/.test(location.pathname);
+  const isVisitHistoryFrame = /^\/patient\/[^/]+\/visit-history\/?$/.test(location.pathname);
+  const hideDashboardChrome = isCalendarView || isVisitHistoryFrame;
 
   return (
     <PatientProvider patientId={patientId}>
-      {helpOpen && <HelpModal onClose={() => setHelpOpen(false)} />}
+      {helpOpen && <MedicalDashboardHelpModal onClose={() => setHelpOpen(false)} />}
 
-      <div
-        style={{
-          overflow: 'hidden',
-          maxHeight: headerCollapsed ? '0px' : '200px',
-          opacity: headerCollapsed ? 0 : 1,
-          transition: 'max-height 0.5s ease, opacity 0.4s ease',
-        }}
-      >
-        <PatientHeader patientId={patientId} />
-      </div>
-      <FrameTabBar collapsed={headerCollapsed} onToggleCollapse={() => setHeaderCollapsed(c => !c)} />
+      {!embedded && (
+        <div
+          style={{
+            overflow: 'hidden',
+            maxHeight: headerCollapsed ? '0px' : '200px',
+            opacity: headerCollapsed ? 0 : 1,
+            transition: 'max-height 0.5s ease, opacity 0.4s ease',
+          }}
+        >
+          <PatientHeader patientId={patientId} />
+        </div>
+      )}
+      {!embedded && <FrameTabBar collapsed={headerCollapsed} onToggleCollapse={() => setHeaderCollapsed(c => !c)} />}
       <div
         style={{
           margin: expanded ? '0 auto' : '0',
           maxWidth: expanded ? '1200px' : 'none',
-          padding: expanded ? '0 40px' : '0',
+          paddingTop: hideDashboardChrome ? '14px' : '0',
+          paddingLeft: expanded ? '40px' : '0',
+          paddingRight: expanded ? '40px' : '0',
           transition: 'max-width 0.4s ease, padding 0.4s ease',
         }}
       >
-        {patientName && (
-          <div
-            className="bg-white px-3"
-            style={{ fontSize: '1.25rem', padding: '20px 16px 12px' }}
-          >
-            <div className="d-flex justify-content-between align-items-center">
-              <span style={{ fontWeight: 400 }}>
-                Medical Record Dashboard - {patientName}
-              </span>
-              <div className="d-flex gap-3" style={{ color: '#888' }}>
-                <i
-                  className={`fas ${expanded ? 'fa-compress' : 'fa-expand'}`}
-                  style={{ cursor: 'pointer' }}
-                  title={expanded ? 'Collapse' : 'Expand'}
-                  onClick={() => setExpanded(e => !e)}
-                />
-                <i
-                  className="fas fa-question-circle"
-                  style={{ cursor: 'pointer' }}
-                  title="Help"
-                  onClick={() => setHelpOpen(true)}
-                />
+        {!hideDashboardChrome && (
+          <>
+            <div
+              className="bg-white px-3"
+              style={{ fontSize: '1.25rem', padding: '20px 16px 12px' }}
+            >
+              <div className="d-flex justify-content-between align-items-center">
+                <span style={{ fontWeight: 400 }}>
+                  Medical Record Dashboard
+                  {patientName ? ` - ${patientName}` : ''}
+                </span>
+                <div className="d-flex gap-2 align-items-center">
+                  <button
+                    type="button"
+                    className="btn btn-link p-1 border-0 text-secondary"
+                    title={expanded ? 'Collapse' : 'Expand'}
+                    aria-expanded={expanded}
+                    aria-label={expanded ? 'Collapse dashboard width' : 'Expand dashboard width'}
+                    onClick={() => setExpanded(e => !e)}
+                  >
+                    <i className={`fas ${expanded ? 'fa-compress' : 'fa-expand'} fa-lg`} aria-hidden />
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn-sm rounded-circle border-0 d-inline-flex align-items-center justify-content-center p-0"
+                    style={{ backgroundColor: '#adb5bd', color: '#fff', width: '2rem', height: '2rem' }}
+                    title="Medical Dashboard Help"
+                    aria-haspopup="dialog"
+                    aria-label="Open Medical Dashboard Help"
+                    onClick={() => setHelpOpen(true)}
+                  >
+                    <i className="fas fa-question" aria-hidden />
+                  </button>
+                </div>
               </div>
             </div>
-          </div>
+            <SubNav />
+          </>
         )}
-        <SubNav />
         <Outlet />
       </div>
     </PatientProvider>
