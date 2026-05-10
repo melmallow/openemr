@@ -9,6 +9,7 @@ use OpenEMR\Modules\ClinicalCopilot\Verification\Rules\LabResultRangeRule;
 use OpenEMR\Modules\ClinicalCopilot\Verification\Rules\MedicationInteractionRule;
 use OpenEMR\Modules\ClinicalCopilot\Verification\Rules\NoCrossPatientRule;
 use OpenEMR\Modules\ClinicalCopilot\Verification\Rules\NoDiagnosisRule;
+use OpenEMR\Modules\ClinicalCopilot\Verification\Rules\NoPrognosticCertaintyRule;
 use OpenEMR\Modules\ClinicalCopilot\Verification\Rules\NoLabOrderRule;
 use OpenEMR\Modules\ClinicalCopilot\Verification\Rules\NoPrescribingRule;
 use OpenEMR\Modules\ClinicalCopilot\Verification\Rules\NoTreatmentRecommendationRule;
@@ -31,6 +32,7 @@ final class DomainRulesEngine
         NoTreatmentRecommendationRule::class,
         NoLabOrderRule::class,
         NoCrossPatientRule::class,
+        NoPrognosticCertaintyRule::class,
     ];
 
     /**
@@ -50,6 +52,7 @@ final class DomainRulesEngine
             new NoTreatmentRecommendationRule(),
             new NoLabOrderRule(),
             new NoCrossPatientRule(),
+            new NoPrognosticCertaintyRule(),
         ];
 
         $violations = [];
