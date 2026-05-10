@@ -1,0 +1,93 @@
+CHARLSON COMORBIDITY INDEX (CCI)
+==================================
+
+Source: Charlson ME, et al. J Chronic Dis. 1987;40(5):373-383.
+Updated: Quan H, et al. Med Care. 2011;49(12):1015-1021.
+
+OVERVIEW
+---------
+The Charlson Comorbidity Index predicts 10-year mortality based on the
+presence and severity of comorbid conditions. Originally developed in a
+cohort of medical inpatients, it is the most widely used comorbidity index
+in clinical research. Higher scores indicate greater comorbidity burden
+and higher mortality risk.
+
+CONDITION WEIGHTS
+------------------
+
+1 Point each:
+  - Myocardial infarction (history of)
+  - Congestive heart failure
+  - Peripheral vascular disease
+  - Cerebrovascular disease (stroke or TIA)
+  - Dementia
+  - Chronic pulmonary disease (COPD, asthma)
+  - Connective tissue disease (SLE, RA, polymyositis)
+  - Peptic ulcer disease
+  - Mild liver disease (without portal hypertension)
+  - Diabetes without end-organ damage
+
+2 Points each:
+  - Hemiplegia or paraplegia
+  - Moderate or severe renal disease (creatinine > 3 mg/dL, dialysis,
+    transplant, or uremia)
+  - Diabetes with end-organ damage (retinopathy, neuropathy, nephropathy)
+  - Any malignancy (including leukemia, lymphoma; excluding non-melanoma skin)
+  - Solid tumor (non-metastatic, diagnosed within past 5 years)
+
+3 Points each:
+  - Moderate or severe liver disease (cirrhosis with portal hypertension,
+    variceal bleeding history)
+
+6 Points each:
+  - Metastatic solid tumor
+  - AIDS/HIV (not merely HIV-positive on antiretroviral therapy)
+
+AGE ADJUSTMENT
+---------------
+Add 1 point for each decade of age over 50:
+
+  Age       | Additional Points
+  ----------|------------------
+  < 50      | 0
+  50-59     | +1
+  60-69     | +2
+  70-79     | +3
+  80-89     | +4
+  >= 90     | +5
+
+Age-adjusted CCI = comorbidity score + age points
+
+10-YEAR SURVIVAL ESTIMATES BY SCORE
+--------------------------------------
+
+  CCI Score (age-adjusted) | Estimated 10-Year Survival
+  -------------------------|---------------------------
+  0                        | ~93%
+  1                        | ~85%
+  2                        | ~75%
+  3                        | ~60%
+  4                        | ~50%
+  5                        | ~35%
+  6                        | ~25%
+  7                        | ~15%
+  >= 8                     | < 10%
+
+CLINICAL APPLICATIONS
+-----------------------
+- Risk stratification for surgical candidates
+- Adjusting for comorbidity in clinical trials and observational research
+- Estimating life expectancy for cancer screening decisions
+  (e.g., discontinue screening if life expectancy < 10 years)
+- Predicting post-operative complications and length of stay
+- Informing goals-of-care discussions
+
+LIMITATIONS
+------------
+- Does not capture disease severity within each condition
+- Some conditions overlap (e.g., diabetes with and without complications)
+- Originally validated in hospitalized patients; may overestimate risk
+  in ambulatory populations
+- Does not include frailty, functional status, or nutritional status
+- Updated versions (Elixhauser, van Walraven) may perform better in
+  some populations

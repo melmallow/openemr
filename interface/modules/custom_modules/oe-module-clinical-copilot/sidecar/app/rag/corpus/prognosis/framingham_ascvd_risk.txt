@@ -1,0 +1,97 @@
+FRAMINGHAM RISK SCORE AND ASCVD RISK ASSESSMENT
+==================================================
+
+Source: ACC/AHA 2019 Guideline on Primary Prevention of Cardiovascular Disease;
+Pooled Cohort Equations (Goff DC, et al. Circulation. 2014)
+
+OVERVIEW
+---------
+Atherosclerotic cardiovascular disease (ASCVD) risk assessment estimates the
+10-year probability of a first atherosclerotic cardiovascular event (nonfatal
+MI, coronary heart disease death, fatal or nonfatal stroke). The Pooled Cohort
+Equations (PCE) replaced the original Framingham Risk Score for primary
+prevention decision-making in the 2013 and 2019 ACC/AHA guidelines.
+
+FRAMINGHAM RISK SCORE (ORIGINAL)
+----------------------------------
+Risk factors used in the original Framingham Risk Score:
+- Age (strongest predictor)
+- Sex (male sex increases risk)
+- Total cholesterol
+- HDL cholesterol (higher = protective)
+- Systolic blood pressure
+- Blood pressure treatment status
+- Current smoking status
+- Diabetes mellitus
+
+POOLED COHORT EQUATIONS (PCE) — CURRENT STANDARD
+---------------------------------------------------
+The PCE are race- and sex-specific equations for estimating 10-year ASCVD risk.
+
+Input variables:
+- Age (40-79 years; validated range)
+- Sex
+- Race (White or African American; other races use White equations)
+- Total cholesterol (mg/dL)
+- HDL cholesterol (mg/dL)
+- Systolic blood pressure (mmHg)
+- Blood pressure treatment (yes/no)
+- Diabetes (yes/no)
+- Current smoking (yes/no)
+
+10-YEAR ASCVD RISK CATEGORIES
+-------------------------------
+
+  Category       | 10-Year Risk | Implication
+  ---------------|--------------|--------------------------------------------
+  Low            | < 5%         | Lifestyle modification; statin generally not
+                 |              | recommended
+  Borderline     | 5-7.4%       | Consider risk enhancers; statin may be
+                 |              | reasonable if risk enhancers present
+  Intermediate   | 7.5-19.9%    | Moderate-intensity statin recommended;
+                 |              | consider coronary artery calcium (CAC) score
+                 |              | if decision is uncertain
+  High           | >= 20%       | High-intensity statin strongly recommended;
+                 |              | additional lipid-lowering therapy if needed
+
+RISK-ENHANCING FACTORS
+------------------------
+When risk category is borderline or intermediate, these factors favor statin:
+- Family history of premature ASCVD (male < 55, female < 65)
+- Primary hypercholesterolemia (LDL 160-189 mg/dL)
+- Metabolic syndrome
+- Chronic kidney disease
+- Chronic inflammatory conditions (RA, psoriasis, lupus, HIV)
+- South Asian ancestry
+- Premature menopause (< 40 years)
+- Preeclampsia history
+- Elevated hs-CRP (>= 2 mg/L)
+- Elevated Lp(a) (>= 50 mg/dL)
+- Elevated apoB (>= 130 mg/dL)
+- Ankle-brachial index (ABI) < 0.9
+
+CORONARY ARTERY CALCIUM (CAC) SCORING
+----------------------------------------
+For intermediate-risk patients when decision is uncertain:
+
+  CAC Score | Interpretation              | Statin Decision
+  ----------|-----------------------------|--------------------
+  0         | Very low risk               | Defer statin therapy
+  1-99      | Mild calcification          | Favors statin if >= 55
+  100-299   | Moderate calcification      | Statin indicated
+  >= 300    | Extensive calcification     | Statin strongly indicated
+
+STATIN THERAPY THRESHOLDS (ACC/AHA 2019)
+------------------------------------------
+- LDL >= 190 mg/dL: high-intensity statin regardless of risk score
+- Diabetes, age 40-75: at least moderate-intensity statin
+- 10-year ASCVD >= 20%: high-intensity statin
+- 10-year ASCVD 7.5-19.9%: moderate-intensity statin
+- 10-year ASCVD 5-7.4% with risk enhancers: consider moderate statin
+
+LIFETIME RISK PERSPECTIVE
+---------------------------
+Young patients (< 40) with low 10-year risk may still have high lifetime
+risk. Lifetime ASCVD risk can exceed 50% in patients with multiple risk
+factors. Lifestyle intervention is recommended for all patients with
+elevated lifetime risk, even when 10-year risk is low.

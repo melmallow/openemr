@@ -1,0 +1,79 @@
+SEER CANCER SURVIVAL STATISTICS
+================================
+
+Source: National Cancer Institute Surveillance, Epidemiology, and End Results (SEER) Program
+Data: SEER 22 registries, 2014-2020
+
+ABOUT SEER AND 5-YEAR RELATIVE SURVIVAL
+----------------------------------------
+SEER is the authoritative source for cancer statistics in the United States,
+covering approximately 48% of the US population. The 5-year relative survival
+rate compares survival of cancer patients to survival of the general population
+matched by age, sex, and race. A rate of 90% means patients are 90% as likely
+to be alive at 5 years as similar people without cancer. Rates are based on
+SEER historic staging: localized (confined to primary site), regional (spread
+to regional lymph nodes or adjacent tissues), and distant (metastasized).
+
+LUNG AND BRONCHUS CANCER
+-------------------------
+Overall 5-year relative survival: 25%
+
+  Stage         | 5-Year Relative Survival
+  --------------|-------------------------
+  Localized     | 63%
+  Regional      | 37%
+  Distant       | 8%
+  Unknown stage | 14%
+
+- Most common cancer cause of death in both sexes
+- ~57% diagnosed at distant stage
+- Non-small cell lung cancer has better prognosis than small cell
+- Localized detection increasing due to low-dose CT screening
+
+BREAST CANCER (FEMALE)
+-----------------------
+Overall 5-year relative survival: 91%
+
+  Stage         | 5-Year Relative Survival
+  --------------|-------------------------
+  Localized     | 99%
+  Regional      | 86%
+  Distant       | 31%
+  Unknown stage | 59%
+
+- ~65% diagnosed at localized stage
+- HR+/HER2- subtype has best prognosis
+- Triple-negative breast cancer has poorest prognosis among subtypes
+- 10-year survival for localized disease exceeds 95%
+
+COLORECTAL CANCER
+------------------
+Overall 5-year relative survival: 65%
+
+  Stage         | 5-Year Relative Survival
+  --------------|-------------------------
+  Localized     | 91%
+  Regional      | 73%
+  Distant       | 15%
+  Unknown stage | 39%
+
+- ~38% diagnosed at localized stage
+- Right-sided colon cancers tend to present at more advanced stage
+- Microsatellite instability-high (MSI-H) tumors have better prognosis
+- Rectal cancer prognosis similar when matched by stage
+
+PROSTATE CANCER
+----------------
+Overall 5-year relative survival: 97%
+
+  Stage                | 5-Year Relative Survival
+  ---------------------|-------------------------
+  Localized/Regional   | ~100%
+  Distant              | 34%
+  Unknown stage        | 60%
+
+- Most common cancer in males (excluding skin)
+- ~89% diagnosed at localized or regional stage
+- Gleason score is key prognostic factor: Gleason 6 excellent prognosis,
+  Gleason 8-10 significantly worse
+- 15-year survival for localized low-grade disease exceeds 90%

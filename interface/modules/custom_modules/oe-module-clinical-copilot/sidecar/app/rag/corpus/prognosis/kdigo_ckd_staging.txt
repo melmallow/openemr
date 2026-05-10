@@ -1,0 +1,82 @@
+KDIGO CKD STAGING AND PROGNOSIS
+=================================
+
+Source: Kidney Disease: Improving Global Outcomes (KDIGO) 2024 Clinical Practice
+Guideline for Chronic Kidney Disease
+
+DEFINITION OF CKD
+-------------------
+CKD is defined as abnormalities of kidney structure or function present for
+> 3 months, with implications for health. Diagnosis requires one of:
+- GFR < 60 mL/min/1.73m2
+- Markers of kidney damage (albuminuria, urine sediment abnormalities,
+  electrolyte abnormalities, structural abnormalities, history of transplant)
+
+GFR CATEGORIES
+---------------
+
+  Stage | GFR (mL/min/1.73m2) | Description
+  ------|---------------------|----------------------------------
+  G1    | >= 90               | Normal or high
+  G2    | 60-89               | Mildly decreased
+  G3a   | 45-59               | Mildly to moderately decreased
+  G3b   | 30-44               | Moderately to severely decreased
+  G4    | 15-29               | Severely decreased
+  G5    | < 15                | Kidney failure (dialysis/transplant)
+
+Note: G1 and G2 require additional markers of kidney damage to qualify as CKD.
+
+ALBUMINURIA CATEGORIES
+-----------------------
+
+  Category | ACR (mg/g)  | Description
+  ---------|-------------|----------------------------
+  A1       | < 30        | Normal to mildly increased
+  A2       | 30-300      | Moderately increased
+  A3       | > 300       | Severely increased
+
+PROGNOSIS HEAT MAP (RISK OF PROGRESSION)
+------------------------------------------
+Risk of adverse outcomes by GFR and albuminuria category:
+
+                    | A1 (< 30) | A2 (30-300) | A3 (> 300)
+  ------------------|-----------|-------------|------------
+  G1 (>= 90)       | Low       | Moderate    | High
+  G2 (60-89)       | Low       | Moderate    | High
+  G3a (45-59)      | Moderate  | High        | Very High
+  G3b (30-44)      | High      | Very High   | Very High
+  G4 (15-29)       | Very High | Very High   | Very High
+  G5 (< 15)        | Very High | Very High   | Very High
+
+PROGRESSION TO ESRD
+---------------------
+Annual rate of GFR decline and risk of progression to ESRD:
+
+  Stage | Typical GFR Decline   | 5-Year Risk of ESRD
+  ------|-----------------------|---------------------
+  G1-G2 | 0.5-1.0 mL/min/year  | < 1%
+  G3a   | 1-2 mL/min/year      | 1-3%
+  G3b   | 2-3 mL/min/year      | 5-10%
+  G4    | 3-5 mL/min/year      | 20-50%
+  G5    | Variable              | > 80% within 1-2 years
+
+RISK FACTORS FOR RAPID PROGRESSION
+------------------------------------
+- Proteinuria (strongest modifiable risk factor)
+- Uncontrolled hypertension
+- Diabetes with poor glycemic control
+- Cardiovascular disease
+- Acute kidney injury episodes
+- Smoking
+- Black race / genetic factors (APOL1 variants)
+- Nephrotoxic medications (NSAIDs, aminoglycosides)
+
+MORTALITY
+----------
+- CKD G3-G5 is an independent risk factor for cardiovascular death
+- Stage G4-G5 patients are more likely to die of cardiovascular disease
+  than to progress to dialysis
+- 5-year mortality estimates:
+  G3a: ~18%, G3b: ~28%, G4: ~46%, G5 (dialysis): ~50-60%
+- Kidney transplant recipients have significantly better survival than
+  dialysis patients (5-year survival ~90% vs ~40%)

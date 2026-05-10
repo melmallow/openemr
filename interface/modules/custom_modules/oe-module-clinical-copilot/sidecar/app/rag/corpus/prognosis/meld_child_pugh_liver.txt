@@ -1,0 +1,77 @@
+MELD SCORE AND CHILD-PUGH CLASSIFICATION FOR LIVER DISEASE
+=============================================================
+
+Source: UNOS/OPTN Policy; AASLD Practice Guidelines
+
+MELD SCORE
+-----------
+The Model for End-Stage Liver Disease (MELD) score predicts 3-month mortality
+in patients with chronic liver disease. It is used to prioritize organ
+allocation for liver transplantation.
+
+Calculation components:
+- Serum bilirubin (mg/dL)
+- INR (International Normalized Ratio)
+- Serum creatinine (mg/dL)
+- Serum sodium (mEq/L) — added in MELD-Na (2016 update)
+
+Formula (MELD-Na):
+  MELD = 10 * (0.957 * ln(creatinine) + 0.378 * ln(bilirubin) + 1.120 * ln(INR)) + 6.43
+  MELD-Na = MELD - Na - 0.025 * MELD * (140 - Na) + 140
+
+Score range: 6-40 (capped)
+
+MELD SCORE AND 3-MONTH MORTALITY
+----------------------------------
+
+  MELD Score | 3-Month Mortality
+  -----------|-------------------
+  < 10       | ~2%
+  10-19      | ~6%
+  20-29      | ~20%
+  30-39      | ~50%
+  >= 40      | ~70-80%
+
+- MELD >= 15: generally considered for transplant listing
+- MELD >= 35: highest priority on transplant waitlist
+- MELD exceptions granted for conditions not reflected in score
+  (e.g., hepatocellular carcinoma, hepatopulmonary syndrome)
+
+CHILD-PUGH CLASSIFICATION
+---------------------------
+The Child-Pugh score assesses prognosis of chronic liver disease, particularly
+cirrhosis. It uses five clinical measures scored 1-3 points each.
+
+Scoring components:
+
+  Parameter        | 1 Point      | 2 Points       | 3 Points
+  -----------------|--------------|----------------|----------------
+  Bilirubin (mg/dL)| < 2          | 2-3            | > 3
+  Albumin (g/dL)   | > 3.5        | 2.8-3.5        | < 2.8
+  INR              | < 1.7        | 1.7-2.3        | > 2.3
+  Ascites          | None         | Mild/controlled| Moderate-severe
+  Encephalopathy   | None         | Grade I-II     | Grade III-IV
+
+Total score: 5-15 points
+
+CHILD-PUGH CLASSES AND SURVIVAL
+---------------------------------
+
+  Class | Score | 1-Year Survival | 2-Year Survival | Perioperative Mortality
+  ------|-------|-----------------|-----------------|------------------------
+  A     | 5-6   | ~95%            | ~90%            | ~10%
+  B     | 7-9   | ~80%            | ~70%            | ~30%
+  C     | 10-15 | ~45%            | ~35%            | ~80%
+
+Clinical implications:
+- Child-Pugh A: well-compensated cirrhosis, eligible for surgical resection
+- Child-Pugh B: significant functional compromise, transplant evaluation
+- Child-Pugh C: decompensated cirrhosis, transplant indicated if eligible
+
+ADDITIONAL PROGNOSTIC INDICATORS
+----------------------------------
+- Hepatic venous pressure gradient (HVPG) >= 10 mmHg: portal hypertension
+- HVPG >= 12 mmHg: risk of variceal bleeding
+- Presence of varices, ascites, or encephalopathy indicates decompensation
+- Median survival after first decompensation: ~2 years without transplant
+- Hepatocellular carcinoma screening recommended in all cirrhotic patients
