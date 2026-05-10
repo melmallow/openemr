@@ -64,12 +64,19 @@ export function EmbeddedAuthBootstrap({ children }: Props) {
         const data = await res.json();
 
         if (data.status === 'ok' && data.access_token) {
+          const now = Math.floor(Date.now() / 1000);
           const user = new User({
             access_token: data.access_token,
             token_type: 'Bearer',
             expires_at: data.expires_at,
             scope: data.scope,
-            profile: { sub: data.user_uuid ?? '' },
+            profile: {
+              sub: data.user_uuid ?? '',
+              iss: window.location.origin + '/oauth2/default',
+              aud: 'patient-dashboard-spa',
+              exp: data.expires_at ?? now + 3600,
+              iat: now,
+            },
           });
           await userManager.storeUser(user);
         }
