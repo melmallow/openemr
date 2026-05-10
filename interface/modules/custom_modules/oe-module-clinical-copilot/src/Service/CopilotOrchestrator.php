@@ -477,6 +477,7 @@ final readonly class CopilotOrchestrator
             $fileBase64,
             $docType,
             $parentRunId,
+            $sidecarRunId,
             $patientContext,
             $documentReferences,
             $previousExtractions,

@@ -29,6 +29,7 @@ class CopilotState(TypedDict, total=False):
     patient_context: str  # pre-fetched patient data from PHP (labs, meds, vitals, etc.)
     document_references: list[dict]  # [{id, name, date, category, doc_type}] from OpenEMR
     request_id: str
+    parent_observation_id: str
     error: str | None
     # Observability metrics forwarded to Langfuse
     retrieval_hit_count: int  # number of guideline chunks returned by the retriever

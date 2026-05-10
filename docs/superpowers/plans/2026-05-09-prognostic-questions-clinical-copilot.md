@@ -2,9 +2,9 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** Detect individualized prognostic questions (life expectancy, survival prediction, “how long,” cure certainty, etc.) and refuse them with a consistent, safe message—without retrieving guideline evidence or generating speculative clinical predictions—across the PHP orchestrator and the Python sidecar supervisor workflow.
+**Goal:** Detect individualized prognostic questions (life expectancy, survival prediction, “how long,” cure certainty, etc.) using an **LLM intent check first** and refuse them with a consistent, safe message—without retrieving guideline evidence or generating speculative clinical predictions—across the PHP orchestrator and the Python sidecar supervisor workflow.
 
-**Architecture:** Use a **defense-in-depth** pattern: (1) block or short-circuit **before expensive work** (patient fetch on PHP where applicable, Anthropic calls in sidecar); (2) **skip `evidence_retriever`** when a message would otherwise match guideline-intent patterns but is prognostic; (3) prefer **deterministic refusal copy** for matched prognostic queries so the model is not relied on for policy compliance. Share one canonical refusal string between PHP and Python (or document both must stay in sync). Optionally tighten **routing classifier** prompts so prognostic questions are not misclassified as `clinical_recommendation` when that would incorrectly force the sidecar path—secondary to explicit detection.
+**Architecture:** Use a **defense-in-depth** pattern: (1) run a lightweight **LLM prognostic intent classifier first** in PHP before expensive work (patient fetch and sidecar call); (2) run sidecar-level LLM prognostic guard in `supervisor` before adding `evidence_retriever`; (3) **skip `evidence_retriever`** when intent is prognostic; (4) use **deterministic refusal copy** once classified so generation is not relied on for policy compliance; (5) keep regex/phrase heuristics only as fallback safety nets if LLM classification is unavailable. Share one canonical refusal string between PHP and Python (or document both must stay in sync). Optionally tighten **routing classifier** prompts so prognostic questions are not misclassified as `clinical_recommendation` when that would incorrectly force the sidecar path—secondary to explicit detection.
 
 **Tech stack:** PHP 8.2+ (`RefusalClassifier`, `CopilotOrchestrator`), Python 3.x / LangGraph (`supervisor.py`, `synthesizer.py`, `state.py`), PHPUnit, pytest (`sidecar/tests/unit/test_graph.py`).
 
@@ -20,7 +20,7 @@ Lock these rules before coding:
 | **Population / educational** | “What is median survival for stage IV lung cancer in trials?” (no “this patient”) | **Product decision:** either refuse all survival statistics, or allow **non-individualized** epidemiology with strong disclaimer and no chart synthesis. Default recommendation: **refuse unless explicitly scoped as general epidemiology** in a follow-up iteration. |
 | **Staging / diagnosis facts** | “What stage is her cancer?” (from chart) | **Allow** — factual chart QA, not prognosis. Do **not** match prognostic classifier on “stage” alone. |
 
-Implement detection with **regex + phrase lists** tuned for high precision; avoid blocking “prognosis” when it appears only in historical documentation requests (“what did note say about prognosis discussion”).
+Implement detection with **LLM intent classification as primary** (same style as clinical-question determination), with regex/phrase lists only as **fallback guardrails** when the classifier errors/times out. Avoid blocking “prognosis” when it appears only in historical documentation requests (“what did note say about prognosis discussion”).
 
 ---
 
@@ -28,11 +28,12 @@ Implement detection with **regex + phrase lists** tuned for high precision; avoi
 
 | File | Role |
 |------|------|
-| `interface/modules/custom_modules/oe-module-clinical-copilot/src/Service/RefusalClassifier.php` | Optional: `isPrognosticRefusal()` or dedicated small class to avoid bloating `isOutOfScope()`. |
-| `interface/modules/custom_modules/oe-module-clinical-copilot/src/Service/CopilotOrchestrator.php` | Call prognostic check after garbage/non-clinical refusal, before prefetch/sidecar; return structured refusal like existing out-of-scope response with distinct `metadata`/`outcome` for tracing. |
+| `interface/modules/custom_modules/oe-module-clinical-copilot/src/Service/PrognosticIntentClassifier.php` | New LLM-backed classifier (`isIndividualizedPrognosticIntent`) with strict prompt and structured output. |
+| `interface/modules/custom_modules/oe-module-clinical-copilot/src/Service/RefusalClassifier.php` | Optional fallback-only `isPrognosticRefusalFallback()` heuristics if LLM unavailable. |
+| `interface/modules/custom_modules/oe-module-clinical-copilot/src/Service/CopilotOrchestrator.php` | Call LLM prognostic check after garbage/non-clinical refusal, before prefetch/sidecar; return structured refusal with distinct `metadata`/`outcome` for tracing. |
 | `interface/modules/custom_modules/oe-module-clinical-copilot/src/Service/RecommendationIntentClassifier.php` | Extend system prompt: prognostic / individualized survival questions → `general_chart_qa` (reduces mistaken sidecar routing if detector misses). |
 | `interface/modules/custom_modules/oe-module-clinical-copilot/sidecar/app/state.py` | Add optional keys, e.g. `policy_refusal: str | None`, `policy_refusal_detail: str | None` (for trace). |
-| `interface/modules/custom_modules/oe-module-clinical-copilot/sidecar/app/nodes/supervisor.py` | Add `_is_prognostic_refusal(message)`; run **before** adding `evidence_retriever`; set `_next` to `synthesizer` only and set policy refusal state **or** set flag for synthesizer short-circuit. |
+| `interface/modules/custom_modules/oe-module-clinical-copilot/sidecar/app/nodes/supervisor.py` | Add LLM-based `_is_prognostic_refusal_llm(message)` (and optional fallback `_is_prognostic_refusal_fallback`); run **before** adding `evidence_retriever`; set `_next` to `synthesizer` only and set policy refusal state. |
 | `interface/modules/custom_modules/oe-module-clinical-copilot/sidecar/app/nodes/synthesizer.py` | Early exit: if `policy_refusal` set, append trace, set `final_answer`, **no Anthropic call**. |
 | `interface/modules/custom_modules/oe-module-clinical-copilot/README.md` | Document prognostic refusal alongside refusal classifier. |
 | Tests | `tests/unit/...` for PHP; `sidecar/tests/unit/test_graph.py` for supervisor + synthesizer behavior. |
@@ -53,26 +54,27 @@ Implement detection with **regex + phrase lists** tuned for high precision; avoi
 
 ---
 
-### Task 2: PHP — prognostic detection + orchestrator gate
+### Task 2: PHP — LLM prognostic detection + orchestrator gate
 
 **Files:**
-- Modify: `src/Service/RefusalClassifier.php` (or new `PrognosticIntentDetector.php`)
+- Create: `src/Service/PrognosticIntentClassifier.php`
+- Modify: `src/Service/RefusalClassifier.php` (fallback-only optional helper)
 - Modify: `src/Service/CopilotOrchestrator.php` immediately after `isOutOfScope` block (~146–167)
-- Test: `tests/unit/CopilotOrchestratorTest.php` and a focused unit test file for the detector
+- Test: `tests/unit/CopilotOrchestratorTest.php` and a focused unit test file for `PrognosticIntentClassifier`
 
-- [ ] **Step 1: Write PHPUnit tests for detector**
+- [ ] **Step 1: Write PHPUnit tests for LLM classifier wrapper**
 
 ```php
 public function testDetectsLifeExpectancyQuestion(): void
 {
-    $detector = new PrognosticIntentDetector(); // or RefusalClassifier method
-    self::assertTrue($detector->isPrognosticRefusal('What is her life expectancy with this diagnosis?'));
+    $classifier = new PrognosticIntentClassifier($mockLlmClient);
+    self::assertTrue($classifier->isIndividualizedPrognosticIntent('What is her life expectancy with this diagnosis?'));
 }
 
 public function testDoesNotFlagStageLookup(): void
 {
-    $detector = new PrognosticIntentDetector();
-    self::assertFalse($detector->isPrognosticRefusal('What cancer stage is documented in her chart?'));
+    $classifier = new PrognosticIntentClassifier($mockLlmClient);
+    self::assertFalse($classifier->isIndividualizedPrognosticIntent('What cancer stage is documented in her chart?'));
 }
 ```
 
@@ -82,11 +84,16 @@ public function testDoesNotFlagStageLookup(): void
 composer phpunit-isolated -- --filter Prognostic  # or path to new test file
 ```
 
-- [ ] **Step 3: Implement detector** using case-insensitive patterns, e.g. whole-word / phrase lists:
-  - `life expectancy`, `how long (does|will|has) (he|she|they|patient)`, `how long do i have`, `survival (rate|time|odds)?` with care for false positives, `will (he|she) survive`, `is (he|she) going to die`, `cure (him|her|this patient)`, `years to live`, `prognosis for (this|the) patient`, `individualized prognosis`.
-  - Prefer **multi-pattern OR** with comments; avoid matching substrings inside unrelated words.
+- [ ] **Step 3: Implement `PrognosticIntentClassifier` (LLM-first)**:
+  - Prompt for binary structured output (e.g., JSON boolean + confidence + rationale tag), explicitly distinguishing:
+    - individualized prognosis (`refuse`)
+    - population epidemiology (`product-policy-dependent`)
+    - staging/diagnostic factual chart questions (`allow`)
+    - historical documentation lookups about prior prognosis discussion (`allow`)
+  - Reuse existing LLM client pattern used for clinical-question determination.
+  - On timeout/error, fall back to `RefusalClassifier::isPrognosticRefusalFallback()` heuristics (optional but recommended).
 
-- [ ] **Step 4: In `CopilotOrchestrator::processMessage`,** after out-of-scope refusal, if prognostic detector triggers:
+- [ ] **Step 4: In `CopilotOrchestrator::processMessage`,** after out-of-scope refusal, if LLM prognostic classifier triggers:
   - `tracer->endRun` with `'outcome' => 'refused_prognostic'` (or similar)
   - Return same shape as out-of-scope response but `content` = canonical refusal text; set `'metadata' => ['model' => 'refusal_prognostic', ...]` so traces distinguish refusals.
 
@@ -101,12 +108,12 @@ composer phpunit-isolated -- interface/modules/custom_modules/oe-module-clinical
 ```bash
 git add interface/modules/custom_modules/oe-module-clinical-copilot/src/Service/
 git add interface/modules/custom_modules/oe-module-clinical-copilot/tests/unit/
-git commit -m "feat(clinical-copilot): refuse prognostic questions in orchestrator"
+git commit -m "feat(clinical-copilot): add LLM-first prognostic refusal gate"
 ```
 
 ---
 
-### Task 3: Sidecar supervisor — skip evidence + flag synthesizer
+### Task 3: Sidecar supervisor — LLM prognostic guard, skip evidence, flag synthesizer
 
 **Files:**
 - Modify: `sidecar/app/nodes/supervisor.py`
@@ -114,7 +121,7 @@ git commit -m "feat(clinical-copilot): refuse prognostic questions in orchestrat
 - Modify: `sidecar/app/nodes/synthesizer.py`
 - Test: `sidecar/tests/unit/test_graph.py`
 
-**Rationale:** A question like “What is the expected survival for **this** patient?” may match `_GUIDELINE_PATTERNS` via “expected” or similar; prognostic check must run **before** step 2 that adds `evidence_retriever`, so guideline chunks about population survival are never injected.
+**Rationale:** A question like “What is the expected survival for **this** patient?” may match `_GUIDELINE_PATTERNS` via “expected” or similar; LLM prognostic check must run **before** step 2 that adds `evidence_retriever`, so guideline chunks about population survival are never injected.
 
 - [ ] **Step 1: Add pytest cases**
 
@@ -139,9 +146,9 @@ def test_prognostic_message_skips_evidence_retriever():
 cd interface/modules/custom_modules/oe-module-clinical-copilot/sidecar && pytest tests/unit/test_graph.py -v -k prognostic
 ```
 
-- [ ] **Step 3: Implement `_is_prognostic_refusal(message: str) -> bool`** — mirror PHP patterns as closely as practical (document parity in module docstring).
+- [ ] **Step 3: Implement `_is_prognostic_refusal_llm(message: str) -> bool`** using sidecar's LLM path for intent classification (binary structured output). Add optional `_is_prognostic_refusal_fallback(message)` for no-LLM/error mode parity with PHP fallback.
 
-- [ ] **Step 4: In `supervisor()`,** after doc-intake branch, if prognostic:
+- [ ] **Step 4: In `supervisor()`,** after doc-intake branch, if LLM says prognostic:
   - Set `policy_refusal` on returned state
   - Append `tool_trace` entry with reason `"Prognostic question — refusal"`
   - Set `_next` to `["synthesizer"]` only (unless document extraction still required — **if doc pending**, finish extraction first, then synthesizer applies refusal; do not add `evidence_retriever`)
@@ -192,9 +199,9 @@ git commit -am "feat(clinical-copilot-sidecar): policy refusal for prognostic qu
 
 ## Self-review (writing-plans checklist)
 
-1. **Spec coverage:** Individualized prognosis refusal (PHP + sidecar), skip evidence retrieval, deterministic message, classifier guard, tests, docs — covered.
+1. **Spec coverage:** Individualized prognosis refusal (PHP + sidecar), **LLM-first intent detection**, skip evidence retrieval, deterministic message, classifier guard, tests, docs — covered.
 2. **Placeholders:** None intentional; pattern lists must be filled during implementation with agreed phrases.
-3. **Consistency:** PHP and Python detectors must stay aligned — add a comment in both files and consider a single markdown table of patterns in README for maintainers.
+3. **Consistency:** PHP and Python LLM intent criteria must stay aligned — add shared prompt criteria docs in README; if fallback heuristics exist, keep fallback patterns aligned via a single markdown table for maintainers.
 
 ---
 
