@@ -43,6 +43,12 @@ left_nav.setPatient = function(pname, pid, pubpid, frname, str_dob)
         top.document.title = WindowTitleBase + " - " + pname;
     }
 
+    // Navigate "pat" tab through demographics.php so PatientRenderEvent fires
+    // (injects copilot widget + beta banner), then demographics.php redirects to the SPA.
+    navigateTab(webroot_url+"/interface/patient_file/summary/demographics.php?set_pid="+encodeURIComponent(pid),"pat", function () {
+        activateTabByName("pat",true);
+    });
+
     navigateTab(webroot_url+"/interface/patient_file/history/encounters.php","enc", function () {
         tabCloseByName('rev');
     });
