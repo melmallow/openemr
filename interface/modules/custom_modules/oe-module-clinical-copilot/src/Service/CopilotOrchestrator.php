@@ -47,20 +47,6 @@ final readonly class CopilotOrchestrator
         'immunization',
         'vaccine',
         'management of',
-        'survival',
-        'prognosis',
-        'prognostic',
-        'mortality',
-        'staging',
-        'life expectancy',
-        'nyha',
-        'charlson',
-        'meld',
-        'child-pugh',
-        'gold stage',
-        'apache',
-        'framingham',
-        'ascvd',
     ];
 
     /**
