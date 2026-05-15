@@ -27,10 +27,13 @@ clinical_copilot_eval_gate:
   - git fetch --depth=50 origin "$CI_COMMIT_SHA"
   - git checkout -f "$CI_COMMIT_SHA"
   - python3 --version
-  - python3 -m pip install --upgrade pip --quiet
-  - python3 -m pip install -r $SIDECAR_DIR/requirements.txt --quiet
-  - python3 -m pip install -e "$SIDECAR_DIR[dev]" --quiet
+  - python3 -m venv "$CI_PROJECT_DIR/.venv"
+  - source "$CI_PROJECT_DIR/.venv/bin/activate"
+  - pip install --upgrade pip --quiet
+  - pip install -r $SIDECAR_DIR/requirements.txt --quiet
+  - pip install -e "$SIDECAR_DIR[dev]" --quiet
   script:
+  - source "$CI_PROJECT_DIR/.venv/bin/activate"
   - cd $SIDECAR_DIR
     # Run eval suite + Python unit tests; write combined JUnit report.
   - python3 -m pytest tests/eval/ tests/unit/ -v --tb=short --junitxml "$JUNIT_PATH"
