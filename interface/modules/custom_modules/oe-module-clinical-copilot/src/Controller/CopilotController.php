@@ -51,6 +51,17 @@ final readonly class CopilotController
 
         $payload = (array) json_decode((string) file_get_contents('php://input'), true);
         $message = (string) ($payload['message'] ?? 'Prepare a pre-visit briefing.');
+
+        // Guard against excessively long messages that waste LLM tokens
+        if (mb_strlen($message) > 4000) {
+            ob_end_clean();
+            return RestControllerHelper::responseHandler(
+                ['error' => 'Message too long. Please limit to 4000 characters.'],
+                null,
+                400
+            );
+        }
+
         $fileBase64 = isset($payload['file']) && is_string($payload['file']) ? $payload['file'] : null;
         $docType = isset($payload['doc_type']) && is_string($payload['doc_type']) ? $payload['doc_type'] : null;
         $patientUuid = $this->patientContextResolver->resolveActivePatientUuidString($request);
