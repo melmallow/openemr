@@ -17,6 +17,7 @@ clinical_copilot_eval_gate:
   variables:
     SIDECAR_DIR: "$CI_PROJECT_DIR/interface/modules/custom_modules/oe-module-clinical-copilot/sidecar"
     JUNIT_PATH: "$CI_PROJECT_DIR/eval-junit.xml"
+    PATH: "/opt/homebrew/bin:/opt/homebrew/sbin:$PATH"
   before_script:
   - python3 --version
   - python3 -m pip install --upgrade pip --quiet
