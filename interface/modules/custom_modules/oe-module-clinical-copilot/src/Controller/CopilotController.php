@@ -21,6 +21,9 @@ use Symfony\Component\HttpFoundation\Response;
 
 final readonly class CopilotController
 {
+    /** Maximum allowed message length (characters) to prevent token waste and abuse. */
+    private const MAX_MESSAGE_LENGTH = 4000;
+
     public function __construct(
         private CopilotConfig $config = new CopilotConfig(),
         private CopilotOrchestrator $orchestrator = new CopilotOrchestrator(),
@@ -53,10 +56,10 @@ final readonly class CopilotController
         $message = (string) ($payload['message'] ?? 'Prepare a pre-visit briefing.');
 
         // Guard against excessively long messages that waste LLM tokens
-        if (mb_strlen($message) > 4000) {
+        if (mb_strlen($message) > self::MAX_MESSAGE_LENGTH) {
             ob_end_clean();
             return RestControllerHelper::responseHandler(
-                ['error' => 'Message too long. Please limit to 4000 characters.'],
+                ['error' => 'Message too long. Please limit to ' . self::MAX_MESSAGE_LENGTH . ' characters.'],
                 null,
                 400
             );
