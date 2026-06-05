@@ -57,7 +57,7 @@ jobs:
         continue-on-error: true
 
       - name: Upload PHP JUnit XML
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: junit-php
           path: ${{ env.MODULE }}/junit-php.xml
@@ -104,14 +104,14 @@ jobs:
         continue-on-error: true
 
       - name: Upload Python unit JUnit XML
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: junit-python-unit
           path: ${{ env.SIDECAR }}/junit-python-unit.xml
           if-no-files-found: warn
 
       - name: Upload Python eval JUnit XML
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: junit-python-eval
           path: ${{ env.SIDECAR }}/junit-python-eval.xml
