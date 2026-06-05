@@ -138,21 +138,21 @@ jobs:
           python-version: '3.12'
 
       - name: Download PHP JUnit XML
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           name: junit-php
           path: gate-artifacts
         continue-on-error: true
 
       - name: Download Python unit JUnit XML
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           name: junit-python-unit
           path: gate-artifacts
         continue-on-error: true
 
       - name: Download Python eval JUnit XML
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           name: junit-python-eval
           path: gate-artifacts
